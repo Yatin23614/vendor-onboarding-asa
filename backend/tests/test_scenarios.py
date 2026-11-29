@@ -62,6 +62,7 @@ def test_personal_bank_account_asks_for_company_account_then_approves():
     run_id, result = run("03_edge_personal_bank_account")
     assert result["decision"]["pending_kind"] == "vendor_action"
     assert set(failing(result)) == {"holder:form", "holder:bank_letter"}
+    assert len(result["decision"]["requests"]) == 1  # both checks ask for the same thing: ask once
     assert "held in the name of Kestrel Facility Services Ltd" in result["message"]["body"]
 
     _, second = resubmit("03_edge_personal_bank_account", run_id)

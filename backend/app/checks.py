@@ -101,15 +101,17 @@ class Checks:
         self.stage = stage
         self.items: list[dict] = []
 
-    def _add(self, check_id, title, result, severity, reason=None, request=None, **evidence):
+    def _add(self, check_id, title, result, severity, reason=None, request=None, group=None, **evidence):
         self.items.append({"id": check_id, "stage": self.stage, "title": title, "result": result,
-                           "severity": severity, "reason": reason, "request": request, "evidence": evidence})
+                           "severity": severity, "reason": reason, "request": request, "group": group or check_id,
+                           "evidence": evidence})
 
     def ok(self, check_id, title, reason=None, **evidence):
         self._add(check_id, title, "passed", "info", reason, **evidence)
 
-    def fix(self, check_id, title, reason, request, **evidence):
-        self._add(check_id, title, "failed", "fixable", reason, request, **evidence)
+    def fix(self, check_id, title, reason, request, group=None, **evidence):
+        """Checks sharing a group ask the vendor for the same thing, so the request is sent once."""
+        self._add(check_id, title, "failed", "fixable", reason, request, group, **evidence)
 
     def block(self, check_id, title, reason, **evidence):
         self._add(check_id, title, "failed", "blocker", reason, **evidence)
@@ -418,12 +420,12 @@ def _check_bank_holder(c: Checks, ctx: Ctx, holder: str | None, where: str, chec
               f"'{legal}'. Paying a company's invoices into a personal account is a classic fraud pattern.",
               f"We can only pay into a bank account held in the name of {legal}. The account you gave is in the "
               f"name of {holder}. Please give a business account in the company's name, with a bank letter or "
-              "cancelled cheque that shows it.", holder=holder)
+              "cancelled cheque that shows it.", group="bank_holder", holder=holder)
     else:
         c.fix(check_id, title, f"The account on {where} is held by '{holder}', a different organisation from "
                                f"'{legal}'. Third-party payee accounts need a separate, signed authorisation.",
               f"The bank account you gave belongs to {holder}, not {legal}. Please give an account in your "
-              "company's name.", holder=holder)
+              "company's name.", group="bank_holder", holder=holder)
 
 
 def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):

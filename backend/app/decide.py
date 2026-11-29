@@ -15,7 +15,11 @@ SAFE_TO_EXPLAIN = {"duplicate_vendor", "tax_registry"}  # the vendor can check t
 
 def decide(checks: list[dict]) -> dict:
     blockers = [c for c in checks if c["result"] == "failed" and c["severity"] == "blocker"]
-    fixable = [c for c in checks if c["result"] == "failed" and c["severity"] == "fixable"]
+    fixable, seen = [], set()
+    for c in checks:
+        if c["result"] == "failed" and c["severity"] == "fixable" and c.get("group", c["id"]) not in seen:
+            seen.add(c.get("group", c["id"]))
+            fixable.append(c)
     review = [c for c in checks if c["result"] == "review"]
     warnings = [c for c in checks if c["result"] == "warning"]
     passed = [c for c in checks if c["result"] == "passed"]
@@ -25,10 +29,10 @@ def decide(checks: list[dict]) -> dict:
         headline = blockers[0]["reason"]
     elif fixable:
         status, kind = "pending", "vendor_action"
-        headline = f"Waiting on the vendor: {len(fixable)} thing(s) to fix or send."
+        headline = f"The vendor needs to fix or send {_items(len(fixable))}."
     elif review:
         status, kind = "pending", "internal_review"
-        headline = f"A procurement reviewer must check {len(review)} item(s) before approval."
+        headline = f"A procurement reviewer must check {_items(len(review))} before approval."
     else:
         status, kind = "approved", None
         headline = f"All {len(passed)} checks passed."
@@ -44,6 +48,10 @@ def decide(checks: list[dict]) -> dict:
         "review_items": [_brief(c) for c in review],
         "warnings": [_brief(c) for c in warnings],
     }
+
+
+def _items(n: int) -> str:
+    return "1 thing" if n == 1 else f"{n} things"
 
 
 def _brief(check: dict) -> dict:
@@ -67,7 +75,8 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
                 "account.\n\nProcurement team")
     elif decision["pending_kind"] == "vendor_action":
         items = "\n".join(f"{i}. {r}" for i, r in enumerate(decision["requests"], 1))
-        subject = f"Action needed: {len(decision['requests'])} item(s) to complete your vendor registration"
+        n = len(decision["requests"])
+        subject = f"Action needed: {'1 item' if n == 1 else f'{n} items'} to complete your vendor registration"
         body = (f"Hi {name},\n\nThanks for registering {company}. Before we can approve it we need the "
                 f"following:\n\n{items}\n\nYou can upload these and correct your details here: "
                 f"{PORTAL}/{run_id}\nEverything else you sent is fine; you don't need to send it again.\n\n"

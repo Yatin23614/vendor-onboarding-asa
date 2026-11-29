@@ -196,7 +196,7 @@ def _history(run: dict) -> list[dict]:
     chain, current = [], first
     while current:
         chain.append({"id": current["id"], "attempt": current["attempt"], "status": current["status"],
-                      "created_at": current["created_at"]})
+                      "pending_kind": current["pending_kind"], "created_at": current["created_at"]})
         nxt = current["superseded_by"]
         current = _run_row(c.execute("SELECT * FROM runs WHERE id = ?", (nxt,)).fetchone()) if nxt else None
     return chain

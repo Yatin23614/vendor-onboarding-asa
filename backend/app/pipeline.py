@@ -17,7 +17,14 @@ from pathlib import Path
 
 from app import checks as rules
 from app import db, decide, extract, registry
-from app.schema import DOC_LABELS, Submission
+from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
+
+METHOD_WORDS = {"llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
+                "rules_fallback": "read by the label reader", "none": "unreadable"}
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
 
 STAGES = [
     ("intake", "Receive submission"),
@@ -138,8 +145,9 @@ def _execute(run_id: str) -> None:
 
     def intake():
         company = sub.get("company") or {}
-        return (f"{company.get('legal_name') or 'Unnamed vendor'} · {company.get('country') or 'no country'} · "
-                f"{len(docs)} document(s)", {"documents": [{"type": k, "label": DOC_LABELS[k], "filename": v["filename"]}
+        country = COUNTRY_NAMES.get(company.get("country"), "no country given")
+        return (f"{company.get('legal_name') or 'Unnamed vendor'}, {country}, {_plural(len(docs), 'document')}",
+                {"documents":[{"type": k, "label": DOC_LABELS[k], "filename": v["filename"]}
                                                            for k, v in docs.items()]})
     _stage(run_id, "intake", intake)
 
@@ -159,9 +167,11 @@ def _execute(run_id: str) -> None:
                                 "document_id": doc["id"], **result})
         items = rules.check_documents(ctx)
         all_checks.extend(items)
-        methods = sorted({e["method"] for e in extractions})
-        return (f"{len(extractions)} read ({', '.join(methods) or 'none'}) · {_summary(items)}",
-                {"extractions": extractions, "checks": items})
+        counts: dict[str, int] = {}
+        for e in extractions:
+            counts[METHOD_WORDS[e["method"]]] = counts.get(METHOD_WORDS[e["method"]], 0) + 1
+        how = "; ".join(f"{n} {words}" for words, n in counts.items()) or "no documents"
+        return f"{how}. {_summary(items).capitalize()}", {"extractions": extractions, "checks": items}
     _stage(run_id, "documents", documents)
 
     for stage, fn in (("formats", rules.check_formats), ("cross_check", rules.check_cross), ("risk", rules.check_risk)):
@@ -179,8 +189,9 @@ def _execute(run_id: str) -> None:
         if decision["status"] == "approved":
             vendor_id = _register_vendor(run_id, sub)
             decision["vendor_id"] = vendor_id
-        label = decision["status"].upper() + (f" ({decision['pending_kind'].replace('_', ' ')})" if decision["pending_kind"] else "")
-        return f"{label}: {decision['headline']}", decision
+        label = {"approved": "Approved", "rejected": "Rejected", "vendor_action": "Waiting on vendor",
+                 "internal_review": "Waiting on review"}[decision["pending_kind"] or decision["status"]]
+        return f"{label}. {decision['headline']}", decision
     _stage(run_id, "decision", deciding)
 
     def notify():
