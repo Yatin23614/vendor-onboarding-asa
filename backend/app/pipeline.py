@@ -172,9 +172,6 @@ def _execute(run_id: str) -> None:
         for e in extractions:
             counts[METHOD_WORDS[e["method"]]] = counts.get(METHOD_WORDS[e["method"]], 0) + 1
         how = "; ".join(f"{n} {words}" for words, n in counts.items()) or "no documents"
-        llm_calls = sum(1 for e in extractions if e.get("reader") == "llm")
-        if extractions and extract.read_mode() == "local_first":
-            how += f" ({_plural(len(extractions) - llm_calls, 'document')} without the LLM)"
         return f"{how}. {_summary(items).capitalize()}", {"extractions": extractions, "checks": items}
     _stage(run_id, "documents", documents)
 

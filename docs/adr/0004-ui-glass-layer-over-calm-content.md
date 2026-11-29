@@ -1,6 +1,10 @@
 # ADR-0004: An Apple-style interface: glass controls over calm content
 
-**Status:** Proposed
+**Status:** Accepted (built 2026-11-29)
+
+**As built, two changes from the plan below:**
+- The Approve / Reject / Send corrections buttons stay inside the solid verdict panel instead of a floating glass bar. They sit next to the reasons they act on, and a floating bar would cover check rows on a phone. The live-progress pill under the nav is glass instead: it is a status control, and it disappears when the run ends.
+- Light-mode action blue went from `#0a63e0` to `#0958c8`: the contrast check (`frontend/scripts/contrast.py`) measured 4.49:1 on glass over the brightest point of the field, just under 4.5.
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
 

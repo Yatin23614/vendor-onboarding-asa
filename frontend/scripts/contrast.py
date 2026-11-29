@@ -1,0 +1,53 @@
+"""Text on glass must keep 4.5:1 contrast over the brightest and darkest points of the colour field.
+
+    python3 frontend/scripts/contrast.py
+
+Glass is approximated as its tint composited over the field (blur only averages the field, so the
+extremes of the field bound the result). Values mirror the tokens in src/index.css.
+"""
+
+THEMES = {
+    "light": {
+        "glass": ((255, 255, 255), 0.58),
+        "field": ["#e7edf7", "#f4eef6", "#e6f3ef", "#b9cdf5", "#f3c9dd", "#bde9da"],  # base stops + blob peaks
+        "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
+    },
+    "dark": {
+        "glass": ((32, 37, 52), 0.55),
+        "field": ["#0d1220", "#161327", "#0d1c1b", "#1c2a5c", "#3a1d3a", "#11403a"],
+        "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
+    },
+}
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def lum(c):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(v) for v in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def ratio(a, b):
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def main():
+    worst_all = 99
+    for theme, t in THEMES.items():
+        tint, alpha = t["glass"]
+        for name, text in t["text"].items():
+            worst = min(ratio(rgb(text), tuple(alpha * g + (1 - alpha) * f for g, f in zip(tint, rgb(field))))
+                        for field in t["field"])
+            worst_all = min(worst_all, worst)
+            print(f"{theme:5} {name:6} on glass: worst {worst:.2f}:1 {'ok' if worst >= 4.5 else 'TOO LOW'}")
+    raise SystemExit(0 if worst_all >= 4.5 else 1)
+
+
+if __name__ == "__main__":
+    main()

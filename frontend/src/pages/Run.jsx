@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, COUNTRIES, DOC_LABELS, when } from '../api.js'
 import StatusChip from '../components/StatusChip.jsx'
@@ -43,6 +43,8 @@ export default function Run() {
   const [run, setRun] = useState(null)
   const [error, setError] = useState(null)
   const [picked, setPicked] = useState(null)
+  const [lightAt, setLightAt] = useState(0)
+  const spineRef = useRef(null)
 
   const load = useCallback(() => api.run(id).then(setRun).catch((e) => setError(e.message)), [id])
 
@@ -71,6 +73,15 @@ export default function Run() {
     }
     return () => source.close()
   }, [id, running, load])
+
+  // The rail's light sits behind the stage being worked on (or the last one done).
+  useLayoutEffect(() => {
+    if (!run || !spineRef.current) return
+    const list = stageStates(run)
+    const current = list.find((s) => s.state === 'running') || [...list].reverse().find((s) => s.state === 'done')
+    const row = current && spineRef.current.querySelector(`[data-stage="${current.id}"]`)
+    if (row) setLightAt(row.offsetTop)
+  }, [run])
 
   if (error) return <p className="empty">Couldn't load this run: {error}</p>
   if (!run) return <p className="empty">Loading…</p>
@@ -108,16 +119,18 @@ export default function Run() {
       ) : errorEvent ? (
         <p className="error">The process stopped with an error: {errorEvent.summary}</p>
       ) : (
-        <div className="progress" aria-live="polite">
+        <div className="progress glass" aria-live="polite">
           <span className="pulse" />
           {active ? `Step ${active.index + 1} of ${stages.length}: ${active.label}` : 'Starting…'}
         </div>
       )}
 
       <div className="run-grid">
-        <ol className="spine" aria-label="Process stages">
+        <div className={`rail glass${decision || errorEvent ? ' finished' : ''}`}>
+        <span className="rail-light" aria-hidden="true" style={{ '--at': lightAt }} />
+        <ol className="spine" aria-label="Process stages" ref={spineRef}>
           {stages.map((s) => (
-            <li key={s.id} className={`stage st-${s.state} tone-${s.tone}${s.id === selected.id ? ' picked' : ''}`}>
+            <li key={s.id} data-stage={s.id} className={`stage st-${s.state} tone-${s.tone}${s.id === selected.id ? ' picked' : ''}`}>
               <button onClick={() => setPicked(s.id)} disabled={s.state === 'waiting'} aria-current={s.id === selected.id}>
                 <span className="marker" aria-hidden="true">{s.state === 'done' ? mark(s.tone) : s.index + 1}</span>
                 <span className="stage-text">
@@ -129,6 +142,7 @@ export default function Run() {
             </li>
           ))}
         </ol>
+        </div>
         <section className="detail" aria-live="polite">
           <StageDetail stage={selected} run={run} />
         </section>

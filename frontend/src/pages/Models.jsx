@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
 const SHOWN_METRICS = {
+  local_first_reading: [['scenarios_identical', 'Same decisions as the LLM first', 'text'], ['documents_read_locally', 'Documents read without the LLM', 'text'], ['why_the_llm_was_asked', 'Why the LLM was asked', 'reasons']],
   scan_quality: [['held_out_accuracy', 'Right on documents it never saw', 'pct'], ['worst_clean_chance', 'Highest score given to a clear scan', 'pct'], ['best_spoiled_chance', 'Lowest score given to a spoiled scan', 'pct']],
   scan_forgery: [['held_out_caught', 'Edits caught (unseen documents)', 'pct'], ['held_out_false_flags', 'Genuine scans wrongly flagged', 'pct']],
   names: [['f1', 'F1 on labelled pairs', 'num'], ['cross_script_accuracy', 'Right on pairs across scripts', 'pct']],
@@ -68,7 +69,11 @@ function Metric({ label, value, kind }) {
   return (
     <>
       <dt>{label}</dt>
-      <dd>{kind === 'pct' ? `${Math.round(value * 1000) / 10}%` : value}</dd>
+      <dd>
+        {kind === 'pct' ? `${Math.round(value * 1000) / 10}%`
+          : kind === 'reasons' ? Object.entries(value).map(([why, n]) => `${why} (${n})`).join('; ')
+          : value}
+      </dd>
     </>
   )
 }
