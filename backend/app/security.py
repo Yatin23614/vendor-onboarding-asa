@@ -3,9 +3,13 @@
 A pure ASGI middleware: it edits the headers in the `http.response.start` message and passes the body
 through untouched, so the live run stream (text/event-stream) is never buffered."""
 
+import logging
 import os
 
 from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
+
+log = logging.getLogger(__name__)
 
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
@@ -19,10 +23,14 @@ class SecurityHeaders:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        started = False
         is_api = scope["path"].startswith("/api/")
 
         async def send_with_headers(message):
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
+                message.setdefault("headers", [])
                 headers = MutableHeaders(scope=message)
                 headers["Content-Security-Policy"] = CSP
                 headers["X-Content-Type-Options"] = "nosniff"
@@ -34,4 +42,12 @@ class SecurityHeaders:
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
-        await self.app(scope, receive, send_with_headers)
+        try:
+            await self.app(scope, receive, send_with_headers)
+        except Exception:
+            # Starlette's own 500 handler sits outside every middleware, so its answer would carry no
+            # security headers. Answer here instead, with nothing about the error in the body.
+            if started:
+                raise
+            log.exception("Unhandled error on %s", scope["path"])
+            await JSONResponse({"detail": "Something went wrong"}, status_code=500)(scope, receive, send_with_headers)

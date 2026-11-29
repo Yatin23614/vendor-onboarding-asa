@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import pipeline, samples
 from app.main import BuildFiles, _submission, app
+from app.security import CSP, SecurityHeaders
 
 client = TestClient(app)
 
@@ -34,10 +35,6 @@ def test_build_files_are_kept_by_browsers_for_a_year(tmp_path):
     assert "cache-control" not in TestClient(site).get("/assets/missing.js").headers  # a 404 isn't cached
 
 
-CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-
-
 def test_security_headers_on_pages_and_api(monkeypatch):
     monkeypatch.setenv("VO_COOKIE_SECURE", "1")
     for path in ("/", "/api/health"):
@@ -62,8 +59,6 @@ def test_api_answers_are_not_cached():
 
 
 def test_no_store_wins_when_a_route_sets_its_own_cache_control():
-    from app.security import SecurityHeaders
-
     site = FastAPI()
 
     @site.get("/api/x")
@@ -83,3 +78,28 @@ def test_live_stream_still_streams_with_security_headers():
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["content-type"].startswith("text/event-stream")
         assert any(line.startswith("data:") for line in response.iter_lines())
+
+
+def test_unknown_api_path_still_gets_headers():
+    response = client.get("/api/does-not-exist")
+    assert response.status_code in (401, 404)
+    assert response.headers["content-security-policy"] == CSP
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_a_crash_answers_500_with_security_headers_and_no_details():
+    site = FastAPI()
+
+    @site.get("/api/boom")
+    def boom():
+        raise RuntimeError("secret detail")
+
+    site.add_middleware(SecurityHeaders)
+    response = TestClient(site, raise_server_exceptions=False).get("/api/boom")
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Something went wrong"}
+    assert "secret detail" not in response.text
+    assert response.headers["content-security-policy"] == CSP
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
