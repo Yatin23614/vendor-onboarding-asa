@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, db, extract, files, llm, pipeline, risk, samples, scan, timing
+from app.security import SecurityHeaders
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -34,6 +35,7 @@ app.include_router(auth_api.router)
 # phone's first load on 4G (2.2 s to 1.2 s). The live run stream (text/event-stream) is left alone by
 # GZipMiddleware, so its events are never held back.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(SecurityHeaders)  # outermost: also covers gzip's and error responses
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
