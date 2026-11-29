@@ -317,21 +317,45 @@ def prepare_for_ocr(image: Image.Image) -> Image.Image:
     return ImageOps.autocontrast(gray.filter(ImageFilter.MedianFilter(3)))
 
 
+class OcrFailed(Exception):
+    """The OCR engine is there but couldn't read this page (timed out, crashed). The page then counts as
+    unreadable and goes to a person; it must never stop the whole run."""
+
+
+def ocr_timeout() -> float:
+    try:
+        return float(os.environ.get("VO_OCR_TIMEOUT", 60))
+    except ValueError:
+        return 60.0
+
+
 def ocr(image: Image.Image) -> tuple[str, float] | None:
-    """(text, mean word confidence 0-1), or None when no OCR engine is installed."""
+    """(text, mean word confidence 0-1), or None when no OCR engine is installed. Raises OcrFailed."""
     engine = ocr_engine()
     if engine is None:
         return None
     prepared = prepare_for_ocr(image)
-    return _rapid(prepared) if engine == "rapidocr" else _tesseract(prepared)
+    if engine == "rapidocr":
+        try:
+            return _rapid(prepared)
+        except Exception as error:  # a model or runtime error inside RapidOCR
+            raise OcrFailed(f"RapidOCR failed ({type(error).__name__})") from error
+    return _tesseract(prepared)
 
 
 def _tesseract(image: Image.Image) -> tuple[str, float]:
+    limit = ocr_timeout()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "page.png"
         image.save(path)
-        out = subprocess.run(["tesseract", str(path), "stdout", "--psm", "4", "tsv"],
-                             capture_output=True, text=True, check=True, timeout=60).stdout
+        try:
+            out = subprocess.run(["tesseract", str(path), "stdout", "--psm", "4", "tsv"],
+                                 capture_output=True, text=True, check=True, timeout=limit,
+                                 env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout
+        except subprocess.TimeoutExpired as error:
+            raise OcrFailed(f"Tesseract timed out after {limit:.0f} s") from error
+        except (subprocess.CalledProcessError, OSError) as error:
+            raise OcrFailed(f"Tesseract failed ({type(error).__name__})") from error
     lines: dict = {}
     confs = []
     for row in out.splitlines()[1:]:

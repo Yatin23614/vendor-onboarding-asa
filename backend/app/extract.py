@@ -398,7 +398,12 @@ def _ocr_fallback(path: Path, why: str | None) -> dict:
     """Read a scan with local OCR, then the label reader. `why` explains why the LLM didn't read it
     (None when OCR is simply the first reader tried)."""
     engine = scan.ocr_engine()
-    read = scan.ocr(scan.page_image(path, scan.embedded_jpeg(path))) if engine else None
+    try:
+        read = scan.ocr(scan.page_image(path, scan.embedded_jpeg(path))) if engine else None
+    except scan.OcrFailed as failure:  # unreadable, so a person looks at it; never an error for the whole run
+        reason = f", {why}," if why else ""
+        return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
+                "notes": f"Scanned document with no text layer{reason} and OCR could not read it: {failure}."}
     if not read or not read[0].strip():
         reason = f", {why}," if why else ""
         return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
