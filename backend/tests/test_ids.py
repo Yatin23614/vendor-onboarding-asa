@@ -55,15 +55,15 @@ def test_iban(value, problem):
 
 
 def test_routing_checksum():
-    assert ids.validate_routing("071000013")[1] is None
-    assert ids.validate_routing("071000014")[1] == "checksum"
-    assert ids.routing_check_digit("07100001") == "3"
+    assert ids.validate_routing("071999124")[1] is None
+    assert ids.validate_routing("071999125")[1] == "checksum"
+    assert ids.routing_check_digit("07199912") == "4"
 
 
 def test_bank_codes():
     assert ids.validate_ifsc("SFHB0000123")[1] is None
     assert ids.validate_ifsc("SFHB1000123")[1] == "pattern"
-    assert ids.validate_sort_code("404784") == ("40-47-84", None)
+    assert ids.validate_sort_code("994784") == ("99-47-84", None)
     assert ids.validate_account_number("71625093", "GB")[1] is None
     assert ids.validate_account_number("7162509", "GB")[1] == "pattern"
 

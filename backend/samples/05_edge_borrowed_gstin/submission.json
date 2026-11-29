@@ -18,10 +18,10 @@
   },
   "bank": {
     "account_holder": "Sahyadri Components Private Limited",
-    "bank_name": "State Bank of India",
+    "bank_name": "Peacock Trust Bank",
     "bank_country": "IN",
     "account_number": "39028811450",
-    "ifsc": "SBIN0004417"
+    "ifsc": "PCKT0004417"
   },
   "contact": {
     "name": "Amol Deshmukh",

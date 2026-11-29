@@ -299,12 +299,12 @@ def build():
 
     # 2. Happy path, Germany, scanned bank letter --------------------------------
     vat2 = de_vat("81462093")
-    iban2 = iban("DE", "20040000" + "0628441907")
+    iban2 = iban("DE", "20099071" + "0628441907")
     registry_rows.append({"tax_id": vat2, "legal_name": "Nordwerk Software GmbH", "trade_name": "", "status": "Active",
                           "status_date": "2021-02-01", "country": "DE", "state": "Hamburg"})
-    letter2 = draw_doc("Bankbestätigung / Bank Account Confirmation", "Hanseatische Commerzbank AG · Hamburg", [
-        ("Kontoinhaber / Account Holder", "Nordwerk Software GmbH"), ("IBAN", fmt_iban(iban2)), ("BIC", "COBADEFFXXX"),
-        ("Bank", "Hanseatische Commerzbank AG"), ("Datum / Date", "2026-10-20"),
+    letter2 = draw_doc("Bankbestätigung / Bank Account Confirmation", "Elbufer Handelsbank AG · Hamburg", [
+        ("Kontoinhaber / Account Holder", "Nordwerk Software GmbH"), ("IBAN", fmt_iban(iban2)), ("BIC", "ELHBDEHHXXX"),
+        ("Bank", "Elbufer Handelsbank AG"), ("Datum / Date", "2026-10-20"),
     ], "Unterschrift / signature. Synthetic specimen.", accent="#5b5b5b",
         extra=["Wir bestätigen, dass das oben genannte Konto bei uns geführt wird."])
     scenario("02_happy_germany_scanned", {
@@ -317,8 +317,8 @@ def build():
                     "address": {"line1": "Stresemannstraße 29", "city": "Hamburg", "state": "Hamburg",
                                 "postal_code": "22769", "country": "DE"}, "website": "nordwerk.example"},
         "tax": {"tax_id": vat2},
-        "bank": {"account_holder": "Nordwerk Software GmbH", "bank_name": "Hanseatische Commerzbank AG", "bank_country": "DE",
-                 "iban": fmt_iban(iban2), "swift": "COBADEFFXXX"},
+        "bank": {"account_holder": "Nordwerk Software GmbH", "bank_name": "Elbufer Handelsbank AG", "bank_country": "DE",
+                 "iban": fmt_iban(iban2), "swift": "ELHBDEHHXXX"},
         "contact": {"name": "Lena Hoffmann", "email": "finanzen@nordwerk.example", "phone": "+49 40 2286 1140"},
         "category": "software", "annual_spend_usd": 64000,
         "documents": {"tax_certificate": "ust_bestaetigung.pdf", "incorporation_certificate": "handelsregister_auszug.pdf",
@@ -337,8 +337,8 @@ def build():
 
     # 3. Edge: bank account in a person's name -------------------------------------
     vat3 = gb_vat("2849175")
-    sort3, acct3 = "40-47-84", "71625093"
-    iban3_new = iban("GB", "HBUK" + "404784" + "83310457")
+    sort3, acct3 = "99-21-47", "71625093"
+    iban3_new = iban("GB", "MRCB" + "994784" + "83310457")
     registry_rows.append({"tax_id": vat3, "legal_name": "Kestrel Facility Services Ltd", "trade_name": "", "status": "Active",
                           "status_date": "2017-09-01", "country": "GB", "state": "Greater Manchester"})
     kestrel_ins = insurance("Kestrel Facility Services Ltd", "PL-77310482", "Northgate Mutual Insurance plc",
@@ -353,7 +353,7 @@ def build():
                     "address": {"line1": "3 Ancoats Works, Pollard Street", "city": "Manchester", "state": "Greater Manchester",
                                 "postal_code": "M4 7DS", "country": "GB"}, "website": "kestrel-fs.example"},
         "tax": {"tax_id": "GB 284 9175 " + vat3[-2:]},
-        "bank": {"account_holder": "Jason Patel", "bank_name": "Barclays", "bank_country": "GB",
+        "bank": {"account_holder": "Jason Patel", "bank_name": "Pennine Mutual Bank", "bank_country": "GB",
                  "account_number": acct3, "sort_code": sort3},
         "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example", "phone": "+44 161 496 0821"},
         "category": "facilities", "annual_spend_usd": 95000,
@@ -368,18 +368,18 @@ def build():
             ("Company Name", "KESTREL FACILITY SERVICES LIMITED"), ("Company Number", "10942271"),
             ("Date of Incorporation", "2017-08-24"), ("Jurisdiction", "England and Wales"),
         ], "Synthetic specimen.", accent="#1d3557"),
-        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Barclays Bank UK PLC · Manchester Piccadilly", [
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Pennine Mutual Bank plc · Manchester Piccadilly", [
             ("Account Name", "Mr Jason Patel"), ("Sort Code", sort3), ("Account Number", acct3),
-            ("Bank Name", "Barclays Bank UK PLC"), ("Date", "2026-11-10"),
+            ("Bank Name", "Pennine Mutual Bank plc"), ("Date", "2026-11-10"),
         ], "Synthetic specimen.", accent="#00395d", extra=["Personal current account."]),
         "public_liability.pdf": kestrel_ins,
-        "bank_letter_company.pdf": draw_doc("Bank Account Confirmation", "HSBC UK Bank plc · Manchester", [
-            ("Account Name", "Kestrel Facility Services Ltd"), ("Sort Code", "40-47-84"), ("Account Number", "83310457"),
-            ("IBAN", fmt_iban(iban3_new)), ("Bank Name", "HSBC UK Bank plc"), ("Date", "2026-11-24"),
+        "bank_letter_company.pdf": draw_doc("Bank Account Confirmation", "Mersey Commercial Bank plc · Manchester", [
+            ("Account Name", "Kestrel Facility Services Ltd"), ("Sort Code", "99-47-84"), ("Account Number", "83310457"),
+            ("IBAN", fmt_iban(iban3_new)), ("Bank Name", "Mersey Commercial Bank plc"), ("Date", "2026-11-24"),
         ], "Synthetic specimen.", accent="#db0011", extra=["Business current account."]),
     }, resubmission={
-        "bank": {"account_holder": "Kestrel Facility Services Ltd", "bank_name": "HSBC UK Bank plc",
-                 "account_number": "83310457", "sort_code": "40-47-84", "iban": fmt_iban(iban3_new)},
+        "bank": {"account_holder": "Kestrel Facility Services Ltd", "bank_name": "Mersey Commercial Bank plc",
+                 "account_number": "83310457", "sort_code": "99-47-84", "iban": fmt_iban(iban3_new)},
         "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example"},
         "documents": {"bank_letter": "bank_letter_company.pdf"},
     })
@@ -387,7 +387,7 @@ def build():
     # 4. Edge: UK VAT number from a company registered in Germany -----------------
     vat4_gb = gb_vat("3318406")
     vat4_de = de_vat("29357718")
-    iban4 = iban("DE", "70020270" + "0015530817")
+    iban4 = iban("DE", "70099083" + "0015530817")
     registry_rows += [
         {"tax_id": vat4_gb, "legal_name": "Alpenblick Consulting Ltd", "trade_name": "", "status": "Active",
          "status_date": "2022-06-01", "country": "GB", "state": "London"},
@@ -404,8 +404,8 @@ def build():
                     "address": {"line1": "Leopoldstraße 112", "city": "München", "state": "Bayern",
                                 "postal_code": "80802", "country": "DE"}, "website": "alpenblick.example"},
         "tax": {"tax_id": vat4_gb},
-        "bank": {"account_holder": "Alpenblick Consulting GmbH", "bank_name": "Isarbank München", "bank_country": "DE",
-                 "iban": fmt_iban(iban4), "swift": "HYVEDEMMXXX"},
+        "bank": {"account_holder": "Alpenblick Consulting GmbH", "bank_name": "Alpenglühen Bank", "bank_country": "DE",
+                 "iban": fmt_iban(iban4), "swift": "AGLBDEMMXXX"},
         "contact": {"name": "Tobias Brandl", "email": "t.brandl@alpenblick.example", "phone": "+49 89 3304 7710"},
         "category": "professional_services", "annual_spend_usd": 120000,
         "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "handelsregister.pdf",
@@ -419,9 +419,9 @@ def build():
             ("Company Name", "Alpenblick Consulting GmbH"), ("HRB", "HRB 241187"), ("Date of Incorporation", "2018-02-14"),
             ("Register Court", "Amtsgericht München"),
         ], "Synthetic specimen.", accent="#3d3d3d"),
-        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Isarbank München eG", [
-            ("Account Holder", "Alpenblick Consulting GmbH"), ("IBAN", fmt_iban(iban4)), ("BIC", "HYVEDEMMXXX"),
-            ("Bank Name", "Isarbank München eG"), ("Date", "2026-11-05"),
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Alpenglühen Bank eG", [
+            ("Account Holder", "Alpenblick Consulting GmbH"), ("IBAN", fmt_iban(iban4)), ("BIC", "AGLBDEMMXXX"),
+            ("Bank Name", "Alpenglühen Bank eG"), ("Date", "2026-11-05"),
         ], "Synthetic specimen.", accent="#004b87"),
         "ust_bestaetigung.pdf": draw_doc("Umsatzsteuer: VAT Registration Certificate", "Bundeszentralamt für Steuern", [
             ("USt-IdNr", vat4_de), ("Legal Name", "Alpenblick Consulting GmbH"),
@@ -436,7 +436,7 @@ def build():
     pan5_real = "AAMCS7716Q"   # Sahyadri Castings, the real holder of the GSTIN
     pan5_given = "AAMCS2290H"  # what the vendor typed in as its own PAN
     g5 = gstin("27", pan5_real)
-    acct5, ifsc5 = "39028811450", "SBIN0004417"
+    acct5, ifsc5 = "39028811450", "PCKT0004417"
     registry_rows.append({"tax_id": g5, "legal_name": "SAHYADRI CASTINGS PRIVATE LIMITED", "trade_name": "Sahyadri Castings",
                           "status": "Active", "status_date": "2016-07-19", "country": "IN", "state": "Maharashtra"})
     scenario("05_edge_borrowed_gstin", {
@@ -449,7 +449,7 @@ def build():
                     "address": {"line1": "Plot 22, MIDC Chakan Phase 2", "city": "Pune", "state": "Maharashtra",
                                 "postal_code": "410501", "country": "IN"}},
         "tax": {"tax_id": g5, "pan": pan5_given},
-        "bank": {"account_holder": "Sahyadri Components Private Limited", "bank_name": "State Bank of India",
+        "bank": {"account_holder": "Sahyadri Components Private Limited", "bank_name": "Peacock Trust Bank",
                  "bank_country": "IN", "account_number": acct5, "ifsc": ifsc5},
         "contact": {"name": "Amol Deshmukh", "email": "purchase@sahyadri-components.example", "phone": "+91 99230 44871"},
         "category": "goods", "annual_spend_usd": 140000,
@@ -460,13 +460,13 @@ def build():
                                                "Plot 22, MIDC Chakan Phase 2, Pune 410501", "Maharashtra", "2024-09-02"),
         "certificate_of_incorporation.pdf": mca_certificate("SAHYADRI COMPONENTS PRIVATE LIMITED", "U28910PN2024PTC231877",
                                                             "2024-08-21", "Pune"),
-        "cancelled_cheque.pdf": cheque_letter("State Bank of India", "SAHYADRI COMPONENTS PRIVATE LIMITED", acct5, ifsc5,
+        "cancelled_cheque.pdf": cheque_letter("Peacock Trust Bank", "SAHYADRI COMPONENTS PRIVATE LIMITED", acct5, ifsc5,
                                               "2026-11-12", "Chakan Branch"),
     })
 
     # 6. Edge: bank account already used by another vendor ------------------------
     ein6 = "84-2715093"
-    routing6, acct6 = routing("07100001"), "4471902266"
+    routing6, acct6 = routing("07199912"), "4471902266"
     registry_rows.append({"tax_id": ein6, "legal_name": "Apex Office Supplies LLC", "trade_name": "", "status": "Active",
                           "status_date": "2025-12-01", "country": "US", "state": "Illinois"})
     shared_key = registry.bank_key({"routing_number": routing6, "account_number": acct6}, "US")
@@ -508,7 +508,7 @@ def build():
     # 7. Edge: wrong document uploaded (sole proprietor) ---------------------------
     pan7 = "BQKPI5512M"
     g7 = gstin("33", pan7)
-    acct7, ifsc7 = "1180155003921", "CNRB0002210"
+    acct7, ifsc7 = "1180155003921", "TMCB0002210"
     registry_rows.append({"tax_id": g7, "legal_name": "MEERA IYER", "trade_name": "Lotus Print Works", "status": "Active",
                           "status_date": "2020-01-15", "country": "IN", "state": "Tamil Nadu"})
     scenario("07_edge_wrong_document", {
@@ -521,7 +521,7 @@ def build():
                     "address": {"line1": "17 Ranganathan Street, T. Nagar", "city": "Chennai", "state": "Tamil Nadu",
                                 "postal_code": "600017", "country": "IN"}},
         "tax": {"tax_id": g7, "pan": pan7},
-        "bank": {"account_holder": "Meera Iyer", "bank_name": "Canara Bank", "bank_country": "IN",
+        "bank": {"account_holder": "Meera Iyer", "bank_name": "Tamarind Coast Bank", "bank_country": "IN",
                  "account_number": acct7, "ifsc": ifsc7},
         "contact": {"name": "Meera Iyer", "email": "lotusprintworks@gmail.com", "phone": "+91 94440 18822"},
         "category": "goods", "annual_spend_usd": 12000,
@@ -533,21 +533,21 @@ def build():
             ("Invoice No", "LPW/2026/0418"), ("Invoice Date", "2026-11-02"), ("GSTIN", g7),
             ("Bill To", "Coastline Retail Pvt Ltd"), ("Description", "2,000 A4 brochures, 4-colour"),
             ("Amount", "INR 38,000 + GST 18% = INR 44,840"),
-            ("Pay to", f"Meera Iyer, Canara Bank, A/c {acct7}, IFSC {ifsc7}"),
+            ("Pay to", f"Meera Iyer, Tamarind Coast Bank, A/c {acct7}, IFSC {ifsc7}"),
         ], "Thank you for your business.", accent="#b4005a"),
-        "cancelled_cheque.pdf": cheque_letter("Canara Bank", "MEERA IYER", acct7, ifsc7, "2026-11-25", "T. Nagar Branch"),
+        "cancelled_cheque.pdf": cheque_letter("Tamarind Coast Bank", "MEERA IYER", acct7, ifsc7, "2026-11-25", "T. Nagar Branch"),
     }, resubmission={"documents": {"bank_letter": "cancelled_cheque.pdf"}})
 
     # 8. Edge: bank letter edited after scanning ------------------------------------
     vat8 = gb_vat("4471820")
-    sort8, genuine8, fraud8 = "30-96-26", "20417763", "55102938"
+    sort8, genuine8, fraud8 = "99-62-26", "20417763", "55102938"
     registry_rows.append({"tax_id": vat8, "legal_name": "Copperfield Print & Packaging Ltd", "trade_name": "",
                           "status": "Active", "status_date": "2015-05-01", "country": "GB", "state": "West Midlands"})
 
-    def lloyds_letter(account):
-        return draw_doc("Bank Account Confirmation", "Lloyds Bank plc · Birmingham Colmore Row", [
+    def severn_letter(account):
+        return draw_doc("Bank Account Confirmation", "Severn Valley Bank plc · Birmingham Colmore Row", [
             ("Account Name", "Copperfield Print & Packaging Ltd"), ("Sort Code", sort8), ("Account Number", account),
-            ("Bank Name", "Lloyds Bank plc"), ("Date", "2026-11-18"),
+            ("Bank Name", "Severn Valley Bank plc"), ("Date", "2026-11-18"),
         ], "Synthetic specimen.", accent="#006a4d", extra=["Business current account."])
 
     scenario("08_edge_edited_scan", {
@@ -561,7 +561,7 @@ def build():
                                 "state": "West Midlands", "postal_code": "B18 6LT", "country": "GB"},
                     "website": "copperfield-pack.example"},
         "tax": {"tax_id": vat8},
-        "bank": {"account_holder": "Copperfield Print & Packaging Ltd", "bank_name": "Lloyds Bank plc", "bank_country": "GB",
+        "bank": {"account_holder": "Copperfield Print & Packaging Ltd", "bank_name": "Severn Valley Bank plc", "bank_country": "GB",
                  "account_number": fraud8, "sort_code": sort8},
         "contact": {"name": "Gareth Mills", "email": "accounts@copperfield-pack.example", "phone": "+44 121 496 0377"},
         "category": "goods", "annual_spend_usd": 60000,
@@ -576,16 +576,16 @@ def build():
             ("Company Name", "COPPERFIELD PRINT & PACKAGING LIMITED"), ("Company Number", "09518832"),
             ("Date of Incorporation", "2015-04-14"), ("Jurisdiction", "England and Wales"),
         ], "Synthetic specimen.", accent="#1d3557"),
-        "bank_letter_scan.pdf": edited_scan(lloyds_letter(genuine8), lloyds_letter(fraud8), row=2),
+        "bank_letter_scan.pdf": edited_scan(severn_letter(genuine8), severn_letter(fraud8), row=2),
     })
 
     # 9. Edge: unreadable phone photo -------------------------------------------------
     pan9 = "AAKCK3390R"
     g9 = gstin("29", pan9)
-    acct9, ifsc9 = "6512783390", "KKBK0008021"
+    acct9, ifsc9 = "6512783390", "BNYG0008021"
     registry_rows.append({"tax_id": g9, "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED", "trade_name": "Kaveri Fresh",
                           "status": "Active", "status_date": "2021-08-09", "country": "IN", "state": "Karnataka"})
-    cheque9 = cheque_letter("Kotak Mahindra Bank", "KAVERI FRESH FOODS PRIVATE LIMITED", acct9, ifsc9, "2026-11-20",
+    cheque9 = cheque_letter("Banyan Grove Bank", "KAVERI FRESH FOODS PRIVATE LIMITED", acct9, ifsc9, "2026-11-20",
                             "Jayanagar Branch")
     scenario("09_edge_blurry_photo", {
         "order": 9, "title": "Kaveri Fresh Foods (India): unreadable photo", "kind": "edge",
@@ -597,7 +597,7 @@ def build():
                     "address": {"line1": "No. 41, 9th Main, Jayanagar 4th Block", "city": "Bengaluru", "state": "Karnataka",
                                 "postal_code": "560011", "country": "IN"}, "website": "kaverifresh.example"},
         "tax": {"tax_id": g9, "pan": pan9},
-        "bank": {"account_holder": "Kaveri Fresh Foods Private Limited", "bank_name": "Kotak Mahindra Bank",
+        "bank": {"account_holder": "Kaveri Fresh Foods Private Limited", "bank_name": "Banyan Grove Bank",
                  "bank_country": "IN", "account_number": acct9, "ifsc": ifsc9},
         "contact": {"name": "Shruti Rao", "email": "finance@kaverifresh.example", "phone": "+91 98450 22714"},
         "category": "goods", "annual_spend_usd": 40000,

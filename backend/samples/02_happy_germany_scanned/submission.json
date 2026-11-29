@@ -18,10 +18,10 @@
   },
   "bank": {
     "account_holder": "Nordwerk Software GmbH",
-    "bank_name": "Hanseatische Commerzbank AG",
+    "bank_name": "Elbufer Handelsbank AG",
     "bank_country": "DE",
-    "iban": "DE44 2004 0000 0628 4419 07",
-    "swift": "COBADEFFXXX"
+    "iban": "DE71 2009 9071 0628 4419 07",
+    "swift": "ELHBDEHHXXX"
   },
   "contact": {
     "name": "Lena Hoffmann",

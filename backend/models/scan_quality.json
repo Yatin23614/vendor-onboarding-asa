@@ -9,39 +9,39 @@
  "metrics": {
   "held_out_accuracy": 1.0,
   "held_out_rows": 190,
-  "worst_clean_chance": 0.128,
+  "worst_clean_chance": 0.13,
   "best_spoiled_chance": 0.967,
   "sample_scans": {
-   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 0.028,
-   "08_edge_edited_scan/bank_letter_scan.pdf": 0.051,
+   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 0.032,
+   "08_edge_edited_scan/bank_letter_scan.pdf": 0.045,
    "09_edge_blurry_photo/cheque_photo.pdf": 1.0
   }
  },
  "params": {
   "weights": {
-   "sharpness": -3.8056192290617545,
-   "brightness": 0.29481162581502574,
-   "contrast": -1.5825301521197221,
-   "ink_share": -0.14759323345670022,
-   "skew": 1.201009917742568,
-   "glare_share": 1.4667971540190787
+   "sharpness": -3.8019741067301376,
+   "brightness": 0.29333544403040407,
+   "contrast": -1.582862891254587,
+   "ink_share": -0.14601717518292362,
+   "skew": 1.1958502846504697,
+   "glare_share": 1.4653263174471522
   },
-  "bias": 1.1924774466615724,
+  "bias": 1.190895487687379,
   "mean": {
-   "sharpness": 6.133063733553482,
-   "brightness": 0.8579170585910768,
-   "contrast": 0.1540997811061353,
-   "ink_share": 0.16430053952839038,
+   "sharpness": 6.13520421248932,
+   "brightness": 0.8579186876571913,
+   "contrast": 0.1540787545086776,
+   "ink_share": 0.1642956118994837,
    "skew": 0.3883887349953831,
-   "glare_share": 0.019182827835207836
+   "glare_share": 0.019184643960066267
   },
   "scale": {
-   "sharpness": 0.7504690615186875,
-   "brightness": 0.20365563072684484,
-   "contrast": 0.07946958740618582,
-   "ink_share": 0.2887444481348654,
+   "sharpness": 0.7510256806653006,
+   "brightness": 0.2036559652441111,
+   "contrast": 0.07946096514299014,
+   "ink_share": 0.2887457686391682,
    "skew": 0.4778776258071315,
-   "glare_share": 0.07854955987672849
+   "glare_share": 0.07854915685434065
   },
   "unreadable_chance_limit": 0.8
  },

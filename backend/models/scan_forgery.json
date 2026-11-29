@@ -12,7 +12,7 @@
   "train_f1": 0.987,
   "held_out_rows": 40,
   "sample_scans": {
-   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 1.227,
+   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 1.161,
    "08_edge_edited_scan/bank_letter_scan.pdf": 2.778
   }
  },

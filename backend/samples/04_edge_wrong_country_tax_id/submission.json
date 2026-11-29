@@ -18,10 +18,10 @@
   },
   "bank": {
     "account_holder": "Alpenblick Consulting GmbH",
-    "bank_name": "Isarbank München",
+    "bank_name": "Alpenglühen Bank",
     "bank_country": "DE",
-    "iban": "DE32 7002 0270 0015 5308 17",
-    "swift": "HYVEDEMMXXX"
+    "iban": "DE98 7009 9083 0015 5308 17",
+    "swift": "AGLBDEMMXXX"
   },
   "contact": {
     "name": "Tobias Brandl",
