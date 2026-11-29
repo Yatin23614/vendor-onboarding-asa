@@ -20,10 +20,10 @@
   },
   "bank": {
     "account_holder": "Brightline Logistics Private Limited",
-    "bank_name": "HDFC Bank",
+    "bank_name": "Saffron Harbour Bank",
     "bank_country": "IN",
     "account_number": "50200041873365",
-    "ifsc": "HDFC0000123"
+    "ifsc": "SFHB0000123"
   },
   "contact": {
     "name": "Priya Kulkarni",

@@ -335,7 +335,7 @@ def _check_bank_formats(c: Checks, sub: dict, country: str):
         checks.append(("iban", "IBAN", ids.validate_iban, bank["iban"],
                        "It should be the 2-letter country code, 2 check digits and the account (e.g. DE89 3704 ...)."))
     if bank.get("ifsc"):
-        checks.append(("ifsc", "IFSC code", ids.validate_ifsc, bank["ifsc"], "It is 11 characters, like HDFC0001234."))
+        checks.append(("ifsc", "IFSC code", ids.validate_ifsc, bank["ifsc"], "It is 11 characters, like SFHB0001234."))
     if bank.get("routing_number"):
         checks.append(("routing_number", "ABA routing number", ids.validate_routing, bank["routing_number"],
                        "It is 9 digits, printed at the bottom left of a cheque."))

@@ -11,7 +11,7 @@ BASE = {
                 "address": {"line1": "Unit 14", "city": "Thane", "state": "Maharashtra", "postal_code": "421302"}},
     "tax": {"tax_id": "27AAPCB4821K1ZC", "pan": "AAPCB4821K"},
     "bank": {"account_holder": "Brightline Logistics Private Limited", "account_number": "50200041873365",
-             "ifsc": "HDFC0000123", "bank_country": "IN"},
+             "ifsc": "SFHB0000123", "bank_country": "IN"},
     "contact": {"name": "Priya", "email": "accounts@brightline.example"},
     "category": "goods",
 }
@@ -78,7 +78,7 @@ def test_gstin_state_must_match_address_state():
 
 def test_bank_letter_with_different_account_number_needs_a_callback():
     c = ctx(docs={"bank_letter": doc("bank_letter", account_holder="Brightline Logistics Private Limited",
-                                     account_number="50200041873399", ifsc="HDFC0000123")})
+                                     account_number="50200041873399", ifsc="SFHB0000123")})
     item = by_id(checks.check_cross(c))["bank_letter_details"]
     assert item["result"] == "review" and "independent source" in item["reason"]
 

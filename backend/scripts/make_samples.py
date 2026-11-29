@@ -267,7 +267,7 @@ def build():
     # 1. Happy path, India -------------------------------------------------------
     pan1 = "AAPCB4821K"
     g1 = gstin("27", pan1)
-    acct1, ifsc1 = "50200041873365", "HDFC0000123"
+    acct1, ifsc1 = "50200041873365", "SFHB0000123"
     registry_rows.append({"tax_id": g1, "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED", "trade_name": "Brightline Logistics",
                           "status": "Active", "status_date": "2019-04-11", "country": "IN", "state": "Maharashtra"})
     scenario("01_happy_india", {
@@ -280,7 +280,7 @@ def build():
                     "address": {"line1": "Unit 14, Bhiwandi Logistics Park", "city": "Thane", "state": "Maharashtra",
                                 "postal_code": "421302", "country": "IN"}, "website": "brightline-logistics.example"},
         "tax": {"tax_id": g1, "pan": pan1},
-        "bank": {"account_holder": "Brightline Logistics Private Limited", "bank_name": "HDFC Bank", "bank_country": "IN",
+        "bank": {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank", "bank_country": "IN",
                  "account_number": acct1, "ifsc": ifsc1},
         "contact": {"name": "Priya Kulkarni", "email": "accounts@brightline-logistics.example", "phone": "+91 98200 11223"},
         "category": "logistics", "annual_spend_usd": 180000,
@@ -291,7 +291,7 @@ def build():
                                                "Unit 14, Bhiwandi Logistics Park, Thane 421302", "Maharashtra", "2019-04-11"),
         "certificate_of_incorporation.pdf": mca_certificate("BRIGHTLINE LOGISTICS PRIVATE LIMITED", "U63030MH2019PTC324519",
                                                             "2019-03-02", "Mumbai"),
-        "bank_confirmation.pdf": cheque_letter("HDFC Bank", "BRIGHTLINE LOGISTICS PRIVATE LIMITED", acct1, ifsc1,
+        "bank_confirmation.pdf": cheque_letter("Saffron Harbour Bank", "BRIGHTLINE LOGISTICS PRIVATE LIMITED", acct1, ifsc1,
                                                "2026-11-03", "Thane West Branch"),
         "insurance_certificate.pdf": insurance("Brightline Logistics Private Limited", "CGL-2026-448120",
                                                "Sahyog General Insurance Co.", "INR 5,00,00,000", "2027-06-30", "2026-07-01"),

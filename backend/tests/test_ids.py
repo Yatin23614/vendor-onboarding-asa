@@ -61,8 +61,8 @@ def test_routing_checksum():
 
 
 def test_bank_codes():
-    assert ids.validate_ifsc("HDFC0000123")[1] is None
-    assert ids.validate_ifsc("HDFC1000123")[1] == "pattern"
+    assert ids.validate_ifsc("SFHB0000123")[1] is None
+    assert ids.validate_ifsc("SFHB1000123")[1] == "pattern"
     assert ids.validate_sort_code("404784") == ("40-47-84", None)
     assert ids.validate_account_number("71625093", "GB")[1] is None
     assert ids.validate_account_number("7162509", "GB")[1] == "pattern"

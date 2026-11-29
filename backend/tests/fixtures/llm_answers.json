@@ -4,7 +4,7 @@
   "fields": {
    "tax_id": "DE293577185",
    "legal_name": "Alpenblick Consulting GmbH",
-   "address": "Leopoldstra\u00dfe 112, 80802 M\u00fcnchen",
+   "address": "Leopoldstraße 112, 80802 München",
    "issue_date": "2018-03-01"
   },
   "method": "llm_text",
@@ -204,7 +204,7 @@
    "legal_name": "Alpenblick Consulting GmbH",
    "registration_number": "HRB 241187",
    "incorporation_date": "2018-02-14",
-   "jurisdiction": "Amtsgericht M\u00fcnchen"
+   "jurisdiction": "Amtsgericht München"
   },
   "method": "llm_text",
   "readable": true,
@@ -227,7 +227,7 @@
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Alpenblick Consulting GmbH",
-   "bank_name": "Isarbank M\u00fcnchen eG",
+   "bank_name": "Isarbank München eG",
    "iban": "DE32 7002 0270 0015 5308 17",
    "swift": "HYVEDEMMXXX",
    "letter_date": "2026-11-05"
@@ -280,7 +280,7 @@
   "fields": {
    "tax_id": "DE814620937",
    "legal_name": "Nordwerk Software GmbH",
-   "address": "Stresemannstra\u00dfe 29, 22769 Hamburg",
+   "address": "Stresemannstraße 29, 22769 Hamburg",
    "issue_date": "2021-02-01"
   },
   "method": "llm_text",
@@ -349,18 +349,18 @@
   "readable": true,
   "notes": "Form W-9 tax certificate document."
  },
- "eac1f594583d2c85040bf8574ef50d6238ba13054e2f56a9c9325248cd95abe9:gemini-3.5-flash-lite": {
+ "4da9bd5800ad6292dc533b5efff5eaffe7f55f0a0aa8514fb8e16fbd5b413602:gemini-3.5-flash-lite": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
-   "bank_name": "HDFC Bank",
+   "bank_name": "Saffron Harbour Bank",
    "account_number": "50200041873365",
-   "ifsc": "HDFC0000123",
+   "ifsc": "SFHB0000123",
    "letter_date": "2026-11-03"
   },
   "method": "llm_text",
   "readable": true,
-  "notes": "Bank account confirmation letter"
+  "notes": "Bank confirmation letter for account holder BRIGHTLINE LOGISTICS PRIVATE LIMITED."
  },
  "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7:gemini-3.5-flash-lite": {
   "detected_type": "incorporation_certificate",
