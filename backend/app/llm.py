@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import re
+import threading
 import time
 
 import httpx
@@ -17,6 +18,75 @@ GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
 RETRY_STATUS = {429, 500, 502, 503}
 RETRY_WAITS = (2.0, 4.0)
 MAX_RETRY_AFTER = 6.0
+CALL_DEADLINE = 45.0  # seconds for one document, retries included: no retry starts after this
+# Outcomes that mean the service itself is in trouble. A bad answer means it is up, so it doesn't count.
+SERVICE_FAILURES = {"rate_limited", "server_error", "client_error", "timeout", "network"}
+
+
+def _setting(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+class Breaker:
+    """Stops calling a failing LLM for a while (a circuit breaker), shared by every run in the process.
+
+    After `failures` failed calls in a row, calls are skipped for `cooldown` seconds and documents go
+    straight to the local readers, instead of each one waiting out timeouts and retries (up to
+    CALL_DEADLINE each). Then one call is let through: if it works, calls resume; if not, another pause.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        self.consecutive = 0
+        self.open_until: float | None = None
+        self.probing = False
+        self.last_problem: str | None = None
+
+    def allow(self) -> str | None:
+        """None if a call may go ahead, else why not (plain words, shown in the document's notes)."""
+        with self._lock:
+            if self.open_until is None:
+                return None
+            left = self.open_until - time.monotonic()
+            if left > 0:
+                return (f"paused after {self.consecutive} failed calls in a row ({self.last_problem}); "
+                        f"trying again in {left:.0f} s")
+            if self.probing:
+                return f"paused after {self.consecutive} failed calls in a row; checking whether it is back"
+            self.probing = True  # this caller tries; the rest keep skipping until it reports
+            return None
+
+    def record(self, outcome: str, problem: str | None = None) -> None:
+        with self._lock:
+            self.probing = False
+            if outcome not in SERVICE_FAILURES:
+                self.reset()
+                return
+            self.consecutive += 1
+            self.last_problem = problem or outcome
+            if self.consecutive >= _setting("VO_LLM_BREAKER_FAILURES", 2):
+                self.open_until = time.monotonic() + _setting("VO_LLM_BREAKER_COOLDOWN", 60)
+
+    def state(self) -> dict:
+        with self._lock:
+            left = self.open_until - time.monotonic() if self.open_until is not None else None
+            return {"paused": left is not None and left > 0, "seconds_left": round(left) if left and left > 0 else 0,
+                    "failed_in_a_row": self.consecutive, "last_problem": self.last_problem}
+
+
+_breakers: dict[str, Breaker] = {}
+_breakers_lock = threading.Lock()
+
+
+def breaker(model: str) -> Breaker:
+    with _breakers_lock:
+        return _breakers.setdefault(model, Breaker())
 
 
 def _wait(response: httpx.Response, default: float) -> float:
@@ -50,7 +120,7 @@ class LlmClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
         }
         self.last_error = None
-        started = time.monotonic()
+        started = self._started = time.monotonic()
         self.last_call = {"outcome": "ok", "attempts": 0, "duration_ms": 0, "prompt_tokens": None,
                           "completion_tokens": None}
         parsed = self._send(body)
@@ -66,8 +136,10 @@ class LlmClient:
             try:
                 response = self._client.post(self._url, json=body)
                 if response.status_code in RETRY_STATUS and attempt < len(RETRY_WAITS):
-                    time.sleep(_wait(response, RETRY_WAITS[attempt]))
-                    continue
+                    wait = _wait(response, RETRY_WAITS[attempt])
+                    if time.monotonic() - self._started + wait < CALL_DEADLINE:
+                        time.sleep(wait)
+                        continue
                 response.raise_for_status()
                 data = response.json()
                 usage = data.get("usage") or {}
@@ -124,7 +196,7 @@ def client_from_env() -> LlmClient | None:
     api_key = os.environ.get("LLM_API_KEY")
     model = os.environ.get("LLM_MODEL")
     if base_url and api_key and model:
-        return LlmClient(base_url, api_key, model)
+        return LlmClient(base_url, api_key, model, timeout=_setting("VO_LLM_TIMEOUT", 30))
     # In the hosted sandbox the network proxy adds the real Gemini key, so a placeholder is enough.
     return LlmClient(GEMINI_BASE_URL, os.environ.get("GEMINI_API_KEY", "placeholder"),
-                     os.environ.get("GEMINI_MODEL") or GEMINI_DEFAULT_MODEL)
+                     os.environ.get("GEMINI_MODEL") or GEMINI_DEFAULT_MODEL, timeout=_setting("VO_LLM_TIMEOUT", 30))

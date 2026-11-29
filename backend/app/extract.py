@@ -270,9 +270,7 @@ def _cascade(path: Path, declared_type: str, text: str, image: dict | None, sub:
                 "local_reading": local.get("fields") or {},
                 "notes": (f"Asked the LLM because {'; '.join(because)}. " + (answer.get("notes") or "")).strip()}
     # LLM unavailable: the local reading is all there is, exactly as before local-first.
-    client = llm.client_from_env()
-    why = f"LLM unavailable ({client.last_error or 'unusable answer'})" if client else "LLM switched off"
-    fallback = _fallback(path, text, why, local)
+    fallback = _fallback(path, text, _why_not_llm(), local)
     return {**fallback, "reader": "local", "confirmed_by": [], "escalated_because": because, "cached": False}
 
 
@@ -286,7 +284,7 @@ def cache_key_for(document_sha256: str, model: str) -> str:
     return f"{document_sha256}:{model}:p{prompt_version()}"
 
 
-def _record_call(client, method: str, document_sha256: str, usable: bool) -> None:
+def _record_call(client, method: str, document_sha256: str, usable: bool) -> str:
     """One row per LLM request (ADR-0002 monitoring): how long it took, how it ended, the tokens used.
     A failure is quiet for the vendor (the local reader takes over), so this is where it shows."""
     call = getattr(client, "last_call", None) or {}
@@ -301,6 +299,7 @@ def _record_call(client, method: str, document_sha256: str, usable: bool) -> Non
              call.get("duration_ms", 0), call.get("prompt_tokens"), call.get("completion_tokens"), document_sha256))
     except Exception:  # monitoring must never break reading a document
         traceback.print_exc()
+    return outcome
 
 
 def ask_model(client, system: str, path: Path, declared_type: str, text: str) -> tuple[dict | None, str]:
@@ -314,8 +313,19 @@ def ask_model(client, system: str, path: Path, declared_type: str, text: str) ->
     return answer, "llm_vision"
 
 
+_problem = threading.local()  # why this thread's latest LLM request gave no answer, for the notes
+
+
+def _why_not_llm() -> str:
+    if llm.client_from_env() is None:
+        return "LLM switched off"
+    return f"LLM unavailable ({getattr(_problem, 'text', None) or 'unusable answer'})"
+
+
 def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
-    """The LLM's reading (cached by file hash and model), or None if there is no usable answer."""
+    """The LLM's reading (cached by file hash, model and prompt), or None if there is no usable answer.
+    Skipped without a call while the LLM is paused after repeated failures (llm.Breaker)."""
+    _problem.text = None
     client = llm.client_from_env()
     if client is None:
         return None
@@ -324,10 +334,17 @@ def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
     cached = _cache_get(cache_key)
     if cached:
         return {**cached, "cached": True}
+    gate = llm.breaker(client.model)
+    paused = gate.allow()
+    if paused:
+        _problem.text = paused
+        return None
     answer, method = ask_model(client, SYSTEM, path, declared_type, text)
     usable = bool(answer) and answer.get("document_type") in KNOWN_TYPES
-    _record_call(client, method, digest, usable)
+    outcome = _record_call(client, method, digest, usable)
+    gate.record(outcome, client.last_error)
     if not usable:
+        _problem.text = client.last_error or "unusable answer"
         return None
     doc_type = answer["document_type"]
     result = {"detected_type": doc_type, "fields": _clean_fields(doc_type, answer.get("fields")),
@@ -350,9 +367,7 @@ def _read(path: Path, declared_type: str, text: str) -> dict:
     answer = _ask_llm(path, declared_type, text)
     if answer is not None:
         return {**answer, "reader": "llm", "confirmed_by": [], "escalated_because": []}
-    client = llm.client_from_env()
-    why = f"LLM unavailable ({client.last_error or 'unusable answer'})" if client else "LLM switched off"
-    return {**_fallback(path, text, why), "reader": "local", "confirmed_by": [], "escalated_because": [],
+    return {**_fallback(path, text, _why_not_llm()), "reader": "local", "confirmed_by": [], "escalated_because": [],
             "cached": False}
 
 

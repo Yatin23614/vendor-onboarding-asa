@@ -72,6 +72,7 @@ export default function Models() {
 
 const LLM_STATUS = {
   healthy: ['Healthy', 'live'], degraded: ['Some calls failing', 'degraded'], failing: ['Failing', 'failing'],
+  paused: ['Paused', 'failing'],
   'no calls yet': ['No calls yet', 'off'],
 }
 const OUTCOME_WORDS = {
@@ -93,6 +94,9 @@ function LlmReader({ h }) {
         reader, so a vendor never sees it. This is where it shows.
       </p>
       <dl className="facts compact">
+        {h.breaker?.paused && (
+          <><dt>Paused</dt><dd>After {h.breaker.failed_in_a_row} failed calls in a row ({h.breaker.last_problem}). Documents are read locally; one call is tried again in {h.breaker.seconds_left} s.</dd></>
+        )}
         <dt>Calls, last {h.days} days</dt>
         <dd>{h.calls ? `${h.calls} (${Math.round((1 - h.failure_rate) * 1000) / 10}% answered)` : 'None yet'}</dd>
         {h.recent.calls > 0 && (<><dt>Latest {h.recent.calls} calls</dt><dd>{h.recent.failures} failed</dd></>)}

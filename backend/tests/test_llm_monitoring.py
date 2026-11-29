@@ -71,6 +71,7 @@ def test_failures_are_named_so_they_can_be_counted(monkeypatch):
                               (ok('{"document_type": "poem"}'), "unusable")):
         client, _ = answering([response])
         use(monkeypatch, client)
+        llm._breakers.clear()  # each failure on its own, not paused by the ones before
         assert extract._ask_llm(DOC, "bank_letter", "some text") is None
         assert db.conn().execute("SELECT outcome FROM llm_calls ORDER BY id DESC").fetchone()[0] == outcome
 
@@ -92,6 +93,7 @@ def test_an_outage_shows_on_the_health_page(monkeypatch):
 
     down, _ = answering([httpx.Response(503)])
     use(monkeypatch, down)
+    monkeypatch.setenv("VO_LLM_BREAKER_FAILURES", "100")  # look at failures alone here; the pause has its own test
     for n in range(10):
         extract._ask_llm(samples.SAMPLES / "05_edge_borrowed_gstin" / "cancelled_cheque.pdf", "bank_letter", "t")
     health = api.get("/api/llm").json()
@@ -104,3 +106,52 @@ def test_an_outage_shows_on_the_health_page(monkeypatch):
     health = api.get("/api/llm").json()
     assert health["cost"] == round(17 * (812 * 0.10 + 64 * 0.40) / 1e6, 4)
     assert health["cost_per_call"] == round((812 * 0.10 + 64 * 0.40) / 1e6, 6)
+
+
+def test_a_failing_llm_is_paused_so_runs_dont_wait_on_it(monkeypatch):
+    """Each failed document could take up to 45 s of timeouts and retries. After 2 failures in a row the
+    LLM is skipped for a minute and documents go straight to the local readers; then one call is tried."""
+    clock = [1000.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(llm, "RETRY_WAITS", (0, 0))
+    down, calls = answering([httpx.Response(503)])
+    use(monkeypatch, down)
+    text = extract.pdf_text(DOC)
+
+    assert extract._ask_llm(DOC, "bank_letter", text) is None
+    assert extract._ask_llm(DOC, "bank_letter", text) is None
+    assert len(calls) == 6  # two documents, each tried 3 times
+    result = extract._read(DOC, "bank_letter", text)  # the third document isn't sent at all
+    assert len(calls) == 6
+    assert result["reader"] == "local" and "paused after 2 failed calls in a row (HTTP 503)" in result["notes"]
+    assert TestClient(app).get("/api/llm").json()["status"] == "paused"
+
+    clock[0] += 61  # the pause is over: one call is tried, and it works
+    back, calls_after = answering([ok()])
+    use(monkeypatch, back)
+    assert extract._ask_llm(DOC, "bank_letter", text)["cached"] is False
+    assert llm.breaker("test-model").state() == {"paused": False, "seconds_left": 0, "failed_in_a_row": 0,
+                                                 "last_problem": None}
+
+
+def test_the_note_says_why_the_llm_gave_no_answer(monkeypatch):
+    """It used to say 'unusable answer' whatever happened: the reason was read from a new, unused client."""
+    client, _ = answering([httpx.Response(401)])
+    use(monkeypatch, client)
+    result = extract._read(DOC, "bank_letter", extract.pdf_text(DOC))
+    assert "LLM unavailable (HTTP 401)" in result["notes"]
+
+
+def test_retries_stop_at_the_time_limit_for_one_document(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(llm.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def slow_503(request):
+        clock[0] += 40  # the server took 40 s to fail
+        return httpx.Response(503)
+
+    client = llm.LlmClient("https://example.test/v1/", "k", "m", transport=httpx.MockTransport(slow_503))
+    assert client.complete_json("s", "u") is None
+    # The 2nd try starts at 42 s, inside the 45 s limit; a 3rd would start at 86 s, so it isn't made.
+    assert client.last_call["attempts"] == 2

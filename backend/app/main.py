@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, extract, files, pipeline, risk, samples, timing
+from app import db, extract, files, llm, pipeline, risk, samples, timing
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -325,7 +325,9 @@ def llm_health(days: int = 7):
     ok = [r for r in rows if r["outcome"] == "ok"]
     recent = rows[:RECENT_CALLS]
     recent_failures = sum(r["outcome"] != "ok" for r in recent)
-    if not recent:
+    if _breaker_state() and _breaker_state()["paused"]:
+        status = "paused"
+    elif not recent:
         status = "no calls yet"
     elif recent_failures / len(recent) >= 0.5:
         status = "failing"
@@ -354,7 +356,13 @@ def llm_health(days: int = 7):
         "cost_per_call": round(cost / len(ok), 6) if cost is not None and ok else None,
         "prompt_versions": dict(Counter(r["prompt_version"] for r in rows)),
         "current_prompt_version": extract.prompt_version(),
+        "breaker": _breaker_state(),
     }
+
+
+def _breaker_state() -> dict | None:
+    client = llm.client_from_env()
+    return llm.breaker(client.model).state() if client else None
 
 
 def _risk_drift(card, live: list[dict]) -> dict:
