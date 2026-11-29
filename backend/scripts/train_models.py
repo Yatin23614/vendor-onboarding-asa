@@ -77,7 +77,8 @@ def quality_rows(paths: list[Path], rng: random.Random) -> list[tuple[dict, bool
 def train_quality():
     rng = random.Random(1)
     train, test = split(text_pdfs())
-    model = scan.QualityModel.fit(quality_rows(train, rng))
+    train_rows = quality_rows(train, rng)
+    model = scan.QualityModel.fit(train_rows)
     held = quality_rows(test, rng)
     right = sum((model.unreadable_chance(f) >= 0.5) == bad for f, bad in held)
     clean = [model.unreadable_chance(f) for f, bad in held if not bad]
@@ -100,7 +101,7 @@ def train_quality():
         metrics={"held_out_accuracy": round(accuracy, 3), "held_out_rows": len(held),
                  "worst_clean_chance": round(max(clean), 3), "best_spoiled_chance": round(min(spoiled), 3),
                  "sample_scans": samples},
-        params={**model.numbers(), "unreadable_chance_limit": 0.8}, trained_at=TODAY))
+        params={**model.numbers(), "unreadable_chance_limit": 0.8, **scan.reference(train_rows)}, trained_at=TODAY))
     print(f"quality: held-out accuracy {accuracy:.3f}; samples {samples}")
 
 

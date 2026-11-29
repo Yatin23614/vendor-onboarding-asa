@@ -55,9 +55,7 @@ export default function Models() {
                 <>
                   <dt>Drift</dt>
                   <dd>
-                    {m.drift.label === 'not enough data'
-                      ? `Not enough live runs yet (${m.drift.rows} of 30) to compare with the training data`
-                      : `${m.drift.label} (PSI ${m.drift.psi} over ${m.drift.rows} runs)`}
+                    <DriftText d={m.drift} />
                   </dd>
                 </>
               )}
@@ -110,6 +108,17 @@ function LlmReader({ h }) {
       </dl>
     </article>
   )
+}
+
+function DriftText({ d }) {
+  const unit = d.unit || 'runs'
+  if (d.label === 'not enough data') return `Not enough live ${unit} yet (${d.rows} of 30) to compare with the training data`
+  if (d.label === 'not set up') return 'Retrain the model to start tracking this'
+  const parts = [d.psi != null ? `PSI ${d.psi} over ${d.rows} ${unit}` : `${d.rows} ${unit}`]
+  const unseen = Object.entries(d.outside_training || {})
+  if (unseen.length) parts.push(`unlike any training page: ${unseen.map(([what, share]) => `${what} on ${Math.round(share * 100)}%`).join(', ')}`)
+  if (d.set_aside_share != null) parts.push(`${Math.round(d.set_aside_share * 100)}% set aside as unreadable`)
+  return `${d.label} (${parts.join('; ')})`
 }
 
 function Metric({ label, value, kind }) {

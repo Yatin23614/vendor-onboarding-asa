@@ -185,7 +185,7 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 | **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.69 on later months; its riskiest tenth has 3.7x the average problem rate |
 | **Follow-up timing** (90th percentile) | When to chase a vendor (9 days) or a review (2 days) | Learned from 968 replies and 352 reviews |
 
-Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (PSI between live submissions and the training data, shown once there are 30 runs) and calibration (Platt scaling, so "26%" means 26%).
+Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
 
 Two things testing taught me:
 

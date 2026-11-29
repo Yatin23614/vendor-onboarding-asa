@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, extract, files, llm, pipeline, risk, samples, timing
+from app import db, extract, files, llm, pipeline, risk, samples, scan, timing
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -290,6 +290,8 @@ def models():
         entry = {k: v for k, v in asdict(card).items() if k != "params"}
         entry["settings"] = {k: v for k, v in card.params.items()
                              if k in ("threshold", "unreadable_chance_limit", "bands", "vendor_action", "internal_review")}
+        if card.name == scan.QUALITY_CARD:
+            entry["drift"] = scan.drift_report(card.params, _live_scans(), scan.unreadable_limit())
         if card.name == risk.CARD:
             entry["shadow"] = shadow.summary(risk.CARD)
             entry["drift"] = _risk_drift(card, live_risk)
@@ -363,6 +365,18 @@ def llm_health(days: int = 7):
 def _breaker_state() -> dict | None:
     client = llm.client_from_env()
     return llm.breaker(client.model).state() if client else None
+
+
+def _live_scans() -> list[dict]:
+    """The image analysis of every scanned document read in a current run (latest 1,000 runs)."""
+    scans = []
+    for row in db.conn().execute(
+            "SELECT e.data FROM events e JOIN runs r ON r.id = e.run_id WHERE e.stage = 'documents' "
+            "AND e.state = 'done' AND r.superseded_by IS NULL ORDER BY e.id DESC LIMIT 1000").fetchall():
+        for extraction in (db.loads(row[0]) or {}).get("extractions", []):  # row[0]: a Postgres row is dict-like
+            if extraction.get("scan"):
+                scans.append(extraction["scan"])
+    return scans
 
 
 def _risk_drift(card, live: list[dict]) -> dict:

@@ -43,3 +43,9 @@ def drift_label(value: float | None, rows: int) -> str:
     if value < 0.1:
         return "stable"
     return "watch" if value <= 0.25 else "retrain"
+
+
+
+def outside_share(values: list[float], low: float, high: float) -> float:
+    """Share of live values outside the range seen in training, where a model's output means little."""
+    return sum(1 for v in values if v < low or v > high) / len(values) if values else 0.0

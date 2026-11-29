@@ -43,7 +43,33 @@
    "skew": 0.4778776258071315,
    "glare_share": 0.07854915685434065
   },
-  "unreadable_chance_limit": 0.8
+  "unreadable_chance_limit": 0.8,
+  "feature_ranges": {
+   "sharpness": [
+    4.5467,
+    7.3749
+   ],
+   "brightness": [
+    0.2246,
+    1.0359
+   ],
+   "contrast": [
+    0.0026,
+    0.2936
+   ],
+   "ink_share": [
+    -0.05,
+    1.05
+   ],
+   "skew": [
+    -0.0542,
+    1.1375
+   ],
+   "glare_share": [
+    -0.0177,
+    0.3718
+   ]
+  }
  },
  "trained_at": "2026-11-29"
 }

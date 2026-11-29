@@ -402,3 +402,55 @@ def hash_bytes(data: bytes) -> str:
     import hashlib
 
     return hashlib.sha256(data).hexdigest()[:24]
+
+
+# ------------------------------------------------------------------ drift
+
+OUTSIDE_LIMIT = 0.1    # more than this share of live scans outside the training range: retrain
+SET_ASIDE_LIMIT = 0.25  # more than this share of live scans set aside as unreadable: watch
+RANGE_MARGIN = 0.05    # of the training range, added on each side so values at the edge don't count
+
+
+def reference(rows: list[tuple[dict, bool]]) -> dict:
+    """Saved on the card at training time: each measurement's range over all training pages."""
+    ranges = {}
+    for k in FEATURES:
+        values = [f[k] for f, _ in rows]
+        margin = (max(values) - min(values)) * RANGE_MARGIN
+        ranges[k] = [round(min(values) - margin, 4), round(max(values) + margin, 4)]
+    return {"feature_ranges": ranges}
+
+
+def drift_report(params: dict, live: list[dict], limit: float) -> dict:
+    """How live scans compare with the pages the model learned from. `live`: each scan's analysis.
+
+    - retrain: over 10% of scans have a measurement outside the training range. The model never saw pages
+      like these, so its score means little. White paper read as glare would have shown here on every page.
+    - watch: over 25% of scans are set aside as unreadable: vendors are sending worse scans, or the
+      model has started to misjudge good ones.
+    Not PSI, unlike the risk model: the training pages come from 19 templated documents, so each
+    measurement's training spread is narrow, and in a simulation PSI called ordinary traffic 'retrain'
+    (3.3, over 0.25) while finding nothing wrong with it."""
+    from app.ml import drift
+
+    ranges = params.get("feature_ranges")
+    rows = [s for s in live if s.get("features")]
+    if not ranges:
+        return {"rows": len(rows), "unit": "scans", "label": "not set up"}
+    outside = {k: drift.outside_share([s["features"][k] for s in rows], *ranges[k]) for k in FEATURES}
+    unseen = sorted((k for k, v in outside.items() if v > OUTSIDE_LIMIT), key=lambda k: -outside[k])
+    chances = [s["unreadable_chance"] for s in rows if s.get("unreadable_chance") is not None]
+    set_aside = sum(c >= limit for c in chances) / len(chances) if chances else None
+    if len(rows) < drift.MIN_LIVE_ROWS:
+        label = "not enough data"
+    elif unseen:
+        label = "retrain"
+    elif set_aside is not None and set_aside > SET_ASIDE_LIMIT:
+        label = "watch"
+    else:
+        label = "stable"
+    return {
+        "rows": len(rows), "unit": "scans", "label": label,
+        "outside_training": {PROBLEM_WORDS[k]: round(outside[k], 3) for k in unseen},
+        "set_aside_share": round(set_aside, 3) if set_aside is not None else None,
+    }
