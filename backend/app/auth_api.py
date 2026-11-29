@@ -100,41 +100,36 @@ def list_users(_admin_user: dict = _admin) -> list[dict]:
 @users_router.post("/users", status_code=201)
 def create_user(body: NewUser, admin: dict = _admin) -> dict:
     try:
-        user = auth.create_user(body.email, body.name, body.role, body.password)
+        user = auth.create_user(body.email, body.name, body.role, body.password, actor=admin["email"])
     except auth.AuthError as error:
         if str(error) == "An account with this email already exists":
             raise HTTPException(409, str(error)) from error
         raise _unprocessable(error) from error
-    db.audit(None, "user_created", admin["email"], email=user["email"], role=user["role"])
     return auth.public_user(user["id"])
 
 
 @users_router.patch("/users/{user_id}")
 def update_user(user_id: int, body: UserChange, admin: dict = _admin) -> dict:
     try:
-        result = auth.update_user(user_id, body.name, body.role, body.active)
+        result = auth.update_user(user_id, body.name, body.role, body.active, actor=admin["email"])
     except auth.LastAdmin as error:
         raise HTTPException(409, str(error)) from error
     except auth.AuthError as error:
         raise _unprocessable(error) from error
     if result is None:
         raise HTTPException(404, "No such user")
-    user, changed = result
-    if changed:
-        db.audit(None, "user_updated", admin["email"], email=user["email"], changed=changed)
-    return user
+    return result[0]
 
 
 @users_router.post("/users/{user_id}/password")
 def set_user_password(user_id: int, body: PasswordBody, request: Request, admin: dict = _admin) -> dict:
     keep = request.cookies.get(auth.COOKIE_NAME) if user_id == admin["id"] else None
     try:
-        user = auth.set_password(user_id, body.password, keep=keep)
+        user = auth.set_password(user_id, body.password, keep=keep, actor=admin["email"])
     except auth.AuthError as error:
         raise _unprocessable(error) from error
     if user is None:
         raise HTTPException(404, "No such user")
-    db.audit(None, "user_password_set", admin["email"], email=user["email"])
     return {"ok": True}
 
 

@@ -87,7 +87,8 @@ def _is_duplicate(error: Exception) -> bool:
     return False
 
 
-def create_user(email: str, name: str, role: str, password: str) -> dict:
+def create_user(email: str, name: str, role: str, password: str, actor: str | None = None) -> dict:
+    """With `actor`, the audit line is written in the same transaction as the new account."""
     email = normalise_email(email)
     if role not in ROLES:
         raise AuthError("Unknown role")
@@ -96,11 +97,14 @@ def create_user(email: str, name: str, role: str, password: str) -> dict:
     check_password_rules(password, email)
     now = db.now()
     try:
-        db.conn().execute(
-            "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at) "
-            "VALUES (?, ?, ?, ?, 1, ?, ?)",
-            (email, name.strip(), role, hash_password(password), now, now),
-        )
+        with db.transaction() as c:
+            c.execute(
+                "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at) "
+                "VALUES (?, ?, ?, ?, 1, ?, ?)",
+                (email, name.strip(), role, hash_password(password), now, now),
+            )
+            if actor:
+                db.audit(None, "user_created", actor, email=email, role=role)
     except Exception as error:
         if _is_duplicate(error):
             raise AuthError("An account with this email already exists") from error
@@ -143,10 +147,11 @@ def public_user(user_id: int) -> dict | None:
 
 
 def update_user(user_id: int, name: str | None = None, role: str | None = None,
-                active: bool | None = None) -> tuple[dict, dict] | None:
+                active: bool | None = None, actor: str | None = None) -> tuple[dict, dict] | None:
     """Apply the changes; returns (user, what changed) or None if there is no such user.
 
-    The last-admin check and the write share one transaction, so two changes cannot both pass it."""
+    The last-admin check, the write and (with `actor`) the audit line share one transaction, so two changes
+    cannot both pass the check and a change never exists without its audit line."""
     if role is not None and role not in ROLES:
         raise AuthError("Unknown role")
     if name is not None and not name.strip():
@@ -174,10 +179,12 @@ def update_user(user_id: int, name: str | None = None, role: str | None = None,
                       (new["name"], new["role"], new["active"], user_id))
             if not new["active"]:
                 c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            if actor:
+                db.audit(None, "user_updated", actor, email=row["email"], changed=changed)
     return public_user(user_id), changed
 
 
-def set_password(user_id: int, password: str, keep: str | None = None) -> dict | None:
+def set_password(user_id: int, password: str, keep: str | None = None, actor: str | None = None) -> dict | None:
     """Set a new password and end the user's sessions (except `keep`, a cookie token). None if no such user."""
     user = get_user(user_id)
     if user is None:
@@ -187,6 +194,8 @@ def set_password(user_id: int, password: str, keep: str | None = None) -> dict |
         db.conn().execute("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                           (hash_password(password), db.now(), user_id))
         end_all_sessions(user_id, keep=keep)
+        if actor:
+            db.audit(None, "user_password_set", actor, email=user["email"])
     return user
 
 

@@ -145,7 +145,7 @@ def test_sign_ins_list_shows_failures_too(api, as_role):
     _login(api, "new@example.test", "wrong wrong wrong")
     client, _ = _login(api, "new@example.test", PW)
     rows = client.get("/api/account/sign-ins").json()
-    assert [r["ok"] for r in rows[:2]] == [True, False] or [r["ok"] for r in rows[:2]] == [1, 0]
+    assert [r["ok"] for r in rows[:2]] == [True, False]
     assert set(rows[0]) == {"at", "ok", "ip", "user_agent"}
     for _ in range(12):
         _login(api, "new@example.test", PW)
@@ -177,3 +177,34 @@ def test_a_patch_that_changes_nothing_writes_no_audit_line(as_role):
     assert admin.patch(f"/api/users/{me}", json={"name": "  "}).status_code == 422
     count = db.conn().execute("SELECT COUNT(*) FROM audit WHERE action = 'user_updated'").fetchone()[0]
     assert count == 0
+
+
+def test_admin_password_equal_to_the_email_is_422(as_role):
+    admin = as_role("admin")
+    target = _add(admin, email="same.address@example.test").json()["id"]
+    assert admin.post(f"/api/users/{target}/password", json={"password": "Same.Address@example.test"}).status_code == 422
+    assert _add(admin, email="other.address@example.test", password="other.address@example.test").status_code == 422
+
+
+def test_a_change_and_its_audit_line_stand_or_fall_together(as_role, monkeypatch):
+    admin = as_role("admin")
+    target = _add(admin).json()["id"]
+    me = auth.find_user("admin@example.test")["id"]
+    old_hash = auth.get_user(target)["password_hash"]
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("audit down")
+
+    monkeypatch.setattr(db, "audit", broken)
+    quiet = TestClient(admin.app, raise_server_exceptions=False)
+    quiet.cookies.update(admin.cookies)
+    quiet.headers["X-CSRF-Token"] = admin.headers["X-CSRF-Token"]
+    assert quiet.post("/api/users", json={"email": "x@example.test", "name": "X", "role": "viewer",
+                                          "password": PW}).status_code == 500
+    assert quiet.patch(f"/api/users/{target}", json={"role": "admin", "active": False}).status_code == 500
+    assert quiet.post(f"/api/users/{target}/password", json={"password": "another long pw!"}).status_code == 500
+    monkeypatch.undo()
+    assert auth.find_user("x@example.test") is None
+    after = auth.get_user(target)
+    assert after["role"] == "reviewer" and after["active"] and after["password_hash"] == old_hash
+    assert auth.get_user(me)["active"]
