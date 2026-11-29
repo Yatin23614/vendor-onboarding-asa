@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS registry_snapshots (
     rows INTEGER NOT NULL,
     first_seen TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS users (
+    id {serial},
+    email TEXT UNIQUE NOT NULL,        -- lower case, see auth.normalise_email
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,                -- viewer | reviewer | admin
+    password_hash TEXT NOT NULL,       -- scrypt$N$r$p$salt$hash, see auth.hash_password
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    password_changed_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
 CREATE INDEX IF NOT EXISTS vendors_tax ON vendors(tax_id);

@@ -15,11 +15,18 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, extract, files, llm, pipeline, risk, samples, scan, timing
+from app import auth, db, extract, files, llm, pipeline, risk, samples, scan, timing
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
 app = FastAPI(title="Vendor onboarding")
+
+
+@app.on_event("startup")
+def _seed_demo_users() -> None:
+    auth.seed_demo_users()  # does nothing unless VO_DEMO_USERS=1
+
+
 # Compress responses over 1 KB: the interface's JavaScript goes from 259 KB to 82 KB, which halved a
 # phone's first load on 4G (2.2 s to 1.2 s). The live run stream (text/event-stream) is left alone by
 # GZipMiddleware, so its events are never held back.
