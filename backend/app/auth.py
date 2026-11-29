@@ -3,11 +3,14 @@
 Messages in `AuthError` are safe to show to the person using the app.
 """
 
+import datetime
 import hashlib
 import hmac
 import os
 import secrets
 import sqlite3
+
+from fastapi import HTTPException, Request
 
 from app import db
 
@@ -22,8 +25,21 @@ DEMO_USERS = (
 )
 
 
+IDLE_LIMIT = datetime.timedelta(hours=12)
+SESSION_LIMIT = datetime.timedelta(days=7)
+LOCK_WINDOW = datetime.timedelta(minutes=15)
+MAX_FAILURES = 5
+COOKIE_NAME = "vo_session"
+CSRF_HEADER = "x-csrf-token"
+_BAD_LOGIN = "Email or password is wrong"
+
+
 class AuthError(ValueError):
     """A refusal whose message is safe to show to the user."""
+
+
+class LockedOut(AuthError):
+    """Too many failed sign-ins for this email."""
 
 
 def normalise_email(email: str) -> str:
@@ -108,3 +124,116 @@ def seed_demo_users() -> None:
         return
     for role, name in DEMO_USERS:
         create_user(f"{role}@example.test", name, role, f"demo-password-{role}")
+
+
+# ---------------------------------------------------------------- sessions
+
+def _now() -> datetime.datetime:
+    """The only clock auth uses, so tests can freeze it."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _stamp(moment: datetime.datetime) -> str:
+    return moment.isoformat(timespec="milliseconds")
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+_dummy_hash: str | None = None
+
+
+def _locked(email: str) -> bool:
+    since = _stamp(_now() - LOCK_WINDOW)
+    row = db.conn().execute(
+        "SELECT COUNT(*) FROM login_events WHERE email = ? AND ok = 0 AND at > ? "
+        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE email = ? AND ok = 1), 0)",
+        (email, since, email),
+    ).fetchone()
+    return row[0] >= MAX_FAILURES
+
+
+def _record(email: str, user_id: int | None, ok: bool, ip: str | None, user_agent: str | None) -> None:
+    db.conn().execute(
+        "INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
+        (email, user_id, _stamp(_now()), 1 if ok else 0, ip, user_agent),
+    )
+
+
+def login(email: str, password: str, ip: str | None, user_agent: str | None) -> tuple[str, dict]:
+    """Returns (cookie token, user). Wrong password, unknown email and inactive user look the same."""
+    global _dummy_hash
+    email = normalise_email(email)
+    if _locked(email):  # refused attempts are not counted and do not extend the lock
+        raise LockedOut("Too many failed attempts. Try again in 15 minutes.")
+    user = find_user(email)
+    if user is None:
+        if _dummy_hash is None:
+            _dummy_hash = hash_password("not a real password")
+        verify_password(password, _dummy_hash)  # spend the same time as a real check
+        good = False
+    else:
+        good = verify_password(password, user["password_hash"]) and bool(user["active"])
+    if not good:
+        _record(email, user["id"] if user else None, False, ip, user_agent)
+        raise AuthError(_BAD_LOGIN)
+    token = secrets.token_urlsafe(32)
+    stamp = _stamp(_now())
+    with db.transaction() as c:
+        _record(email, user["id"], True, ip, user_agent)
+        c.execute(
+            "INSERT INTO sessions (id, user_id, csrf, created_at, last_seen_at, ip, user_agent) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (_hash_token(token), user["id"], secrets.token_urlsafe(24), stamp, stamp, ip, user_agent),
+        )
+    user = dict(user)
+    user.pop("password_hash")
+    return token, user
+
+
+def session_user(token: str | None) -> tuple[dict, dict] | None:
+    if not token:
+        return None
+    sid = _hash_token(token)
+    row = db.conn().execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
+    if row is None:
+        return None
+    session = dict(row)
+    now = _now()
+    too_old = now - datetime.datetime.fromisoformat(session["created_at"]) > SESSION_LIMIT
+    idle = now - datetime.datetime.fromisoformat(session["last_seen_at"]) > IDLE_LIMIT
+    user = get_user(session["user_id"])
+    if too_old or idle or user is None or not user["active"]:
+        db.conn().execute("DELETE FROM sessions WHERE id = ?", (sid,))
+        return None
+    session["last_seen_at"] = _stamp(now)
+    db.conn().execute("UPDATE sessions SET last_seen_at = ? WHERE id = ?", (session["last_seen_at"], sid))
+    user.pop("password_hash")
+    return user, session
+
+
+def end_session(token: str | None) -> None:
+    if token:
+        db.conn().execute("DELETE FROM sessions WHERE id = ?", (_hash_token(token),))
+
+
+def end_all_sessions(user_id: int, keep: str | None = None) -> None:
+    if keep:
+        db.conn().execute("DELETE FROM sessions WHERE user_id = ? AND id != ?", (user_id, _hash_token(keep)))
+    else:
+        db.conn().execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
+def current_user(request: Request) -> dict:
+    """FastAPI dependency: the signed-in user, or 401. Unsafe methods also need the CSRF header."""
+    found = session_user(request.cookies.get(COOKIE_NAME))
+    if found is None:
+        raise HTTPException(401, "Sign in to continue")
+    user, session = found
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        sent = request.headers.get(CSRF_HEADER, "")
+        if not hmac.compare_digest(sent.encode(), session["csrf"].encode()):
+            raise HTTPException(403, "Missing or wrong CSRF token")
+    request.state.session = session
+    return user

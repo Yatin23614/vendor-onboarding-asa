@@ -131,6 +131,26 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TEXT NOT NULL,
     password_changed_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,               -- sha256 of the cookie token (the token itself is never stored)
+    user_id INTEGER NOT NULL,
+    csrf TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    ip TEXT,
+    user_agent TEXT
+);
+CREATE TABLE IF NOT EXISTS login_events (
+    id {serial},
+    email TEXT NOT NULL,
+    user_id INTEGER,
+    at TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    ip TEXT,
+    user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS login_events_email ON login_events(email, id);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
 CREATE INDEX IF NOT EXISTS vendors_tax ON vendors(tax_id);

@@ -9,6 +9,8 @@ END $$;
 GRANT USAGE ON SCHEMA public TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON runs, documents, vendors TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON users TO vo_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO vo_app;
+GRANT SELECT, INSERT ON login_events TO vo_app;
 GRANT SELECT, INSERT ON events, outbox, shadow_runs, registry_snapshots, audit, llm_calls, extraction_cache TO vo_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON audit, registry_snapshots FROM vo_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO vo_app;
