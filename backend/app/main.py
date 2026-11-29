@@ -33,11 +33,7 @@ def _get_run(run_id: str) -> dict:
     return _run_row(row)
 
 
-def _merge(base: dict, patch: dict) -> dict:
-    out = dict(base)
-    for key, value in patch.items():
-        out[key] = _merge(out.get(key) or {}, value) if isinstance(value, dict) else value
-    return out
+_merge = pipeline.merge
 
 
 async def _read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
@@ -61,9 +57,8 @@ async def _read_files(request: Request) -> tuple[dict, dict[str, tuple[str, byte
 
 
 def _submission(data: dict) -> Submission:
-    data = {k: v for k, v in data.items() if k != "documents"}
     try:
-        return Submission.model_validate(data)
+        return pipeline.submission(data)
     except ValidationError as error:
         raise HTTPException(422, json.loads(error.json(include_url=False)))
 

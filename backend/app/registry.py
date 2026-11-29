@@ -86,19 +86,15 @@ def as_of(snapshots: dict[str, str] | None):
 
 
 def tax_registry() -> dict[str, dict]:
-    return {_tax_key(row["tax_id"]): row for row in _rows("tax_registry")}
+    return {ids.tax_key(row["tax_id"]): row for row in _rows("tax_registry")}
 
 
 def sanctions() -> list[dict]:
     return _rows("sanctions")
 
 
-def _tax_key(tax_id: str | None) -> str:
-    return re.sub(r"[\s\-./]", "", tax_id or "").upper()
-
-
 def lookup_tax_id(tax_id: str | None) -> dict | None:
-    return tax_registry().get(_tax_key(tax_id))
+    return tax_registry().get(ids.tax_key(tax_id))
 
 
 def screen_sanctions(name: str | None) -> tuple[str, dict] | None:
@@ -133,20 +129,8 @@ def bank_key(bank: dict, country: str | None) -> str | None:
     return f"ACCT:{country}:{account}"
 
 
-def seed_vendor_master(conn) -> None:
-    if conn.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]:
-        return
-    for row in _read("vendor_master.csv"):
-        conn.execute(
-            "INSERT INTO vendors (id, legal_name, country, tax_id, bank_key, status, onboarded_at, run_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
-            (row["vendor_id"], row["legal_name"], row["country"], _tax_key(row["tax_id"]), row["bank_key"],
-             row["status"], row["onboarded_at"]),
-        )
-
-
 def vendors_with_tax_id(conn, tax_id: str | None) -> list[dict]:
-    rows = conn.execute("SELECT * FROM vendors WHERE tax_id = ?", (_tax_key(tax_id),)).fetchall()
+    rows = conn.execute("SELECT * FROM vendors WHERE tax_id = ?", (ids.tax_key(tax_id),)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -180,5 +164,5 @@ def add_vendor(conn, vendor_id: str, legal_name: str, country: str, tax_id: str,
     conn.execute(
         "INSERT INTO vendors (id, legal_name, country, tax_id, bank_key, status, onboarded_at, run_id) "
         "VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
-        (vendor_id, legal_name, country, _tax_key(tax_id), key, at, run_id),
+        (vendor_id, legal_name, country, ids.tax_key(tax_id), key, at, run_id),
     )

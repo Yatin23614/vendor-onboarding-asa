@@ -12,6 +12,7 @@ File bytes (uploads, ELA pictures, registry snapshots) are not here: see files.p
 """
 
 import contextlib
+import csv
 import datetime
 import hashlib
 import json
@@ -212,8 +213,7 @@ def _connect_sqlite(path: str):
                                  {r[1] for r in c.execute("PRAGMA table_info(audit)")}, "REAL")
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
-            from app.registry import seed_vendor_master
-            seed_vendor_master(c)
+            _seed_vendor_master(c)
     return c
 
 
@@ -230,12 +230,29 @@ def _connect_postgres(dsn: str):
                         c.raw.execute(statement)
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
-                from app.registry import seed_vendor_master
-                seed_vendor_master(c)
+                _seed_vendor_master(c)
             finally:
                 c.raw.execute("SELECT pg_advisory_unlock(7701)")
             _initialised.add(dsn)
     return c
+
+
+def _seed_vendor_master(c) -> None:
+    """A new database starts with the vendors the company already pays (data/vendor_master.csv).
+    Part of making the database, like the tables, so it lives here rather than in registry.py,
+    which reads from the database and so must not be needed to create it."""
+    from app.ids import tax_key  # a leaf module: format rules only, no imports of its own
+
+    if c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]:
+        return
+    with open(BACKEND / "data" / "vendor_master.csv", newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            c.execute(
+                "INSERT INTO vendors (id, legal_name, country, tax_id, bank_key, status, onboarded_at, run_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+                (row["vendor_id"], row["legal_name"], row["country"], tax_key(row["tax_id"]), row["bank_key"],
+                 row["status"], row["onboarded_at"]),
+            )
 
 
 def _add_missing_columns(c, runs_columns: set, audit_columns: set, real: str):

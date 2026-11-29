@@ -22,6 +22,20 @@ METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "ll
                 "ocr_rapidocr": "read from a scan by OCR", "none": "unreadable"}
 
 
+def merge(base: dict, patch: dict) -> dict:
+    """A resubmission: the earlier submission with the vendor's changes laid over it, nested keys too."""
+    out = dict(base)
+    for key, value in patch.items():
+        out[key] = merge(out.get(key) or {}, value) if isinstance(value, dict) else value
+    return out
+
+
+def submission(data: dict) -> Submission:
+    """Submission data (as sent, or as stored on a run) to a checked Submission. Raises pydantic's
+    ValidationError; the web layer turns that into a 422."""
+    return Submission.model_validate({k: v for k, v in data.items() if k != "documents"})
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 

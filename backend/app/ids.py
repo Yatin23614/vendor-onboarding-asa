@@ -8,6 +8,11 @@ import re
 
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+
+def tax_key(tax_id: str | None) -> str:
+    """A tax ID as stored and looked up: no spaces, dashes, dots or slashes, upper case."""
+    return re.sub(r"[\s\-./]", "", tax_id or "").upper()
+
 GSTIN_PATTERN = re.compile(r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 GST_STATE_CODES = {f"{n:02d}" for n in range(1, 39)} | {"97", "99"}
 PAN_PATTERN = re.compile(r"^[A-Z]{5}\d{4}[A-Z]$")

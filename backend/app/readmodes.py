@@ -38,18 +38,17 @@ def _signature(result: dict) -> dict:
 
 def _run_scenario(name: str, mode: str) -> dict:
     from app import pipeline
-    from app.main import _merge, _submission
 
     os.environ["VO_READ_MODE"] = mode
     data, files = samples.load(name)
     attempts = []
-    run_id = pipeline.create_run(_submission(data), files, source=f"sample:{name}", background=False)
+    run_id = pipeline.create_run(pipeline.submission(data), files, source=f"sample:{name}", background=False)
     attempts.append(run_id)
     patch = samples.load_patch(name)
     if patch:
         row = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
         row["submission"] = json.loads(row["submission"])
-        new_id = pipeline.create_run(_submission(_merge(row["submission"], patch[0])), patch[1],
+        new_id = pipeline.create_run(pipeline.submission(pipeline.merge(row["submission"], patch[0])), patch[1],
                                      source="resubmission", parent=row, background=False)
         attempts.append(new_id)
 
