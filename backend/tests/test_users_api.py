@@ -168,3 +168,12 @@ def test_user_changes_are_in_the_audit_trail_without_passwords(api, as_role):
         assert "new@example.test" in r["detail"]
     updated = json.loads(rows[1]["detail"])
     assert set(updated["changed"]) == {"role", "active"}
+
+
+def test_a_patch_that_changes_nothing_writes_no_audit_line(as_role):
+    admin = as_role("admin")
+    me = auth.find_user("admin@example.test")["id"]
+    assert admin.patch(f"/api/users/{me}", json={"role": "admin"}).status_code == 200
+    assert admin.patch(f"/api/users/{me}", json={"name": "  "}).status_code == 422
+    count = db.conn().execute("SELECT COUNT(*) FROM audit WHERE action = 'user_updated'").fetchone()[0]
+    assert count == 0
