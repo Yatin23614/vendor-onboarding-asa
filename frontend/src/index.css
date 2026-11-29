@@ -148,6 +148,38 @@ a { color: var(--action); }
   background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--surface-shadow);
 }
 
+/* ---------- sign-in, role notice, user menu */
+.login-page { max-width: 440px; padding-top: 12vh; }
+.login-card {
+  background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--surface-shadow);
+  padding: 28px 24px; display: grid; gap: 14px;
+}
+.login-card .button { width: 100%; }
+.demo-accounts { border-top: 1px solid var(--line); padding-top: 14px; }
+.demo-accounts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.demo-accounts li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.demo-accounts .button { min-height: 40px; min-width: 96px; }
+.notice { padding: 28px 24px; display: grid; gap: 8px; justify-items: start; }
+.user-menu { position: relative; }
+.user-button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; max-width: 200px; padding: 0 14px;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink); font: inherit; font-weight: 550; cursor: pointer;
+}
+.user-button:hover { background: rgb(127 127 127 / 0.12); }
+.user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The menu is a solid popover (a control, but it floats over the glass bar, so it is not glass itself). */
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px; z-index: 40; padding: 6px;
+  background: var(--surface); border-radius: var(--r-row); box-shadow: var(--surface-shadow), 0 0 0 1px var(--line);
+  display: grid; gap: 2px;
+}
+.menu-who { margin: 0; padding: 6px 12px; overflow-wrap: anywhere; }
+.menu button {
+  text-align: left; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-row);
+  background: none; color: var(--ink); font: inherit; cursor: pointer;
+}
+.menu button:hover { background: var(--surface-2); }
+
 /* ---------- buttons and forms */
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -443,7 +475,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .nav-tabs { display: none; }
 @media (max-width: 600px) {
   .page { padding-bottom: 120px; }
-  .topbar { justify-content: center; padding: 12px 16px; }
+  .topbar { justify-content: space-between; padding: 8px 8px 8px 16px; }
+  .user-button { max-width: 150px; }
   .nav-top { display: none; }
   .nav-tabs {
     display: flex; position: fixed; z-index: 30; left: 12px; right: 12px; margin: 0 auto; max-width: 420px;

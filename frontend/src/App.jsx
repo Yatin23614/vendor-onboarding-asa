@@ -1,4 +1,9 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import Account from './pages/Account.jsx'
+import Login from './pages/Login.jsx'
+import Users from './pages/Users.jsx'
+import { can, RequireRole, useAuth } from './auth.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
@@ -10,11 +15,14 @@ const LINKS = [
   { to: '/models', label: 'Models',
     icon: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zm0 0v18M4 7.5l8 4.5 8-4.5" /> },
   { to: '/new', label: 'New submission', cta: true,
-    icon: <path d="M12 5v14M5 12h14" /> },
+    icon: <path d="M12 5v14M5 12h14" />, min: 'reviewer' },
+  { to: '/users', label: 'Users', min: 'admin',
+    icon: <path d="M16 20v-1.5a3.5 3.5 0 00-3.5-3.5h-3A3.5 3.5 0 006 18.5V20M11 12a3 3 0 100-6 3 3 0 000 6zm9 8v-1.5a3.5 3.5 0 00-2.5-3.3M15.5 6.2a3 3 0 010 5.6" /> },
 ]
 
 function Links({ icons }) {
-  return LINKS.map((l) => (
+  const { user } = useAuth()
+  return LINKS.filter((l) => !l.min || can(user, l.min)).map((l) => (
     <NavLink key={l.to} to={l.to} end={l.end} className={l.cta ? 'nav-cta' : undefined}>
       {icons && (
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
@@ -25,7 +33,54 @@ function Links({ icons }) {
   ))
 }
 
+function UserMenu() {
+  const { user, signOut } = useAuth()
+  const [open, setOpen] = useState(false)
+  const box = useRef(null)
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!open) return
+    const away = (e) => !box.current?.contains(e.target) && setOpen(false)
+    const esc = (e) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+
+  if (!user) return null
+  return (
+    <div className="user-menu" ref={box}>
+      <button className="user-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="user-name">{user.name}</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"
+             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          <p className="menu-who small muted">{user.email} · {user.role}</p>
+          <button role="menuitem" onClick={() => { setOpen(false); navigate('/account') }}>Account</button>
+          <button role="menuitem" onClick={async () => { setOpen(false); await signOut(); navigate('/login') }}>Sign out</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Guarded({ min, children }) {
+  return <RequireRole min={min}>{children}</RequireRole>
+}
+
 export default function App() {
+  const { user } = useAuth()
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<RequireRole min="viewer" />} />
+      </Routes>
+    )
+  }
   return (
     <div className="shell">
       <header className="topbar glass">
@@ -37,14 +92,18 @@ export default function App() {
           <span className="wordmark-text">Vendor onboarding</span>
         </NavLink>
         <nav className="nav nav-top" aria-label="Main"><Links /></nav>
+        <UserMenu />
       </header>
       <nav className="nav nav-tabs glass" aria-label="Main"><Links icons /></nav>
       <main>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/new" element={<NewRun />} />
-          <Route path="/runs/:id" element={<Run />} />
-          <Route path="/models" element={<Models />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<Guarded min="viewer"><Dashboard /></Guarded>} />
+          <Route path="/new" element={<Guarded min="reviewer"><NewRun /></Guarded>} />
+          <Route path="/runs/:id" element={<Guarded min="viewer"><Run /></Guarded>} />
+          <Route path="/models" element={<Guarded min="viewer"><Models /></Guarded>} />
+          <Route path="/users" element={<Guarded min="admin"><Users /></Guarded>} />
+          <Route path="/account" element={<Guarded min="viewer"><Account /></Guarded>} />
           <Route path="*" element={<p className="empty">This page doesn't exist. Go back to the dashboard.</p>} />
         </Routes>
       </main>

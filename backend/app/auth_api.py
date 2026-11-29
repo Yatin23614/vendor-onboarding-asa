@@ -40,6 +40,12 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
     return {"user": user, "csrf": _session_for(token)["csrf"]}
 
 
+@router.get("/demo")
+def demo() -> dict:
+    """Open to everyone: tells the sign-in page whether to list the demo accounts."""
+    return {"demo": os.environ.get("VO_DEMO_USERS") == "1"}
+
+
 @router.post("/logout")
 def logout(request: Request, response: Response, _user: dict = Depends(auth.current_user)) -> dict:
     auth.end_session(request.cookies.get(auth.COOKIE_NAME))

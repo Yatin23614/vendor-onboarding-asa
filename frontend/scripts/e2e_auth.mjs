@@ -1,0 +1,158 @@
+// Browser check for sign-in, route guards and role-aware navigation.
+// Start the server first:
+//   cd backend && VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
+// Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
+import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+const { chromium } = createRequire(import.meta.url)('playwright')
+import { safeNext } from '../src/safeNext.js'
+
+const BASE = process.env.BASE_URL || 'http://localhost:8000'
+const here = path.dirname(fileURLToPath(import.meta.url))
+const VAR = process.env.VO_VAR_DIR || path.join(here, '../../backend/var')
+const PY = path.join(here, '../../.venv/bin/python')
+const failures = []
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`)
+  if (!ok) failures.push(name)
+}
+
+const browser = await chromium.launch()
+const consoleErrors = []
+
+async function newPage(viewport = { width: 1100, height: 800 }) {
+  const context = await browser.newContext({ viewport })
+  const page = await context.newPage()
+  page.on('console', (m) => {
+    // The 401 for "not signed in yet" and the wrong-password 401 are expected network noise.
+    if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) consoleErrors.push(m.text())
+  })
+  page.on('pageerror', (e) => consoleErrors.push(String(e)))
+  return { context, page }
+}
+
+async function signIn(page, who, password = `demo-password-${who}`) {
+  await page.getByLabel('Email').fill(`${who}@example.test`)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+}
+
+// safeNext, imported from the page source
+check('safeNext rejects //evil', safeNext('//evil.example') === '/')
+check('safeNext rejects https', safeNext('https://evil.example') === '/')
+check('safeNext null', safeNext(null) === '/')
+check('safeNext keeps a path', safeNext('/runs/R-1') === '/runs/R-1')
+
+// a run to look at, made by the reviewer through the API
+let runId
+{
+  const { context, page } = await newPage()
+  const login = await context.request.post(`${BASE}/api/auth/login`, {
+    data: { email: 'reviewer@example.test', password: 'demo-password-reviewer' },
+  })
+  const { csrf } = await login.json()
+  const made = await context.request.post(`${BASE}/api/runs/sample/02_happy_germany_scanned`, {
+    headers: { 'X-CSRF-Token': csrf },
+  })
+  runId = (await made.json()).run_id
+  await context.close()
+}
+check('made a run to look at', !!runId)
+
+// signed out -> login with next, then back
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/runs/${runId}`)
+  await page.waitForURL(/\/login\?next=/)
+  check('signed out lands on login with next',
+    new URL(page.url()).searchParams.get('next') === `/runs/${runId}`, page.url())
+  await signIn(page, 'viewer')
+  await page.waitForURL(`${BASE}/runs/${runId}`)
+  check('viewer returns to the run', page.url() === `${BASE}/runs/${runId}`)
+
+  const nav = page.getByRole('navigation', { name: 'Main' }).first()
+  check('viewer has no New submission', (await page.getByRole('link', { name: 'New submission' }).count()) === 0)
+  check('viewer has no Users', (await page.getByRole('link', { name: 'Users' }).count()) === 0)
+  await page.goto(`${BASE}/new`)
+  await page.getByText("Your role can't open this page").waitFor()
+  check('viewer on /new sees the role panel', true)
+  await page.goto(`${BASE}/users`)
+  await page.getByText("Your role can't open this page").waitFor()
+  check('viewer on /users sees the role panel', true)
+
+  // the menu
+  await page.getByRole('button', { name: /Viewer|viewer/ }).first().click()
+  check('menu has Account', (await page.getByRole('menuitem', { name: 'Account' }).count()) === 1)
+  await page.getByRole('menuitem', { name: 'Account' }).click()
+  await page.getByRole('heading', { name: 'Your account' }).waitFor()
+  check('account page opens', true)
+
+  // expired session while viewing a run
+  await page.goto(`${BASE}/runs/${runId}`)
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
+  execFileSync(PY, ['-c',
+    `import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('DELETE FROM sessions'); c.commit()`,
+    path.join(VAR, 'vendor_onboarding.db')])
+  await page.locator('.stage button:not([disabled])').first().click()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForURL(/\/login\?next=/)
+  check('expired session returns to login with next',
+    new URL(page.url()).searchParams.get('next') === `/runs/${runId}`, page.url())
+  await context.close()
+}
+
+// reviewer and admin
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'reviewer')
+  await page.waitForURL(`${BASE}/`)
+  check('reviewer sees New submission', (await page.getByRole('link', { name: 'New submission' }).count()) >= 1)
+  check('reviewer has no Users', (await page.getByRole('link', { name: 'Users' }).count()) === 0)
+  await page.goto(`${BASE}/new`)
+  await page.getByRole('heading', { name: 'New submission' }).waitFor()
+  check('reviewer opens /new', true)
+  await context.close()
+}
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'admin')
+  await page.waitForURL(`${BASE}/`)
+  check('admin sees Users', (await page.getByRole('link', { name: 'Users' }).count()) >= 1)
+  await page.goto(`${BASE}/users`)
+  await page.getByRole('heading', { name: 'Users' }).waitFor()
+  check('admin opens /users', true)
+  await page.getByRole('button', { name: /Admin|admin/ }).first().click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await page.waitForURL(/\/login/)
+  check('sign out goes to login', true)
+  await page.goto(`${BASE}/`)
+  await page.waitForURL(/\/login\?next=/)
+  check('after sign out the app is guarded', true)
+  await context.close()
+}
+
+// wrong password, demo fill, 380px
+{
+  const { context, page } = await newPage({ width: 380, height: 800 })
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'viewer', 'not-the-password')
+  await page.getByText('Email or password is wrong').waitFor()
+  check('wrong password shows the server message', true)
+  await page.getByRole('button', { name: 'Admin' }).click()
+  check('demo account fills the form', (await page.getByLabel('Email').inputValue()) === 'admin@example.test')
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check('no horizontal scroll at 380px on /login', over <= 0, `overflow ${over}`)
+  await context.close()
+}
+
+await browser.close()
+check('no console errors', consoleErrors.length === 0, JSON.stringify(consoleErrors))
+if (failures.length) {
+  console.log(`\n${failures.length} failed: ${failures.join(', ')}`)
+  process.exit(1)
+}
+console.log('\nall checks passed')

@@ -1,14 +1,31 @@
+let csrf = null
+let signedOutHandler = null
+
+export function setCsrf(token) { csrf = token || null }
+export function onSignedOut(fn) { signedOutHandler = fn }
+
 async function request(path, options = {}) {
-  const response = await fetch(path, options)
+  const method = (options.method || 'GET').toUpperCase()
+  const headers = { ...(options.headers || {}) }
+  if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf
+  const response = await fetch(path, { ...options, headers, credentials: 'same-origin' })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
+    if (response.status === 401 && signedOutHandler) signedOutHandler()
     const detail = body?.detail
     throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`)
   }
   return body
 }
 
+const json = (body) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
 export const api = {
+  demo: () => request('/api/auth/demo'),
+  me: () => request('/api/auth/me'),
+  login: (email, password) => request('/api/auth/login', { method: 'POST', ...json({ email, password }) }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  logoutAll: () => request('/api/auth/logout-all', { method: 'POST' }),
   samples: () => request('/api/samples'),
   runs: () => request('/api/runs'),
   stats: () => request('/api/stats'),

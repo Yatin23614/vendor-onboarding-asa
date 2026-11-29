@@ -187,3 +187,10 @@ def test_the_cookie_holds_a_token_the_database_does_not(api, reviewer):
     token = api.cookies.get("vo_session")
     ids = [r[0] for r in db.conn().execute("SELECT id FROM sessions").fetchall()]
     assert ids == [hashlib.sha256(token.encode()).hexdigest()] and token not in ids
+
+
+def test_demo_flag_is_open_without_a_session(api, monkeypatch):
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    assert api.get("/api/auth/demo").json() == {"demo": True}
+    monkeypatch.delenv("VO_DEMO_USERS")
+    assert api.get("/api/auth/demo").json() == {"demo": False}
