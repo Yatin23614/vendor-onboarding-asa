@@ -150,6 +150,69 @@ check('made a run to look at', !!runId)
   await context.close()
 }
 
+// per-user dashboard: the review queue, deciding as the signed-in person, nothing for a viewer
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'reviewer')
+  await page.waitForURL(`${BASE}/`)
+  const csrf = await page.evaluate(() => fetch('/api/auth/me').then((r) => r.json()).then((b) => b.csrf))
+  const start = async () => {
+    const made = await context.request.post(`${BASE}/api/runs/sample/08_edge_edited_scan`, { headers: { 'X-CSRF-Token': csrf } })
+    const id = (await made.json()).run_id
+    for (let i = 0; i < 60; i++) {
+      const row = (await (await context.request.get(`${BASE}/api/runs`)).json()).find((r) => r.id === id)
+      if (row && row.status === 'pending' && row.pending_kind === 'internal_review') return row
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    return null
+  }
+  const first = await start()
+  const second = await start()
+  check('two sample runs are waiting on review', !!first && !!second)
+
+  await page.goto(`${BASE}/`)
+  const queue = page.locator('section[aria-label="Waiting for your review"]')
+  await queue.waitFor()
+  check('reviewer sees "Waiting for your review"', true)
+  check('the queue lists the new run', (await queue.locator(`a[href="/runs/${first.id}"]`).count()) >= 1)
+  check('the queue says how long it has waited', /waiting/i.test(await queue.innerText()))
+
+  await queue.locator(`a[href="/runs/${first.id}"]`).first().click()
+  await page.getByRole('button', { name: 'Approve vendor' }).waitFor()
+  check('review form has no name field', (await page.getByLabel('Your name').count()) === 0)
+  check('review form says who is signed in', (await page.getByText(/Signed as/).count()) >= 1)
+  await page.getByLabel('What did you check?').fill('Looked at the scan; it matches the form.')
+  await page.getByRole('button', { name: 'Approve vendor' }).click()
+  await page.getByText(/Decided by/).waitFor()
+  check('the decision is shown as made by the account', /reviewer/i.test(await page.getByText(/Decided by/).innerText()))
+  const audit = await (await context.request.get(`${BASE}/api/runs/${first.id}`)).json()
+  check('audit trail names reviewer@example.test', JSON.stringify(audit).includes('reviewer@example.test'))
+  await page.locator('.audit summary').click()
+  check('audit trail is on the page', (await page.locator('.audit').innerText()).includes('reviewer@example.test'))
+
+  await page.goto(`${BASE}/`)
+  const mine = page.locator('section[aria-label="Your recent actions"]')
+  await mine.waitFor()
+  check('"Your recent actions" lists the run', (await mine.locator(`a[href="/runs/${first.id}"]`).count()) >= 1)
+  check('the decided run left the queue', (await page.locator('section[aria-label="Waiting for your review"]').locator(`a[href="/runs/${first.id}"]`).count()) === 0)
+  await context.close()
+
+  const v = await newPage()
+  await v.page.goto(`${BASE}/login`)
+  await signIn(v.page, 'viewer')
+  await v.page.waitForURL(`${BASE}/`)
+  await v.page.getByRole('heading', { level: 1 }).first().waitFor()
+  check('viewer sees no review queue', (await v.page.locator('section[aria-label="Waiting for your review"]').count()) === 0)
+  check('viewer sees no recent actions', (await v.page.locator('section[aria-label="Your recent actions"]').count()) === 0)
+  await v.page.goto(`${BASE}/runs/${second.id}`)
+  await v.page.getByRole('heading', { level: 1 }).first().waitFor()
+  await v.page.getByText('For the reviewer to check').waitFor()
+  check('viewer sees no review form', (await v.page.getByRole('button', { name: 'Approve vendor' }).count()) === 0)
+  check('viewer sees no reject button', (await v.page.getByRole('button', { name: 'Reject vendor' }).count()) === 0)
+  await v.context.close()
+}
+
 // wrong password, demo fill, 380px
 {
   const { context, page } = await newPage({ width: 380, height: 800 })

@@ -247,6 +247,13 @@ input[type='file'] { padding: 8px; }
 .legend.on { background: var(--surface); color: var(--ink); box-shadow: var(--surface-shadow); }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); display: inline-block; }
 
+.mine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 20px 0 24px; }
+.mine { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--surface-shadow); padding: 18px 20px; }
+.mine ul { list-style: none; padding: 0; margin: 12px 0 0; }
+.mine li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+.mine li:last-child { border-bottom: 0; }
+.mine .sub { margin: 0; white-space: nowrap; }
+.signed-as { align-self: center; margin: 0; }
 .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
 .runs { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -503,7 +510,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* ---------- small screens: the nav becomes a floating tab capsule at the bottom */
 @media (max-width: 860px) {
-  .dash-grid, .run-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-grid, .run-grid, .mine-grid { grid-template-columns: minmax(0, 1fr); }
   td, th { padding: 10px; }
   .num { font-size: 0.85rem; }
   .rail { position: static; }
@@ -537,7 +544,7 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 @media (prefers-contrast: more) {
   :root { --glass: var(--surface); --glass-blur: none; --line: currentColor; --muted: var(--ink); }
-  .glass, .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit { outline: 1px solid var(--ink); }
+  .glass, .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit, .mine { outline: 1px solid var(--ink); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --glass: var(--surface); --glass-strong: var(--surface-2); }

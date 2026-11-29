@@ -34,6 +34,24 @@ docker build -t vendor-onboarding .
 docker run -p 8000:8000 -v vo-data:/data vendor-onboarding
 ```
 
+## Signing in
+
+Only procurement staff sign in. There are three roles, and each role can do everything the one before it can:
+
+- **Viewer:** reads everything (dashboard, runs, documents, models). Changes nothing.
+- **Reviewer:** also submits vendors, sends corrections, and approves or rejects runs waiting on review.
+- **Admin:** also adds and manages users and verifies the audit trail.
+
+**Try it locally.** The Docker setup turns on three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0`. Never use demo accounts outside your own machine.
+
+**A real site.** Leave both settings unset, serve the app over HTTPS, and create the first admin from the command line (it asks for a password):
+
+```bash
+cd backend && ../.venv/bin/python -m scripts.create_user you@example.test "Your Name" admin
+```
+
+That admin then adds everyone else on the Users page. Passwords need at least 12 characters. Five wrong tries on one email lock that email for 15 minutes. A session ends after 12 hours of no use, or 7 days at most. The audit trail records the account that acted, not a typed name. The reasons are in ADR-0005 (`docs/adr/`).
+
 ## Run it without Docker
 
 You need Python 3.12+ and Node 20+.

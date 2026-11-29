@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
+import { can, useAuth } from '../../auth.jsx'
 import { Email, PERCENT } from './shared.jsx'
 
 const STAMP = {
@@ -13,6 +14,8 @@ const STAMP = {
 }
 
 export default function Verdict({ run, decision, onChange }) {
+  const { user } = useAuth()
+  const canAct = can(user, 'reviewer')  // the server refuses a viewer anyway; don't offer what won't work
   const key = decision.status === 'pending' ? decision.pending_kind : decision.status
   const stamp = STAMP[key]
   const message = run.result.message
@@ -52,10 +55,10 @@ export default function Verdict({ run, decision, onChange }) {
           <Email message={message} />
         </details>
       )}
-      {!run.superseded_by && run.status === 'pending' && run.pending_kind === 'vendor_action' && (
+      {canAct && !run.superseded_by && run.status === 'pending' && run.pending_kind === 'vendor_action' && (
         <VendorFix run={run} />
       )}
-      {run.status === 'pending' && run.pending_kind === 'internal_review' && <ReviewForm run={run} onDone={onChange} />}
+      {canAct && run.status === 'pending' && run.pending_kind === 'internal_review' && <ReviewForm run={run} onDone={onChange} />}
     </section>
   )
 }
@@ -134,7 +137,7 @@ function VendorFix({ run }) {
 }
 
 function ReviewForm({ run, onDone }) {
-  const [reviewer, setReviewer] = useState('Procurement reviewer')
+  const { user } = useAuth()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -149,7 +152,7 @@ function ReviewForm({ run, onDone }) {
     setBusy(true)
     setError(null)
     try {
-      await api.review(run.id, { action, reviewer, note })
+      await api.review(run.id, { action, note })
       await onDone()
     } catch (e) {
       setError(e.message)
@@ -160,7 +163,7 @@ function ReviewForm({ run, onDone }) {
 
   return (
     <div className="actions review">
-      <label><span>Your name</span><input value={reviewer} onChange={(e) => setReviewer(e.target.value)} /></label>
+      <p className="muted small signed-as">Signed as <b>{user?.name || user?.email}</b></p>
       <label className="wide">
         <span>What did you check?</span>
         <textarea ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}

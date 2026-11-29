@@ -6,5 +6,6 @@
 | [0002](0002-local-models-first-llm-last.md) | Local models first, the LLM last, without losing correctness | Accepted |
 | [0003](0003-storage-per-use-case.md) | A store for each kind of data: Postgres, object storage, DuckDB | Accepted |
 | [0004](0004-ui-glass-layer-over-calm-content.md) | Apple-style interface: glass controls over solid content | Accepted |
+| [0005](0005-login-and-roles.md) | Sign-in with three roles: scrypt, cookie sessions, checks on the server | Accepted |
 
-All three were built on 2026-11-29, in this order: 0002 first (biggest gain, and the demo stops needing a warm cache), then 0004 (what the video shows), then 0003 (matters for production, invisible in a demo).
+0002 to 0004 were built on 2026-11-29, in this order: 0002 first (biggest gain, and the demo stops needing a warm cache), then 0004 (what the video shows), then 0003 (matters for production, invisible in a demo). 0005 (sign-in) came last, because a live site needs it.

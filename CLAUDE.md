@@ -21,5 +21,6 @@ The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, ca
 - UI (ADR-0004): glass (`.glass`) only on controls: top bar, phone tab bar, stage rail, progress pill. Never on content (checks, tables, verdict) and never glass on glass. Colours are tokens in `index.css` with a dark set; run `python3 frontend/scripts/contrast.py` after changing them, and `node frontend/scripts/screenshots.cjs` to look at light, dark, more-contrast and phone.
 - Sample data is generated: change `backend/scripts/make_samples.py`, then run `python -m scripts.make_samples`, `python -m scripts.warm_cache` and `python -m scripts.record_answers` from `backend/`. LLM answers are cached in the database (`extraction_cache`), keyed by document, model and prompt.
 - Every demo scenario has a test in `tests/test_scenarios.py`. A new rule needs a test, and a new scenario needs a test with its expected outcome.
+- Every new route needs `require_role` (or `current_user`) and a test in `tests/test_permissions.py`. Role checks happen on the server only; the UI hides what a role can't use, it does not guard it.
 - Vendor-facing text must never reveal why a fraud or sanctions check failed.
 - All data is synthetic. Do not add real company names, tax IDs or bank details.

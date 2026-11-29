@@ -47,6 +47,7 @@ export const api = {
   samples: () => request('/api/samples'),
   runs: () => request('/api/runs'),
   stats: () => request('/api/stats'),
+  myDashboard: () => request('/api/me/dashboard'),
   models: () => request('/api/models'),
   llm: () => request('/api/llm'),
   run: (id) => request(`/api/runs/${id}`),
@@ -74,6 +75,16 @@ export const DOC_LABELS = {
 export function statusLabel(status, pendingKind) {
   if (status === 'pending') return pendingKind === 'internal_review' ? 'Waiting on review' : 'Waiting on vendor'
   return { approved: 'Approved', rejected: 'Rejected', running: 'Running', error: 'Process error' }[status] || status
+}
+
+// "3 h" style length of time since a moment, for "waiting 3 h".
+export function waited(iso) {
+  if (!iso) return ''
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (mins < 60) return `${mins} min`
+  const hours = Math.round(mins / 60)
+  if (hours < 48) return `${hours} h`
+  return `${Math.round(hours / 24)} days`
 }
 
 export function when(iso) {

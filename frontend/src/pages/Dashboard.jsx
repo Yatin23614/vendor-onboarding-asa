@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, COUNTRIES, when } from '../api.js'
+import { api, COUNTRIES, waited, when } from '../api.js'
+import { can, useAuth } from '../auth.jsx'
 import StatusChip from '../components/StatusChip.jsx'
 
 const SEGMENTS = [
@@ -15,14 +16,17 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null)
   const [filter, setFilter] = useState('all')
   const [order, setOrder] = useState('newest')
+  const [mine, setMine] = useState(null)
   const [error, setError] = useState(null)
+  const { user } = useAuth()
+  const isReviewer = can(user, 'reviewer')
   const navigate = useNavigate()
 
   useEffect(() => {
     let alive = true
     const load = () =>
-      Promise.all([api.runs(), api.stats()])
-        .then(([r, s]) => alive && (setRuns(r), setStats(s), setError(null)))
+      Promise.all([api.runs(), api.stats(), isReviewer ? api.myDashboard() : null])
+        .then(([r, s, m]) => alive && (setRuns(r), setStats(s), setMine(m), setError(null)))
         .catch((e) => alive && setError(e.message))
     // Refresh every 3 s while the page is visible. A dashboard left open in a background tab
     // asks for nothing, and catches up the moment it is shown again.
@@ -35,7 +39,7 @@ export default function Dashboard() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', loadIfVisible)
     }
-  }, [])
+  }, [isReviewer])
 
   if (error && !runs) return <p className="empty">Can't reach the onboarding service: {error}. Is the backend running?</p>
   if (!runs || !stats) return <p className="empty">Loading…</p>
@@ -61,8 +65,45 @@ export default function Dashboard() {
               : `${decided} submission${decided === 1 ? '' : 's'} processed, ${stats.vendors} vendors on file. Each run takes about ${(stats.avg_duration_ms / 1000).toFixed(1)} seconds.`}
           </p>
         </div>
-        <Link to="/new" className="button primary">New submission</Link>
+        {isReviewer && <Link to="/new" className="button primary">New submission</Link>}
       </section>
+
+      {isReviewer && mine && (
+        <div className="mine-grid">
+          <section className="mine" aria-label="Waiting for your review">
+            <h2>Waiting for your review</h2>
+            {mine.review_queue.length === 0 ? (
+              <p className="muted">Nothing is waiting. You are all caught up.</p>
+            ) : (
+              <ul>
+                {mine.review_queue.map((r) => (
+                  <li key={r.id}>
+                    <Link to={`/runs/${r.id}`}>{r.vendor_name || 'Unnamed vendor'}</Link>
+                    <span className={r.follow_up?.overdue ? 'sub overdue-text' : 'sub'}>
+                      waiting {waited(r.created_at)}{r.follow_up?.overdue ? ', overdue' : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="mine" aria-label="Your recent actions">
+            <h2>Your recent actions</h2>
+            {mine.my_actions.length === 0 ? (
+              <p className="muted">Nothing yet. What you do shows up here.</p>
+            ) : (
+              <ul>
+                {mine.my_actions.map((a, i) => (
+                  <li key={i}>
+                    {a.run_id ? <Link to={`/runs/${a.run_id}`}>{a.vendor_name || 'Unnamed vendor'}</Link> : <span>{a.vendor_name || 'No run'}</span>}
+                    <span className="sub">{a.action.replaceAll('_', ' ')}, {when(a.at)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
 
       {decided > 0 && (
         <section className="mix" aria-label="Submissions by status">

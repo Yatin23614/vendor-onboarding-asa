@@ -10,6 +10,10 @@ rm -f backend/var/vendor_onboarding.db*
 cd backend && ../.venv/bin/python -m scripts.warm_cache && ../.venv/bin/uvicorn app.main:app --port 8000
 ```
 
+## Before 0:00: sign in
+
+The site is staff-only. Open http://localhost:8000 and sign in as the reviewer: click **Reviewer** on the sign-in page (demo accounts show only when the server runs with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0`, which Docker does for you), then **Sign in**. Later, when you approve or reject a run, say that the audit trail records `reviewer@example.test`, not a typed name. The dashboard also shows what is waiting for you.
+
 ## 0:00 The problem (20 s)
 
 Show the empty dashboard. "Before a company pays a vendor, someone checks they're real. Today it's manual, the follow-up is manual, and the only audit trail is an inbox. This process takes a vendor's form and documents and ends with approved, pending or rejected, with the reasons, and tells the vendor what's missing."
