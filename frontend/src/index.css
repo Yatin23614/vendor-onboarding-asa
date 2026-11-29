@@ -465,6 +465,42 @@ tbody tr:last-child td { border-bottom: 0; }
 .audit time { color: var(--muted); min-width: 170px; }
 .audit-detail { color: var(--muted); flex-basis: 100%; overflow-wrap: anywhere; }
 
+/* ---------- users and account (solid content surfaces) */
+.users-table { margin-top: 20px; overflow: visible; }
+.users-table tbody tr { cursor: default; }
+.users-table tbody tr:hover { background: none; }
+.users-table tr.inactive .vendor-name { color: var(--muted); }
+.users-table select { min-width: 130px; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+.check-row input { width: 20px; min-height: 20px; height: 20px; }
+.user-actions { min-width: 230px; }
+.inline-form { display: grid; gap: 8px; }
+.inline-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.user-actions .error, .account-form .error, .add-user .error { margin: 8px 0 0; font-size: 0.9rem; }
+.ok-note { color: var(--ok); margin: 8px 0 0; }
+.add-user, .account-form { margin-top: 24px; padding: 20px; display: grid; gap: 12px; align-content: start; }
+.add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.add-user .button, .account-form .button { justify-self: start; }
+.account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 24px; align-items: start; }
+.signins { margin-top: 24px; padding: 20px; }
+.signins ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.signin { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.signin:last-child { border-bottom: 0; }
+.signin.failed > span:nth-child(2) { color: var(--rejected); font-weight: 600; }
+@media (max-width: 700px) {
+  .users-table table, .users-table tbody, .users-table tr, .users-table td { display: block; }
+  .users-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .users-table tr { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+  .users-table tbody tr:last-child { border-bottom: 0; }
+  .users-table td { border: 0; padding: 6px 12px; }
+  .users-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label); display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 2px;
+  }
+  .users-table td:first-child { padding-bottom: 8px; }
+  .user-actions { min-width: 0; }
+  .users-table select { width: 100%; }
+}
+
 /* ---------- small screens: the nav becomes a floating tab capsule at the bottom */
 @media (max-width: 860px) {
   .dash-grid, .run-grid { grid-template-columns: minmax(0, 1fr); }

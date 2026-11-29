@@ -26,8 +26,8 @@ async function newPage(viewport = { width: 1100, height: 800 }) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   page.on('console', (m) => {
-    // The 401 for "not signed in yet" and the wrong-password 401 are expected network noise.
-    if (m.type() === 'error' && !/status of 40[13]/.test(m.text())) consoleErrors.push(m.text())
+    // The 401 for "not signed in yet" and the wrong-password 401 and the other refused requests we trigger on purpose are expected network noise.
+    if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) consoleErrors.push(m.text())
   })
   page.on('pageerror', (e) => consoleErrors.push(String(e)))
   return { context, page }
@@ -162,6 +162,122 @@ check('made a run to look at', !!runId)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check('no horizontal scroll at 380px on /login', over <= 0, `overflow ${over}`)
   await context.close()
+}
+
+// users page: add a user, last-admin refusal, temporary password
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'admin')
+  await page.waitForURL(`${BASE}/`)
+  await page.goto(`${BASE}/users`)
+  await page.getByRole('heading', { name: 'Users' }).waitFor()
+
+  await page.getByLabel('Name', { exact: true }).fill('New Viewer')
+  await page.getByLabel('Email', { exact: true }).fill('new.viewer@example.test')
+  await page.getByLabel('Role', { exact: true }).selectOption('viewer')
+  await page.getByLabel('Temporary password', { exact: true }).fill('short')
+  await page.getByRole('button', { name: 'Add user' }).click()
+  await page.getByText(/at least 12 characters/i).first().waitFor()
+  check('add user shows the password rule next to the form', true)
+  await page.getByLabel('Temporary password', { exact: true }).fill('first-temporary-pass')
+  await page.getByRole('button', { name: 'Add user' }).click()
+  const row = page.locator('tr', { hasText: 'new.viewer@example.test' })
+  await row.waitFor()
+  check('admin added new.viewer@example.test', true)
+  await page.getByLabel('Email', { exact: true }).fill('new.viewer@example.test')
+  await page.getByLabel('Temporary password', { exact: true }).fill('first-temporary-pass')
+  await page.getByLabel('Name', { exact: true }).fill('Again')
+  await page.getByRole('button', { name: 'Add user' }).click()
+  await page.getByText('An account with this email already exists').waitFor()
+  check('duplicate email shows the server message', true)
+
+  // the new person can sign in with the temporary password
+  {
+    const other = await newPage()
+    await other.page.goto(`${BASE}/login`)
+    await signIn(other.page, 'new.viewer', 'first-temporary-pass')
+    await other.page.waitForURL(`${BASE}/`)
+    check('new viewer can sign in', true)
+
+    // admin sets a new temporary password: the old one stops working
+    await row.getByRole('button', { name: 'Set temporary password' }).click()
+    await row.getByLabel('New temporary password').fill('second-temporary-pass')
+    await row.getByRole('button', { name: 'Save password' }).click()
+    await row.getByText('Temporary password set').waitFor()
+    check('admin set a temporary password', true)
+    await other.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await other.page.waitForURL(/\/login/)
+    check('setting a temporary password ends that person\'s session', true)
+    await other.context.close()
+  }
+
+  // an admin can't demote or deactivate themself while they are the only admin
+  const mine = page.locator('tr', { hasText: 'admin@example.test' }).first()
+  await mine.getByLabel('Role for admin@example.test').selectOption('viewer')
+  await mine.getByText('There must always be at least one active admin').waitFor()
+  check('last-admin demotion shows the message in that row', true)
+  check('role select goes back to admin',
+    (await mine.getByLabel('Role for admin@example.test').inputValue()) === 'admin')
+  await mine.getByLabel('Active for admin@example.test').click()
+  await mine.getByText('There must always be at least one active admin').waitFor()
+  check('last-admin deactivation shows the message', true)
+  check('active box goes back on', await mine.getByLabel('Active for admin@example.test').isChecked())
+
+  // 380px: stacked rows, no sideways scroll
+  await page.setViewportSize({ width: 380, height: 900 })
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check('no horizontal scroll at 380px on /users', over <= 0, `overflow ${over}`)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/users-380.png`, fullPage: true })
+  await context.close()
+}
+
+// account page: failed attempt listed, mismatch checked in the browser, sign out everywhere
+{
+  const a = await newPage()
+  await a.page.goto(`${BASE}/login`)
+  await signIn(a.page, 'viewer', 'not-the-password')
+  await a.page.getByText('Email or password is wrong').waitFor()
+  await signIn(a.page, 'viewer')
+  await a.page.waitForURL(`${BASE}/`)
+  await a.page.goto(`${BASE}/account`)
+  await a.page.getByRole('heading', { name: 'Your account' }).waitFor()
+  await a.page.locator('.signin.failed').first().waitFor()
+  check('account page lists a failed sign-in', true)
+  check('failed sign-in says failed', /failed/i.test(await a.page.locator('.signin.failed').first().innerText()))
+
+  await a.page.getByLabel('Current password').fill('demo-password-viewer')
+  await a.page.getByLabel('New password', { exact: true }).fill('a-brand-new-password')
+  await a.page.getByLabel('Repeat new password').fill('a-different-password')
+  await a.page.getByRole('button', { name: 'Change password' }).click()
+  await a.page.getByText('The two new passwords do not match').waitFor()
+  check('repeat mismatch is caught in the browser', true)
+  await a.page.getByLabel('Repeat new password').fill('a-brand-new-password')
+  await a.page.getByLabel('Current password').fill('wrong-current')
+  await a.page.getByRole('button', { name: 'Change password' }).click()
+  await a.page.getByText('Your current password is wrong').waitFor()
+  check('wrong current password shows the server message', true)
+
+  // a second browser, signed in as the same person
+  const b = await newPage()
+  await b.page.goto(`${BASE}/login`)
+  await signIn(b.page, 'viewer')
+  await b.page.waitForURL(`${BASE}/`)
+
+  if (process.env.SHOTS) await a.page.screenshot({ path: `${process.env.SHOTS}/account-1100.png`, fullPage: true })
+  await a.page.setViewportSize({ width: 380, height: 900 })
+  const over = await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check('no horizontal scroll at 380px on /account', over <= 0, `overflow ${over}`)
+  if (process.env.SHOTS) await a.page.screenshot({ path: `${process.env.SHOTS}/account-380.png`, fullPage: true })
+
+  await a.page.getByRole('button', { name: 'Sign out everywhere' }).click()
+  await a.page.waitForURL(/\/login/)
+  check('sign out everywhere signs this browser out', true)
+  await b.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await b.page.waitForURL(/\/login/)
+  check('sign out everywhere signs the other browser out', true)
+  await a.context.close()
+  await b.context.close()
 }
 
 await browser.close()

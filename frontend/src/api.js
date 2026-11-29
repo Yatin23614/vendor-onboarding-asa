@@ -4,6 +4,16 @@ let signedOutHandler = null
 export function setCsrf(token) { csrf = token || null }
 export function onSignedOut(fn) { signedOutHandler = fn }
 
+// Our own errors send a string. FastAPI validation sends a list of {msg}; show those as one sentence.
+function readable(detail) {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    const parts = detail.map((d) => String(d?.msg || '').replace(/^Value error, /, '')).filter(Boolean)
+    return parts.length ? parts.join('. ') : ''
+  }
+  return ''
+}
+
 async function request(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase()
   const headers = { ...(options.headers || {}) }
@@ -13,7 +23,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && signedOutHandler) signedOutHandler()
     const detail = body?.detail
-    const error = new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`)
+    const error = new Error(readable(detail) || `Request failed (${response.status})`)
     error.status = response.status
     throw error
   }
@@ -28,6 +38,12 @@ export const api = {
   login: (email, password) => request('/api/auth/login', { method: 'POST', ...json({ email, password }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   logoutAll: () => request('/api/auth/logout-all', { method: 'POST' }),
+  users: () => request('/api/users'),
+  addUser: (body) => request('/api/users', { method: 'POST', ...json(body) }),
+  updateUser: (id, body) => request(`/api/users/${id}`, { method: 'PATCH', ...json(body) }),
+  setUserPassword: (id, password) => request(`/api/users/${id}/password`, { method: 'POST', ...json({ password }) }),
+  changePassword: (current, next) => request('/api/account/password', { method: 'POST', ...json({ current, new: next }) }),
+  signIns: () => request('/api/account/sign-ins'),
   samples: () => request('/api/samples'),
   runs: () => request('/api/runs'),
   stats: () => request('/api/stats'),
