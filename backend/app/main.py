@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
@@ -86,39 +86,40 @@ def health():
     return {"ok": True}
 
 
-@app.get("/api/samples")
+@app.get("/api/samples", dependencies=[Depends(auth.require_role("viewer"))])
 def list_samples():
     return samples.list_samples()
 
 
 @app.post("/api/runs/sample/{name}")
-def run_sample(name: str):
+def run_sample(name: str, user: dict = Depends(auth.require_role("reviewer"))):
     try:
         data, files = samples.load(name)
     except LookupError:
         raise HTTPException(404, "No such sample")
-    return {"run_id": pipeline.create_run(_submission(data), files, source=f"sample:{name}")}
+    return {"run_id": pipeline.create_run(_submission(data), files, source=f"sample:{name}", actor=user["email"])}
 
 
 @app.post("/api/runs")
-async def create_run(request: Request):
+async def create_run(request: Request, user: dict = Depends(auth.require_role("reviewer"))):
     data, files = await _read_files(request)
-    return {"run_id": pipeline.create_run(_submission(data), files, source="form")}
+    return {"run_id": pipeline.create_run(_submission(data), files, source="form", actor=user["email"])}
 
 
 @app.post("/api/runs/{run_id}/resubmit")
-async def resubmit(run_id: str, request: Request):
+async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.require_role("reviewer"))):
     parent = _get_run(run_id)
     if parent["status"] != "pending" or parent["superseded_by"]:
         raise HTTPException(409, "Only the latest pending run can be resubmitted")
     patch, files = await _read_files(request)
     merged = _merge(parent["submission"], {k: v for k, v in patch.items() if k != "documents"})
-    new_id = pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent)
+    new_id = pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent,
+                                 actor=user["email"])
     return {"run_id": new_id}
 
 
 @app.post("/api/runs/{run_id}/resubmit-sample")
-def resubmit_sample(run_id: str):
+def resubmit_sample(run_id: str, user: dict = Depends(auth.require_role("reviewer"))):
     """Demo helper: send the corrections a sample vendor would send."""
     parent = _get_run(run_id)
     root = _history(parent)[0]
@@ -131,19 +132,19 @@ def resubmit_sample(run_id: str):
         raise HTTPException(409, "Only the latest pending run can be resubmitted")
     patch, files = loaded
     merged = _merge(parent["submission"], patch)
-    return {"run_id": pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent)}
+    return {"run_id": pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent,
+                                       actor=user["email"])}
 
 
 class ReviewIn(BaseModel):
     action: Literal["approve", "reject"]
-    reviewer: str = Field(min_length=1, max_length=80)
     note: str = Field(min_length=3, max_length=1000)
 
 
 @app.post("/api/runs/{run_id}/review")
-def review(run_id: str, body: ReviewIn):
+def review(run_id: str, body: ReviewIn, user: dict = Depends(auth.require_role("reviewer"))):
     try:
-        pipeline.review(run_id, body.action, body.reviewer, body.note)
+        pipeline.review(run_id, body.action, user, body.note)
     except LookupError:
         raise HTTPException(404, "No such run")
     except ValueError as error:
@@ -151,7 +152,7 @@ def review(run_id: str, body: ReviewIn):
     return _get_run(run_id)
 
 
-@app.get("/api/runs")
+@app.get("/api/runs", dependencies=[Depends(auth.require_role("viewer"))])
 def list_runs(status: str | None = None, limit: int = 200):
     sql = ("SELECT id, created_at, finished_at, status, pending_kind, vendor_name, country, source, parent_id, "
            "superseded_by, attempt, risk_chance, risk_band, json_extract(result, '$.decision.headline') AS headline, "
@@ -169,7 +170,7 @@ def list_runs(status: str | None = None, limit: int = 200):
     return rows
 
 
-@app.get("/api/stats")
+@app.get("/api/stats", dependencies=[Depends(auth.require_role("viewer"))])
 def stats():
     c = db.conn()
     rows = c.execute("SELECT status, pending_kind, COUNT(*) n FROM runs WHERE superseded_by IS NULL "
@@ -192,7 +193,7 @@ def stats():
             "vendors": c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]}
 
 
-@app.get("/api/runs/{run_id}")
+@app.get("/api/runs/{run_id}", dependencies=[Depends(auth.require_role("viewer"))])
 def get_run(run_id: str):
     run = _get_run(run_id)
     c = db.conn()
@@ -222,7 +223,7 @@ def _history(run: dict) -> list[dict]:
     return chain
 
 
-@app.get("/api/runs/{run_id}/events")
+@app.get("/api/runs/{run_id}/events", dependencies=[Depends(auth.require_role("viewer"))])
 async def stream_events(run_id: str, after: int = 0):
     _get_run(run_id)
 
@@ -249,7 +250,7 @@ async def stream_events(run_id: str, after: int = 0):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@app.get("/api/runs/{run_id}/recheck")
+@app.get("/api/runs/{run_id}/recheck", dependencies=[Depends(auth.require_role("viewer"))])
 def recheck(run_id: str):
     try:
         return pipeline.recheck(run_id)
@@ -259,7 +260,7 @@ def recheck(run_id: str):
         raise HTTPException(409, str(error))
 
 
-@app.get("/api/analytics")
+@app.get("/api/analytics", dependencies=[Depends(auth.require_role("viewer"))])
 def analytics_summary():
     """History from the Parquet warehouse (DuckDB). Null until scripts.export_parquet has run."""
     from app import analytics
@@ -267,12 +268,12 @@ def analytics_summary():
     return {"available": analytics.available(), "summary": analytics.summary()}
 
 
-@app.get("/api/audit/verify")
+@app.get("/api/audit/verify", dependencies=[Depends(auth.require_role("admin"))])
 def verify_audit():
     return db.verify_audit()
 
 
-@app.get("/api/documents/{doc_id}")
+@app.get("/api/documents/{doc_id}", dependencies=[Depends(auth.require_role("viewer"))])
 def document(doc_id: str):
     row = db.conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
     if row is None:
@@ -284,7 +285,7 @@ def document(doc_id: str):
                     headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
 
 
-@app.get("/api/ela/{name}")
+@app.get("/api/ela/{name}", dependencies=[Depends(auth.require_role("viewer"))])
 def ela_picture(name: str):
     if not re.fullmatch(r"[0-9a-f]{24}\.png", name):
         raise HTTPException(404, "No such picture")
@@ -294,7 +295,7 @@ def ela_picture(name: str):
     return Response(data, media_type="image/png")
 
 
-@app.get("/api/models")
+@app.get("/api/models", dependencies=[Depends(auth.require_role("viewer"))])
 def models():
     runs = [db.loads(r[0]) for r in db.conn().execute(
         "SELECT json_extract(result, '$.risk') FROM runs WHERE superseded_by IS NULL AND result IS NOT NULL").fetchall()]
@@ -332,7 +333,7 @@ def _price(name: str) -> float | None:
         return None
 
 
-@app.get("/api/llm")
+@app.get("/api/llm", dependencies=[Depends(auth.require_role("viewer"))])
 def llm_health(days: int = 7):
     """How the LLM reader is doing: failures, speed, tokens, cost. A failed call doesn't stop a run (the
     local reader takes over), so without this an outage would go unnoticed."""
@@ -405,12 +406,12 @@ def _risk_drift(card, live: list[dict]) -> dict:
             "by_fact": {g: round(v, 3) for g, v in by_group.items() if v is not None}}
 
 
-@app.get("/api/vendors")
+@app.get("/api/vendors", dependencies=[Depends(auth.require_role("viewer"))])
 def vendors():
     return [dict(r) for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
 
 
-@app.get("/api/outbox")
+@app.get("/api/outbox", dependencies=[Depends(auth.require_role("viewer"))])
 def outbox():
     return [dict(r) for r in db.conn().execute("SELECT * FROM outbox ORDER BY id DESC LIMIT 100").fetchall()]
 

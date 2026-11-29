@@ -47,11 +47,11 @@ def test_reviewer_can_settle_internal_review(monkeypatch):
     run_id = client.post("/api/runs/sample/02_happy_germany_scanned").json()["run_id"]
     assert wait(run_id)["pending_kind"] == "internal_review"
     response = client.post(f"/api/runs/{run_id}/review",
-                           json={"action": "approve", "reviewer": "Asha (Procurement)", "note": "Read scan by hand; matches."})
+                           json={"action": "approve", "note": "Read scan by hand; matches."})
     run = response.json()
     assert run["status"] == "approved" and run["result"]["decision"]["vendor_id"].startswith("V-")
     assert client.post(f"/api/runs/{run_id}/review",
-                       json={"action": "approve", "reviewer": "x", "note": "again"}).status_code == 409
+                       json={"action": "approve", "note": "again"}).status_code == 409
 
 
 def test_resubmission_links_attempts():

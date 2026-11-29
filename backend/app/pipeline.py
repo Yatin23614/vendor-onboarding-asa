@@ -71,7 +71,7 @@ def _new_run_id() -> str:
 
 
 def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], source: str,
-               parent: dict | None = None, background: bool = True) -> str:
+               parent: dict | None = None, background: bool = True, actor: str | None = None) -> str:
     run_id = _new_run_id()
     sub = submission.model_dump()
     docs: dict[str, str] = {}
@@ -91,7 +91,7 @@ def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], sour
     )
     if parent:
         c.execute("UPDATE runs SET superseded_by = ? WHERE id = ?", (run_id, parent["id"]))
-    db.audit(run_id, "submission_received", actor="demo" if source.startswith("sample:") else "vendor",
+    db.audit(run_id, "submission_received", actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
              source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
     if background:
         _executor.submit(execute, run_id)
@@ -271,8 +271,9 @@ def _queue_email(t, run_id: str, message: dict) -> None:
     db.audit(run_id, "vendor_notified", to=message["to"], subject=message["subject"])
 
 
-def review(run_id: str, action: str, reviewer: str, note: str) -> dict:
+def review(run_id: str, action: str, user: dict, note: str) -> dict:
     """A procurement reviewer settles a run that was waiting on internal review."""
+    reviewer = user["name"]
     c = db.conn()
     row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     if row is None:
@@ -300,7 +301,7 @@ def review(run_id: str, action: str, reviewer: str, note: str) -> dict:
         result["review"] = {"action": action, "reviewer": reviewer, "note": note, "at": db.now()}
         t.execute("UPDATE runs SET status=?, pending_kind=NULL, result=? WHERE id=?",
                   (decision["status"], db.dumps(result), run_id))
-        db.audit(run_id, f"review_{action}", actor=reviewer, note=note, vendor_id=vendor_id)
+        db.audit(run_id, f"review_{action}", actor=user["email"], note=note, vendor_id=vendor_id)
     emit(run_id, "review", "done", f"{reviewer}: {action} - {note}", result["review"])
     return result
 

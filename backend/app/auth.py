@@ -10,7 +10,7 @@ import os
 import secrets
 import sqlite3
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
 from app import db
 
@@ -248,3 +248,17 @@ def current_user(request: Request) -> dict:
             raise HTTPException(403, "Missing or wrong CSRF token")
     request.state.session = session
     return user
+
+
+def require_role(minimum: str):
+    """FastAPI dependency factory: the signed-in user if their role is at least `minimum`, else 403.
+    Builds on current_user, so the session and CSRF checks still apply."""
+    if minimum not in ROLES:
+        raise ValueError(f"Unknown role: {minimum}")
+
+    def check(user: dict = Depends(current_user)) -> dict:
+        if ROLES.index(user["role"]) < ROLES.index(minimum):
+            raise HTTPException(403, "Your role can't do this")
+        return user
+
+    return check

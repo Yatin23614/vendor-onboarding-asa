@@ -17,6 +17,47 @@ def fresh_db(tmp_path):
     yield
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_auth: run with the real sign-in, not the seeded-admin override")
+
+
+@pytest.fixture(autouse=True)
+def signed_in_admin(request, fresh_db):
+    """Most tests are about the pipeline, not about who is asking: they run as a seeded admin.
+    Tests of sign-in itself (`api`, `as_role`, or the `real_auth` marker) get the real thing."""
+    if {"api", "as_role"} & set(request.fixturenames) or request.node.get_closest_marker("real_auth"):
+        yield
+        return
+    from app import auth
+    from app.main import app
+
+    # Not stored in the users table, so tests of an empty table (seeding) still see it empty.
+    admin = {"id": 0, "email": "test-admin@example.test", "name": "Test admin", "role": "admin", "active": 1}
+    app.dependency_overrides[auth.current_user] = lambda: admin
+    yield
+    app.dependency_overrides.pop(auth.current_user, None)
+
+
+@pytest.fixture
+def as_role(api):
+    """A client for each role, signed in for real through the login route with the CSRF header set."""
+    from app import auth
+
+    def sign_in(role: str):
+        from fastapi.testclient import TestClient
+
+        email = f"{role}@example.test"
+        if auth.find_user(email) is None:
+            auth.create_user(email, f"Demo {role}", role, f"demo-password-{role}")
+        client = TestClient(api.app)
+        response = client.post("/api/auth/login", json={"email": email, "password": f"demo-password-{role}"})
+        assert response.status_code == 200, response.text
+        client.headers["X-CSRF-Token"] = response.json()["csrf"]
+        return client
+
+    return sign_in
+
+
 @pytest.fixture
 def api():
     from fastapi.testclient import TestClient
