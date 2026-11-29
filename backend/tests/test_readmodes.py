@@ -59,7 +59,7 @@ def test_a_local_misread_is_reread_by_the_llm_and_never_blocks_the_vendor(monkey
     """The label reader 'misreads' Brightline's account number; the LLM's reading is used instead,
     and the vendor is approved exactly as with the LLM first."""
     recorded = json.loads(readmodes.ANSWERS.read_text())
-    (db.VAR / "extract_cache.json").write_text(json.dumps(recorded))
+    extract.store_answers(recorded)
     fake = readmodes.RecordedLlm(next(iter(recorded)).split(":")[1])
     monkeypatch.setattr(llm, "client_from_env", lambda: fake)
     monkeypatch.setenv("VO_READ_MODE", "local_first")

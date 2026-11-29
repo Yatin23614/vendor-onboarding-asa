@@ -9,6 +9,7 @@
 - The recheck re-runs the outside-list checks (tax registry, sanctions) against the run's snapshots and against today's. Vendor-master checks are not replayed, because the vendor master includes the vendor itself once approved.
 - The Parquet warehouse powers `/api/analytics` (history by day, top problems, share read without the LLM). The dashboard's live numbers still come from the system of record so they are never stale. Model training still reads the synthetic 3,000-row history, because there are no real past runs to train on yet.
 - The S3 store is tested against a mocked S3 (moto) in the suite, and end to end in `docker compose --profile full` against SeaweedFS. MinIO stopped publishing free images in 2025, so the compose file uses SeaweedFS; any S3-compatible store works. That run found a real problem: SeaweedFS returned server-side-encrypted files still encrypted. So encryption by the store is now a setting (`VO_S3_SSE`, on by default for AWS), and every read is checked against the file's content hash. The CI workflow runs the suite on both databases on every push, and inside the Docker image.
+- The LLM answer cache moved from a JSON file to the `extraction_cache` table: a key is written once (the first answer wins), so several runs or servers saving at once can't wipe each other's answers. An old cache file, or the recorded sample answers the Docker image seeds, is imported once without replacing anything. Keys carry a hash of the reading prompt, so a changed prompt reads documents afresh.
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
 

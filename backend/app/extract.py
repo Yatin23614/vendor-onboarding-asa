@@ -163,25 +163,51 @@ def read_labels(text: str, doc_type: str) -> dict:
     return _clean_fields(doc_type, raw)
 
 
-def _cache_file() -> Path:
-    return db.VAR / "extract_cache.json"
+# The answer cache (ADR-0003) is a table in the system of record, so every app server shares it and
+# two runs saving at once can't overwrite each other: a key is written once, and the first answer wins.
+# A JSON file of answers in the data folder (LEGACY_CACHE: the old cache, or the recorded sample answers
+# the Docker image seeds) is imported once per database, without replacing anything already stored.
+LEGACY_CACHE = "extract_cache.json"
+_imported: set[tuple] = set()
+
+
+def _import_legacy_cache() -> None:
+    path = db.VAR / LEGACY_CACHE
+    if not path.exists():
+        return
+    where = (db.url() or str(db.db_path()), str(path), path.stat().st_mtime_ns)
+    if where in _imported:
+        return
+    with _cache_lock:
+        if where not in _imported:
+            store_answers(json.loads(path.read_text()))
+            _imported.add(where)
+
+
+def store_answers(answers: dict[str, dict]) -> int:
+    """Save readings by cache key; keys already stored are left as they are. Returns how many were new."""
+    added = 0
+    for key, value in answers.items():
+        cursor = db.conn().execute(
+            "INSERT INTO extraction_cache (key, value, created_at) VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING",
+            (key, db.dumps(value), db.now()))
+        added += max(cursor.rowcount or 0, 0)
+    return added
+
+
+def stored_answers() -> dict[str, dict]:
+    _import_legacy_cache()
+    return {r["key"]: db.loads(r["value"]) for r in db.conn().execute("SELECT key, value FROM extraction_cache")}
 
 
 def _cache_get(key: str) -> dict | None:
-    path = _cache_file()
-    if not path.exists():
-        return None
-    with _cache_lock:
-        return json.loads(path.read_text()).get(key)
+    _import_legacy_cache()
+    row = db.conn().execute("SELECT value FROM extraction_cache WHERE key = ?", (key,)).fetchone()
+    return db.loads(row[0]) if row else None
 
 
 def _cache_put(key: str, value: dict) -> None:
-    path = _cache_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with _cache_lock:
-        data = json.loads(path.read_text()) if path.exists() else {}
-        data[key] = value
-        path.write_text(json.dumps(data, indent=1))
+    store_answers({key: value})
 
 
 def read_mode() -> str:

@@ -109,6 +109,11 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     completion_tokens INTEGER,
     document_sha256 TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS extraction_cache (
+    key TEXT PRIMARY KEY,              -- <document sha256>:<model>:p<prompt version>
+    value {json} NOT NULL,             -- the LLM's reading, as extract._ask_llm returns it
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions
@@ -219,9 +224,11 @@ def _connect_sqlite(path: str):
     db_path().parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path, timeout=10, isolation_level=None)
     c.row_factory = sqlite3.Row
-    c.execute("PRAGMA journal_mode=WAL")
     with _init_lock:
         if path not in _initialised:
+            # Once per file (WAL mode is stored in it). Switching it on every new connection failed with
+            # "database is locked", without waiting, whenever another thread was writing at that moment.
+            c.execute("PRAGMA journal_mode=WAL")
             c.executescript(TABLES.format(**SQLITE_TYPES))
             _add_missing_columns(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")},
                                  {r[1] for r in c.execute("PRAGMA table_info(audit)")}, "REAL")

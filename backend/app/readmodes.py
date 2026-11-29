@@ -11,7 +11,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from app import db, llm, samples
+from app import db, extract, llm, samples
 
 ANSWERS = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "llm_answers.json"
 
@@ -81,7 +81,7 @@ def compare(answers: Path = ANSWERS) -> dict:
             for mode in ("llm_first", "local_first"):
                 with tempfile.TemporaryDirectory() as tmp:
                     db.reset_for_tests(Path(tmp))
-                    (db.VAR / "extract_cache.json").write_text(json.dumps(recorded))
+                    extract.store_answers(recorded)
                     fake.calls = 0
                     row[mode] = _run_scenario(sample["name"], mode)
                     row[mode]["misses"] = fake.calls
