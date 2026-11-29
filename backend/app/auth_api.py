@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from app import auth, db
+from app import auth, db, run_rows
 
 router = APIRouter(prefix="/api/auth")
 
@@ -147,3 +147,16 @@ def change_password(body: OwnPassword, request: Request, user: dict = Depends(au
 @users_router.get("/account/sign-ins")
 def my_sign_ins(user: dict = Depends(auth.current_user)) -> list[dict]:
     return auth.sign_ins(user["email"])
+
+
+@users_router.get("/me/dashboard")
+def my_dashboard(user: dict = Depends(auth.current_user)) -> dict:
+    queue = []
+    if auth.ROLES.index(user["role"]) >= auth.ROLES.index("reviewer"):
+        queue = run_rows.run_rows("status = 'pending' AND pending_kind = 'internal_review' AND superseded_by IS NULL",
+                                  order="created_at ASC")
+    actions = db.conn().execute(
+        "SELECT a.at AS at, a.action AS action, a.run_id AS run_id, r.vendor_name AS vendor_name "
+        "FROM audit a LEFT JOIN runs r ON r.id = a.run_id WHERE a.actor = ? "
+        "ORDER BY a.at DESC, a.id DESC LIMIT 10", (user["email"],)).fetchall()
+    return {"review_queue": queue, "my_actions": [dict(a) for a in actions]}

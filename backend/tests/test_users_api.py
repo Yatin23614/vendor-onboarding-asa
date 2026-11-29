@@ -208,3 +208,41 @@ def test_a_change_and_its_audit_line_stand_or_fall_together(as_role, monkeypatch
     after = auth.get_user(target)
     assert after["role"] == "reviewer" and after["active"] and after["password_hash"] == old_hash
     assert auth.get_user(me)["active"]
+
+
+def _start_run_08(client, monkeypatch):
+    import time
+
+    monkeypatch.setenv("OCR_ENGINE", "off")  # the scan can't be read, so it waits for a person
+    run_id = client.post("/api/runs/sample/08_edge_edited_scan").json()["run_id"]
+    for _ in range(200):
+        run = client.get(f"/api/runs/{run_id}").json()
+        if run["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert run["pending_kind"] == "internal_review"
+    return run_id
+
+
+def test_review_queue_lists_runs_waiting_on_a_person(as_role, monkeypatch):
+    reviewer = as_role("reviewer")
+    run_id = _start_run_08(reviewer, monkeypatch)
+    queue = reviewer.get("/api/me/dashboard").json()["review_queue"]
+    assert run_id in [r["id"] for r in queue]
+    listed = next(r for r in reviewer.get("/api/runs").json() if r["id"] == run_id)
+    assert next(r for r in queue if r["id"] == run_id).keys() == listed.keys()
+    assert as_role("admin").get("/api/me/dashboard").json()["review_queue"]
+    assert as_role("viewer").get("/api/me/dashboard").json()["review_queue"] == []
+    # leave nothing waiting: close the run so the test ends quietly
+    assert reviewer.post(f"/api/runs/{run_id}/review", json={"action": "approve", "note": "Checked by hand.", "reviewer": "Someone"}).status_code == 200
+
+
+def test_my_actions_are_mine_only(as_role, monkeypatch):
+    reviewer = as_role("reviewer")
+    run_id = _start_run_08(reviewer, monkeypatch)
+    assert reviewer.post(f"/api/runs/{run_id}/review", json={"action": "approve", "note": "Checked by hand.", "reviewer": "Someone"}).status_code == 200
+    mine = reviewer.get("/api/me/dashboard").json()["my_actions"]
+    assert any(a["action"] == "review_approve" and a["run_id"] == run_id and a["vendor_name"] for a in mine)
+    assert set(mine[0]) == {"at", "action", "run_id", "vendor_name"} and len(mine) <= 10
+    assert as_role("admin").get("/api/me/dashboard").json()["my_actions"] == [] or all(
+        a["run_id"] != run_id for a in as_role("admin").get("/api/me/dashboard").json()["my_actions"])

@@ -16,7 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import auth, auth_api, db, extract, files, llm, pipeline, risk, samples, scan, timing
+from app import auth, auth_api, db, extract, files, llm, pipeline, risk, run_rows, samples, scan, timing
 from app.security import SecurityHeaders
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
@@ -157,20 +157,7 @@ def review(run_id: str, body: ReviewIn, user: dict = Depends(auth.require_role("
 
 @app.get("/api/runs", dependencies=[Depends(auth.require_role("viewer"))])
 def list_runs(status: str | None = None, limit: int = 200):
-    sql = ("SELECT id, created_at, finished_at, status, pending_kind, vendor_name, country, source, parent_id, "
-           "superseded_by, attempt, risk_chance, risk_band, json_extract(result, '$.decision.headline') AS headline, "
-           "json_extract(result, '$.decision.vendor_id') AS vendor_id, "
-           "json_extract(result, '$.duration_ms') AS duration_ms FROM runs")
-    params: list = []
-    if status:
-        sql += " WHERE status = ?"
-        params.append(status)
-    sql += " ORDER BY created_at DESC LIMIT ?"
-    params.append(min(limit, 500))
-    rows = [dict(r) for r in db.conn().execute(sql, params).fetchall()]
-    for r in rows:
-        r["follow_up"] = timing.follow_up(r["created_at"], r["pending_kind"]) if r["status"] == "pending" else None
-    return rows
+    return run_rows.run_rows("status = ?" if status else "", [status] if status else [], limit=min(limit, 500))
 
 
 @app.get("/api/stats", dependencies=[Depends(auth.require_role("viewer"))])
