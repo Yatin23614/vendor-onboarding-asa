@@ -3,7 +3,6 @@
 Messages in `AuthError` are safe to show to the person using the app.
 """
 
-import base64
 import hashlib
 import hmac
 import os
@@ -35,7 +34,7 @@ def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P)
     return "$".join(["scrypt", str(_SCRYPT_N), str(_SCRYPT_R), str(_SCRYPT_P),
-                     base64.b64encode(salt).decode(), base64.b64encode(digest).decode()])
+                     salt.hex(), digest.hex()])
 
 
 def verify_password(password: str, stored: str) -> bool:
@@ -43,8 +42,8 @@ def verify_password(password: str, stored: str) -> bool:
         scheme, n, r, p, salt, digest = stored.split("$")
         if scheme != "scrypt":
             return False
-        expected = base64.b64decode(digest)
-        actual = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt),
+        expected = bytes.fromhex(digest)
+        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt),
                                 n=int(n), r=int(r), p=int(p), dklen=len(expected))
     except (ValueError, TypeError):
         return False

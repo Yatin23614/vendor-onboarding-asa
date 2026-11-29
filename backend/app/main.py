@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import datetime
 import json
 import os
@@ -19,12 +20,13 @@ from app import auth, db, extract, files, llm, pipeline, risk, samples, scan, ti
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
-app = FastAPI(title="Vendor onboarding")
-
-
-@app.on_event("startup")
-def _seed_demo_users() -> None:
+@contextlib.asynccontextmanager
+async def lifespan(_app):
     auth.seed_demo_users()  # does nothing unless VO_DEMO_USERS=1
+    yield
+
+
+app = FastAPI(title="Vendor onboarding", lifespan=lifespan)
 
 
 # Compress responses over 1 KB: the interface's JavaScript goes from 259 KB to 82 KB, which halved a
