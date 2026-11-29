@@ -24,11 +24,13 @@ Constraints:
 
 **Every route is checked on the server.** Each route names the lowest role that may use it (`require_role`), and a test file (`tests/test_permissions.py`) tries every route as every role. The screens hide buttons a role can't use, but that is only politeness: the server is the guard.
 
-**Basic protections on a live site.** A five-failure lockout per email for 15 minutes (the same answer for a wrong password and an unknown email, so it can't be used to find accounts). A CSRF header on every change request. Security headers, including a content security policy.
+**Basic protections on a live site.** A five-failure lockout per email for 15 minutes (the same answer for a wrong password and an unknown email, so it can't be used to find accounts). The lock check and the record of each attempt happen as one step per email, so many tries at once still record only five failures. Failures from before a password change don't count, so an admin setting a new password lifts a lock; `python -m scripts.unlock <email>` lifts one from the command line. A CSRF header on every change request. Security headers, including a content security policy.
+
+**Temporary passwords are temporary.** A password an admin chooses for someone else must be changed by that person before anything else works: until then every route except "who am I", sign out and the password change answers 403.
 
 **The audit trail names the account.** The reviewer on a decision comes from the session. Any name sent in the request is ignored.
 
-**Demo accounts are opt-in.** `VO_DEMO_USERS=1` creates `admin@`, `reviewer@` and `viewer@example.test` with a published password. Docker Compose sets it for local use. A real site leaves it unset and creates the first admin with `python -m scripts.create_user`.
+**Demo accounts are opt-in.** `VO_DEMO_USERS=1` creates `admin@`, `reviewer@` and `viewer@example.test` with a published password. Docker Compose sets it for local use. A real site turns it off and creates the first admin with `python -m scripts.create_user`. With demo mode off, those three emails can't sign in even if they are still in the database, and the app logs a warning at start-up.
 
 ## Options considered
 

@@ -15,9 +15,12 @@ x-app: &app
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     VO_LLM: ${VO_LLM:-}
     # Local demo only: three demo accounts, and a sign-in cookie that also works over plain http.
-    # A real deployment behind HTTPS leaves both unset.
-    VO_DEMO_USERS: "1"
-    VO_COOKIE_SECURE: "0"
+    # For a real site behind HTTPS, turn both off, for example in .env:
+    #   VO_DEMO_USERS=0
+    #   VO_COOKIE_SECURE=1
+    # With demo mode off, the demo accounts can't sign in even if they are still in the database.
+    VO_DEMO_USERS: ${VO_DEMO_USERS:-1}
+    VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-0}
 
 services:
   app:

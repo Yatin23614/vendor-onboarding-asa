@@ -31,8 +31,10 @@ docker build -t vendor-onboarding .
 ```
 
 ```bash
-docker run -p 8000:8000 -v vo-data:/data vendor-onboarding
+docker run -p 8000:8000 -v vo-data:/data -e VO_DEMO_USERS=1 -e VO_COOKIE_SECURE=0 vendor-onboarding
 ```
+
+The two `-e` settings turn on the demo accounts over plain http, as Compose does. Without them the app starts with no users: create the first admin as shown under "A real site" below.
 
 ## Signing in
 
@@ -42,15 +44,21 @@ Only procurement staff sign in. There are three roles, and each role can do ever
 - **Reviewer:** also submits vendors, sends corrections, and approves or rejects runs waiting on review.
 - **Admin:** also adds and manages users and verifies the audit trail.
 
-**Try it locally.** The Docker setup turns on three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0`. Never use demo accounts outside your own machine.
+**Try it locally.** `docker compose up` turns on demo mode (`VO_DEMO_USERS=1`), with three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0` (see "Run it without Docker"). The demo accounts sign in only while demo mode is on: turn it off and they are refused, even if they are still in the database. Never use demo mode outside your own machine.
 
-**A real site.** Leave both settings unset, serve the app over HTTPS, and create the first admin from the command line (it asks for a password):
+**A real site.** Serve the app over HTTPS and turn demo mode off: put `VO_DEMO_USERS=0` and `VO_COOKIE_SECURE=1` in the `.env` file next to `docker-compose.yml` (outside Docker, leave both unset). Then create the first admin from the command line. It asks for the password:
 
 ```bash
-cd backend && ../.venv/bin/python -m scripts.create_user you@example.test "Your Name" admin
+docker compose exec app python -m scripts.create_user you@example.test "Your Name" admin
 ```
 
-That admin then adds everyone else on the Users page. Passwords need at least 12 characters. Five wrong tries on one email lock that email for 15 minutes. A session ends after 12 hours of no use, or 7 days at most. The audit trail records the account that acted, not a typed name. The reasons are in ADR-0005 (`docs/adr/`).
+Use `app-full` in place of `app` with the `full` profile. Outside Docker: `cd backend && ../.venv/bin/python -m scripts.create_user you@example.test "Your Name" admin`.
+
+That admin then adds everyone else on the Users page. Passwords need at least 12 characters. The audit trail records the account that acted, not a typed name. The reasons are in ADR-0005 (`docs/adr/`).
+
+- **Temporary passwords.** A password an admin chooses (for a new person, or with "Set temporary password") works only once: after signing in, the person is taken to their account page and must choose their own password before anything else opens.
+- **Lockout.** Five wrong tries on one email within 15 minutes lock that email for 15 minutes. To let someone in sooner, an admin sets a temporary password for them (a new password lifts the lock), or, from the command line, `docker compose exec app python -m scripts.unlock <email>` (outside Docker: `cd backend && ../.venv/bin/python -m scripts.unlock <email>`). The sign-in history is kept, and the unlock is in the audit trail.
+- **Sessions.** A session ends after 12 hours of no use, or 7 days at most.
 
 ## Run it without Docker
 
@@ -65,10 +73,10 @@ cd frontend && npm install && npm run build && cd ..
 ```
 
 ```bash
-cd backend && ../.venv/bin/uvicorn app.main:app --port 8000
+cd backend && VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/uvicorn app.main:app --port 8000
 ```
 
-Open http://localhost:8000. Choose **New submission**, then **Run** on any prepared vendor.
+The two settings turn on the demo accounts over plain http (see "Signing in"). Open http://localhost:8000, sign in with a demo account, choose **New submission**, then **Run** on any prepared vendor.
 
 LLM: by default it uses Google Gemini's free tier. Set `GEMINI_API_KEY` (free from aistudio.google.com), or any OpenAI-compatible API with `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. With `VO_LLM=off` the process still runs on its fallback reader.
 
@@ -100,7 +108,9 @@ The demo keeps everything in one SQLite file. For a real team, the same code run
 pip install -r backend/requirements-prod.txt
 ```
 
-Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store other than AWS, `VO_S3_ENDPOINT`. To run the tests on Postgres:
+Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store other than AWS, `VO_S3_ENDPOINT`.
+
+**Upgrading a Postgres database.** If the app runs as a limited role (`VO_DB_MIGRATE=0`), run `python -m scripts.migrate` as the owner after each upgrade, then run `deploy/postgres-roles.sql` again, so the app's role gets the new tables, columns and sequences (this version adds the sign-in tables and lets the app update `login_events`). To run the tests on Postgres:
 
 ```bash
 cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.venv/bin/python -m pytest -q
