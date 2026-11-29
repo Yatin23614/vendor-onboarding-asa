@@ -10,12 +10,31 @@ const STAMP = {
   rejected: { text: 'Rejected', tone: 'rejected' },
 }
 const METHOD = {
+  local_text: 'Read locally from the text layer',
   llm_text: 'Read by the LLM',
   llm_vision: 'Read from the scan by the LLM',
   rules_fallback: 'Read by the label reader (LLM unavailable)',
-  ocr_tesseract: 'Read from the scan by Tesseract OCR (LLM unavailable)',
-  ocr_rapidocr: 'Read from the scan by RapidOCR (LLM unavailable)',
+  ocr_tesseract: 'Read from the scan by Tesseract OCR',
+  ocr_rapidocr: 'Read from the scan by RapidOCR',
   none: 'Could not be read',
+}
+
+function ReaderNote({ d }) {
+  if (d.reader === 'local' && d.confirmed_by?.length) {
+    return (
+      <p className="reader reader-local">
+        <b>No LLM needed.</b> Backed up by: {d.confirmed_by.join(', ')}.
+      </p>
+    )
+  }
+  if (d.escalated_because?.length) {
+    return (
+      <p className="reader reader-llm">
+        <b>{d.reader === 'llm' ? 'Asked the LLM' : 'Could not confirm locally'}</b> because {d.escalated_because.join('; ')}.
+      </p>
+    )
+  }
+  return null
 }
 const PERCENT = (n) => `${Math.round(n * 100)}%`
 
@@ -259,7 +278,8 @@ function Extractions({ items }) {
               </dl>
             </div>
           )}
-          {d.notes && <p className="muted small">{d.notes}</p>}
+          <ReaderNote d={d} />
+          {d.notes && !d.confirmed_by?.length && !d.escalated_because?.length && <p className="muted small">{d.notes}</p>}
           {d.scan && <ScanFacts scan={d.scan} />}
         </article>
       ))}

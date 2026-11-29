@@ -1,0 +1,403 @@
+{
+ "0c5df3625223e1a0c00b1bbc94aa2c23759a8b4ceda240bf2b3f2adf58af8b17:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "DE293577185",
+   "legal_name": "Alpenblick Consulting GmbH",
+   "address": "Leopoldstra\u00dfe 112, 80802 M\u00fcnchen",
+   "issue_date": "2018-03-01"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "VAT registration certificate containing legal name, tax ID, address, and issue date."
+ },
+ "1251261c0db60554805dfcd2fc1e143ce18b9bc4987a41fe0755bf9c068cef93:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "registration_number": "U15400KA2021PTC149022",
+   "incorporation_date": "2021-07-26",
+   "jurisdiction": "Registrar of Companies, Bengaluru"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate generated for a case-study demo."
+ },
+ "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "GB 284 9175 18",
+   "legal_name": "Kestrel Facility Services Ltd",
+   "address": "3 Ancoats Works, Pollard Street, Manchester M4 7DS",
+   "issue_date": "2017-09-01"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic VAT registration certificate from HM Revenue & Customs."
+ },
+ "1edc46f7cddf3dd5f70f0f60ddb73c6e02d6b38a24f8bf6149531b059d8c4ddb:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Nordwerk Software GmbH",
+   "bank_name": "Hanseatische Commerzbank AG",
+   "iban": "DE44 2004 0000 0628 4419 07",
+   "swift": "COBADEFFXXX",
+   "letter_date": "2026-10-20"
+  },
+  "method": "llm_vision",
+  "readable": true,
+  "notes": "Bank account confirmation letter from Hanseatische Commerzbank AG"
+ },
+ "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "Nordwerk Software GmbH",
+   "registration_number": "HRB 168422",
+   "incorporation_date": "2021-01-12",
+   "jurisdiction": "Amtsgericht Hamburg"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate for Nordwerk Software GmbH."
+ },
+ "20a64d717970698119598ba1bf5bdc2d1d70bd531600a586d5383fa702d86907:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "registration_status": "Active",
+   "issue_date": "2024-09-02"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "GST registration certificate."
+ },
+ "2aa4a1fcc550c4dcb896d2c30d5bc4e960f7c55d0aef3e3d49f5e44a03d3d6cd:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "bank_name": "State Bank of India",
+   "account_number": "39028811450",
+   "ifsc": "SBIN0004417",
+   "letter_date": "2026-11-12"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Bank account confirmation letter from State Bank of India."
+ },
+ "2db3e4b583bd4e2fb2eb04cbfe5b89a8fa4bd2fb0b766de7bdd2a40fa86f0b9d:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "27AAPCB4821K1ZC",
+   "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "trade_name": "Brightline Logistics",
+   "address": "Unit 14, Bhiwandi Logistics Park, Thane 421302, Maharashtra",
+   "registration_status": "Active",
+   "issue_date": "2019-04-11"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "GST registration certificate."
+ },
+ "398bdd61b4eeaa24416215921118714a06513144c66cfece077092b8290b47ae:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "ACME PRESS COMMUNICATONS LIMITED",
+   "bank_name": "GREAT BRITAIN BANK",
+   "account_number": "26123456",
+   "iban": "GB90GBBK26123456789012",
+   "sort_code": "26-12-34"
+  },
+  "method": "llm_vision",
+  "readable": true,
+  "notes": "Bank account confirmation document with low quality image."
+ },
+ "3b6fe116f3bc15544e1b5684ff9a8cc1d16344d4becfd9d488215046b49c834d:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "registration_number": "U63030MH2019PTC324519",
+   "incorporation_date": "2019-03-02",
+   "jurisdiction": "Registrar of Companies, Mumbai"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate for BRIGHTLINE LOGISTICS PRIVATE LIMITED"
+ },
+ "4265a03c40cec4ccb4a1218dcc8ae9fe3eeb6b49775b07d4bebcef904b9fed8a:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "bank_name": "HSBC UK Bank plc",
+   "account_number": "83310457",
+   "iban": "GB17 HBUK 4047 8483 3104 57",
+   "sort_code": "40-47-84",
+   "letter_date": "2026-11-24"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Bank confirmation letter with account details."
+ },
+ "42f4bf403079a342265a723ff8e3072f4b77ca9ba12602397641aee493d13301:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Mr Jason Patel",
+   "bank_name": "Barclays Bank UK PLC",
+   "account_number": "71625093",
+   "sort_code": "40-47-84",
+   "letter_date": "2026-11-10"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic bank confirmation letter."
+ },
+ "45c2887d2d28bd7aa961c6e69fa20d08fa11607997209ac13f46d74e731d11c5:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Copperfield Print & Packaging Ltd",
+   "bank_name": "Lloyds Bank plc",
+   "account_number": "55102938",
+   "sort_code": "30-96-26",
+   "letter_date": "2026-11-18"
+  },
+  "method": "llm_vision",
+  "readable": true,
+  "notes": "Bank account confirmation document"
+ },
+ "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "registration_number": "LLC-0918274",
+   "incorporation_date": "2025-11-20",
+   "jurisdiction": "Illinois"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate for Apex Office Supplies LLC."
+ },
+ "5c0af38070d52e556ebb99c26c581d8586463523044886b09dc7b86e8257ca90:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Apex Office Supplies LLC",
+   "bank_name": "Lakeshore National Bank",
+   "account_number": "4471902266",
+   "routing_number": "071000013",
+   "letter_date": "2026-11-14"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic bank confirmation letter."
+ },
+ "66e8630867b45c17843710e2334058f8b6bb7e2985593287aaae6eb699b20bda:gemini-3.5-flash-lite": {
+  "detected_type": "invoice",
+  "fields": {},
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Vendor declared bank_letter, but the document is clearly an invoice containing bank payment details."
+ },
+ "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "Alpenblick Consulting GmbH",
+   "registration_number": "HRB 241187",
+   "incorporation_date": "2018-02-14",
+   "jurisdiction": "Amtsgericht M\u00fcnchen"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate for Alpenblick Consulting GmbH."
+ },
+ "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec:gemini-3.5-flash-lite": {
+  "detected_type": "insurance_certificate",
+  "fields": {
+   "insured_name": "Kestrel Facility Services Ltd",
+   "policy_number": "PL-77310482",
+   "insurer": "Northgate Mutual Insurance plc",
+   "coverage_amount": "GBP 5,000,000",
+   "expiry_date": "2027-03-31"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Valid insurance certificate."
+ },
+ "7a03e5d967f07e1d1658cf52446cfc38b7be345ac17d763a8c3ca5452ef035c0:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "Alpenblick Consulting GmbH",
+   "bank_name": "Isarbank M\u00fcnchen eG",
+   "iban": "DE32 7002 0270 0015 5308 17",
+   "swift": "HYVEDEMMXXX",
+   "letter_date": "2026-11-05"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Bank confirmation letter for Alpenblick Consulting GmbH."
+ },
+ "a084d43fdf80c96d4887ca6c00209b2f93a0e22cccde1ad46e2058fdd7861bf0:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "33BQKPI5512M1ZQ",
+   "legal_name": "MEERA IYER",
+   "trade_name": "Lotus Print Works",
+   "address": "17 Ranganathan Street, T. Nagar, Chennai 600017, Tamil Nadu",
+   "registration_status": "Active",
+   "issue_date": "2020-01-15"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "GST registration certificate."
+ },
+ "a50be7222af4a2fd2a188e9147e50ca67aba9d5bed028ec3b79e31fabbddcd49:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "bank_name": "Kotak Mahindra Bank",
+   "account_number": "6512783390",
+   "ifsc": "KKBK0008021",
+   "letter_date": "2026-11-20"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Bank account confirmation letter from Kotak Mahindra Bank."
+ },
+ "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "GB331840675",
+   "legal_name": "Alpenblick Consulting Ltd",
+   "address": "41 Old Street, London EC1V 9HL",
+   "issue_date": "2022-06-01"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "VAT Registration Certificate from HM Revenue & Customs"
+ },
+ "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "DE814620937",
+   "legal_name": "Nordwerk Software GmbH",
+   "address": "Stresemannstra\u00dfe 29, 22769 Hamburg",
+   "issue_date": "2021-02-01"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic VAT registration certificate"
+ },
+ "cb17a8837f89f7eea56733ccdae29978a7f837c689914801954b98d0b9e4a688:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "MEERA IYER",
+   "bank_name": "Canara Bank",
+   "account_number": "1180155003921",
+   "ifsc": "CNRB0002210",
+   "letter_date": "2026-11-25"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic bank letter confirming account details."
+ },
+ "d103e6521cd112881edadd25786ef528dda6bb2625e4b869dcbe2c1e95fb3ba9:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "COPPERFIELD PRINT & PACKAGING LIMITED",
+   "registration_number": "09518832",
+   "incorporation_date": "2015-04-14",
+   "jurisdiction": "England and Wales"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate for case-study demo."
+ },
+ "d423a726e1a929c46e4f2bdabf19fdf874c505272c5a5e9764731f52add51abb:gemini-3.5-flash-lite": {
+  "detected_type": "insurance_certificate",
+  "fields": {
+   "insured_name": "Brightline Logistics Private Limited",
+   "policy_number": "CGL-2026-448120",
+   "insurer": "Sahyog General Insurance Co.",
+   "coverage_amount": "INR 5,00,00,000",
+   "expiry_date": "2027-06-30"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Extracted from synthetic insurance certificate."
+ },
+ "d794ad0c9776d0f482ff2e8512c53122e0e745f9d3d696160a5d001e3d4edd79:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "GB447182049",
+   "legal_name": "Copperfield Print & Packaging Ltd",
+   "address": "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT",
+   "issue_date": "2015-05-01"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "VAT Registration Certificate"
+ },
+ "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "84-2715093",
+   "legal_name": "Apex Office Supplies LLC",
+   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
+   "issue_date": "2026-11-14"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Form W-9 tax certificate document."
+ },
+ "eac1f594583d2c85040bf8574ef50d6238ba13054e2f56a9c9325248cd95abe9:gemini-3.5-flash-lite": {
+  "detected_type": "bank_letter",
+  "fields": {
+   "account_holder": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "bank_name": "HDFC Bank",
+   "account_number": "50200041873365",
+   "ifsc": "HDFC0000123",
+   "letter_date": "2026-11-03"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Bank account confirmation letter"
+ },
+ "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
+   "registration_number": "10942271",
+   "incorporation_date": "2017-08-24",
+   "jurisdiction": "England and Wales"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic incorporation certificate specimen."
+ },
+ "f0ec1346a692b0088d2946546a29f5d9a904c6192115e805377f16856923e6f3:gemini-3.5-flash-lite": {
+  "detected_type": "incorporation_certificate",
+  "fields": {
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "registration_number": "U28910PN2024PTC231877",
+   "incorporation_date": "2024-08-21",
+   "jurisdiction": "Registrar of Companies, Pune"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "Synthetic Certificate of Incorporation document."
+ },
+ "f13da4b4b5466e64bcb68965cf3278dae7d1b58416886f21a98e8b6837615909:gemini-3.5-flash-lite": {
+  "detected_type": "tax_certificate",
+  "fields": {
+   "tax_id": "29AAKCK3390R1ZK",
+   "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "trade_name": "Kaveri Fresh",
+   "address": "No. 41, 9th Main, Jayanagar 4th Block, Bengaluru 560011, Karnataka",
+   "registration_status": "Active",
+   "issue_date": "2021-08-09"
+  },
+  "method": "llm_text",
+  "readable": true,
+  "notes": "GST registration certificate."
+ }
+}

@@ -1,6 +1,6 @@
 # ADR-0002: Local models first, the LLM last
 
-**Status:** Proposed
+**Status:** Accepted (built 2026-11-29: 9 of 9 scenarios identical, 36 of 40 documents read without the LLM)
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
 

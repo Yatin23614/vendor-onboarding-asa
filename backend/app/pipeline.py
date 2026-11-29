@@ -19,7 +19,7 @@ from app import checks as rules
 from app import db, decide, extract, registry, risk
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
 
-METHOD_WORDS = {"llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
+METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
                 "rules_fallback": "read by the label reader", "ocr_tesseract": "read from a scan by OCR",
                 "ocr_rapidocr": "read from a scan by OCR", "none": "unreadable"}
 
@@ -162,7 +162,7 @@ def _execute(run_id: str) -> None:
     def documents():
         extractions = []
         for doc_type, doc in docs.items():
-            result = extract.extract(Path(doc["path"]), doc_type)
+            result = extract.extract(Path(doc["path"]), doc_type, sub=sub, today=ctx.today)
             ctx.docs[doc_type]["extraction"] = result
             extractions.append({"type": doc_type, "label": DOC_LABELS[doc_type], "filename": doc["filename"],
                                 "document_id": doc["id"], **result})
@@ -172,6 +172,9 @@ def _execute(run_id: str) -> None:
         for e in extractions:
             counts[METHOD_WORDS[e["method"]]] = counts.get(METHOD_WORDS[e["method"]], 0) + 1
         how = "; ".join(f"{n} {words}" for words, n in counts.items()) or "no documents"
+        llm_calls = sum(1 for e in extractions if e.get("reader") == "llm")
+        if extractions and extract.read_mode() == "local_first":
+            how += f" ({_plural(len(extractions) - llm_calls, 'document')} without the LLM)"
         return f"{how}. {_summary(items).capitalize()}", {"extractions": extractions, "checks": items}
     _stage(run_id, "documents", documents)
 

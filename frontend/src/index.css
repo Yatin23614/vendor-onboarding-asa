@@ -325,3 +325,7 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (prefers-reduced-motion: reduce) {
   .stamp, .pulse, .st-running .marker { animation: none; }
 }
+
+.reader { font-size: 0.82rem; margin: 8px 0 0; padding: 6px 10px; border-radius: var(--radius-s); }
+.reader-local { background: var(--approved-bg); color: var(--approved); }
+.reader-llm { background: var(--review-bg, #eef0ff); color: var(--review); }

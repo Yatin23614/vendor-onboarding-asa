@@ -1,0 +1,24 @@
+{
+ "name": "local_first_reading",
+ "title": "Local reading first, the LLM last",
+ "kind": "reading order",
+ "status": "live",
+ "purpose": "Reads each document with local readers first (text layer, label reader, OCR) and asks the LLM only when check digits, the form, the title or the image quality don't back the reading up.",
+ "allowed_to": "Choose which reader's values the checks see. A reading that would fail or flag a check is always re-read by the LLM first, so a local misread can never block a vendor.",
+ "trained_on": "Not trained: rules. Proven on 9 sample scenarios (13 runs) against the LLM's recorded readings of the same documents.",
+ "metrics": {
+  "scenarios_identical": "9 of 9",
+  "documents_read_locally": "36 of 40",
+  "llm_calls_saved": 0.9,
+  "why_the_llm_was_asked": {
+   "nothing could be read locally": 2,
+   "the account holder read isn't exactly the form's": 1,
+   "the tax ID read has no valid check digit": 1,
+   "the name read isn't exactly the form's": 1
+  }
+ },
+ "params": {
+  "bar": "every scenario identical in decision and check rows"
+ },
+ "trained_at": "2026-11-29"
+}

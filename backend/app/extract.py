@@ -1,9 +1,15 @@
-"""Reading a vendor's documents into fields.
+"""Reading a vendor's documents into fields: local readers first, the LLM last (ADR-0002).
 
-1. Text PDFs: the text goes to the LLM, which says what the document really is and pulls out fields.
-2. Scanned PDFs (no text layer): page images go to the LLM's vision input.
-3. LLM down or unusable answer: a label-based reader handles text PDFs; scans are read by local
-   OCR (Tesseract or RapidOCR) first. Only when nothing can read a scan does it go to a person.
+1. Local reading. Text PDFs: the text layer and the label reader. Scans: local OCR (Tesseract or
+   RapidOCR), then the label reader.
+2. The confirmation gate (confirm.py): the local reading is used only if check digits, the vendor's
+   form, the title and the image quality all back it up.
+3. Anything unconfirmed goes to the LLM (text, or the page image for scans). If the LLM is down,
+   the local reading is used as a fallback and the checks treat it as before; a scan nothing could
+   read goes to a person.
+
+VO_READ_MODE=llm_first restores the old order (LLM first, local readers only as a fallback). It is
+kept for the side-by-side comparison in scripts/compare_read_modes.py.
 
 Scans are also looked at as images (scan.py): how readable they are and whether part of the image
 looks pasted in.
@@ -21,7 +27,9 @@ from pathlib import Path
 
 import pdfplumber
 
-from app import db, llm, scan
+import os
+
+from app import confirm, db, llm, scan
 
 FIELDS = {
     "tax_certificate": ["tax_id", "legal_name", "trade_name", "address", "registration_status", "issue_date"],
@@ -176,12 +184,29 @@ def _cache_put(key: str, value: dict) -> None:
         path.write_text(json.dumps(data, indent=1))
 
 
-def extract(path: Path, declared_type: str) -> dict:
-    """{detected_type, fields, method, readable, notes, scan}. `scan` is the image analysis
-    (quality, signs of editing) for documents with no text layer, else None."""
+def read_mode() -> str:
+    """VO_READ_MODE if set; otherwise local-first only while its card is live, i.e. while every sample
+    scenario gave identical decisions in both orders (scripts/compare_read_modes.py)."""
+    mode = os.environ.get("VO_READ_MODE")
+    if mode in ("local_first", "llm_first"):
+        return mode
+    from app.ml import cards
+
+    return "local_first" if cards.live("local_first_reading") else "llm_first"
+
+
+def extract(path: Path, declared_type: str, sub: dict | None = None, today=None, mode: str | None = None) -> dict:
+    """{detected_type, fields, method, reader, readable, notes, scan, confirmed_by, escalated_because}.
+    `scan` is the image analysis (quality, signs of editing) for documents with no text layer, else None.
+    Without the submission (`sub`) nothing can be confirmed, so the LLM reads first."""
     text = pdf_text(path)
     image = scan.analyse(path, db.VAR / "ela") if not text else None
-    result = {**_read(path, declared_type, text), "scan": image}
+    mode = mode or read_mode()
+    if mode == "local_first" and sub is not None:
+        result = _cascade(path, declared_type, text, image, sub, today)
+    else:
+        result = _read(path, declared_type, text)
+    result = {**result, "scan": image}
     chance = (image or {}).get("unreadable_chance")
     if chance is not None and chance >= scan.unreadable_limit() and result["fields"]:
         # An LLM asked to read an unreadable image invents plausible values (seen in testing: a made-up
@@ -192,50 +217,96 @@ def extract(path: Path, declared_type: str) -> dict:
     return result
 
 
-def _read(path: Path, declared_type: str, text: str) -> dict:
-    digest = sha256(path)
+def read_local(path: Path, text: str) -> dict:
+    """The local readers only: never calls a network service."""
+    if text:
+        doc_type = classify_by_text(text)
+        return {"detected_type": doc_type, "fields": read_labels(text, doc_type), "method": "local_text",
+                "readable": True, "notes": "Read from the text layer by the label reader."}
+    return _ocr_fallback(path, None)
+
+
+def _cascade(path: Path, declared_type: str, text: str, image: dict | None, sub: dict, today) -> dict:
+    import datetime
+
+    today = today or datetime.date.today()
+    local = read_local(path, text)
+    gate = confirm.confirm(declared_type, local, sub, image, today, scan.unreadable_limit())
+    if gate["ok"]:
+        return {**local, "reader": "local", "cached": False, "confirmed_by": gate["confirmed_by"],
+                "escalated_because": [],
+                "notes": f"{local['notes']} Used without the LLM: " + ", ".join(gate["confirmed_by"]) + "."}
+
+    answer = _ask_llm(path, declared_type, text)
+    because = gate["escalated_because"]
+    if answer is not None:
+        return {**answer, "reader": "llm", "confirmed_by": [], "escalated_because": because,
+                "local_reading": local.get("fields") or {},
+                "notes": (f"Asked the LLM because {'; '.join(because)}. " + (answer.get("notes") or "")).strip()}
+    # LLM unavailable: the local reading is all there is, exactly as before local-first.
     client = llm.client_from_env()
-    cache_key = f"{digest}:{client.model if client else 'rules'}"
+    why = f"LLM unavailable ({client.last_error or 'unusable answer'})" if client else "LLM switched off"
+    fallback = _fallback(path, text, why, local)
+    return {**fallback, "reader": "local", "confirmed_by": [], "escalated_because": because, "cached": False}
+
+
+def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
+    """The LLM's reading (cached by file hash and model), or None if there is no usable answer."""
+    client = llm.client_from_env()
+    if client is None:
+        return None
+    cache_key = f"{sha256(path)}:{client.model}"
     cached = _cache_get(cache_key)
     if cached:
         return {**cached, "cached": True}
-
-    result = None
-    if client is not None:
-        if text:
-            answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}\n\nDocument text:\n{text[:6000]}")
-            method = "llm_text"
-        else:
-            answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}. This is a scanned page.",
-                                          images=page_images(path))
-            method = "llm_vision"
-        if answer and answer.get("document_type") in KNOWN_TYPES:
-            doc_type = answer["document_type"]
-            result = {"detected_type": doc_type, "fields": _clean_fields(doc_type, answer.get("fields")),
-                      "method": method, "readable": True, "notes": str(answer.get("notes") or "")[:300]}
-
-    why = f"LLM unavailable ({client.last_error or 'unusable answer'})" if client else "LLM switched off"
-    if result is not None:
-        _cache_put(cache_key, result)  # only model answers are cached; the fallback is cheap to redo
-    elif text:
-        doc_type = classify_by_text(text)
-        result = {"detected_type": doc_type, "fields": read_labels(text, doc_type), "method": "rules_fallback",
-                  "readable": True, "notes": f"{why}: read with the label reader instead."}
+    if text:
+        answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}\n\nDocument text:\n{text[:6000]}")
+        method = "llm_text"
     else:
-        result = _ocr_fallback(path, why)
+        answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}. This is a scanned page.",
+                                      images=page_images(path))
+        method = "llm_vision"
+    if not answer or answer.get("document_type") not in KNOWN_TYPES:
+        return None
+    doc_type = answer["document_type"]
+    result = {"detected_type": doc_type, "fields": _clean_fields(doc_type, answer.get("fields")),
+              "method": method, "readable": True, "notes": str(answer.get("notes") or "")[:300]}
+    _cache_put(cache_key, result)  # only model answers are cached; local reading is cheap to redo
     return {**result, "cached": False}
 
 
-def _ocr_fallback(path: Path, why: str) -> dict:
-    """A scan and no LLM: read the image with local OCR, then the label reader."""
+def _fallback(path: Path, text: str, why: str, local: dict | None = None) -> dict:
+    if text:
+        local = local or read_local(path, text)
+        return {**local, "method": "rules_fallback", "notes": f"{why}: read with the label reader instead."}
+    if local is None:
+        return _ocr_fallback(path, why)
+    return {**local, "notes": f"{why}: {local['notes'][0].lower()}{local['notes'][1:]}"}
+
+
+def _read(path: Path, declared_type: str, text: str) -> dict:
+    """The old order: the LLM first, local readers only if it fails."""
+    answer = _ask_llm(path, declared_type, text)
+    if answer is not None:
+        return {**answer, "reader": "llm", "confirmed_by": [], "escalated_because": []}
+    client = llm.client_from_env()
+    why = f"LLM unavailable ({client.last_error or 'unusable answer'})" if client else "LLM switched off"
+    return {**_fallback(path, text, why), "reader": "local", "confirmed_by": [], "escalated_because": [],
+            "cached": False}
+
+
+def _ocr_fallback(path: Path, why: str | None) -> dict:
+    """Read a scan with local OCR, then the label reader. `why` explains why the LLM didn't read it
+    (None when OCR is simply the first reader tried)."""
     engine = scan.ocr_engine()
     read = scan.ocr(scan.page_image(path, scan.embedded_jpeg(path))) if engine else None
     if not read or not read[0].strip():
+        reason = f", {why}," if why else ""
         return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
-                "notes": f"Scanned document with no text layer, {why}, and no OCR engine could read it."}
+                "notes": f"Scanned document with no text layer{reason} and no OCR engine could read it."}
     text, confidence = read
     doc_type = classify_by_text(text)
     return {"detected_type": doc_type, "fields": read_labels(text, doc_type), "method": f"ocr_{engine}",
             "readable": True, "ocr_confidence": round(confidence, 3),
-            "notes": f"{why}: read from the image by {engine.capitalize()} OCR "
+            "notes": (f"{why}: read" if why else "Read") + f" from the image by {engine.capitalize()} OCR "
                      f"(average confidence {confidence:.0%}), then the label reader."}

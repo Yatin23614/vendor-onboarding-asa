@@ -4,7 +4,9 @@ Take-home case study for the AI Solutions Analyst role: an automated vendor onbo
 
 ## Core rule
 
-The LLM only reads documents into fields (and says what type a document really is). Every decision comes from the deterministic rules in `backend/app/checks.py` and `decide.py`. Never let model output pass or fail a check directly. When the LLM is unavailable, text PDFs use the label reader in `extract.py`; unreadable scans go to human review, never a guess.
+Readers only turn documents into fields (and say what type a document really is). Every decision comes from the deterministic rules in `backend/app/checks.py` and `decide.py`. Never let model output pass or fail a check directly.
+
+Local readers go first, the LLM last (ADR-0002, `docs/adr/`). A local reading is used only when `app/confirm.py` backs every value up (check digits, the form, the title, image quality); anything that would fail or flag a check is re-read by the LLM first. A new field needs a confirmation rule there. After changing readers or samples, run `python -m scripts.compare_read_modes`: local-first stays the default only while every scenario gives identical decisions. When the LLM is unavailable, the local reading is used as a fallback; unreadable scans go to human review, never a guess.
 
 The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, cards in `backend/models/`) may flag, rank or send to a person; they never approve or reject. A model goes live only if it clears the bar in `scripts/train_models.py`. After changing sample data, retrain with `python -m scripts.train_models`.
 

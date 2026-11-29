@@ -53,8 +53,9 @@ cd backend && ../.venv/bin/python -m pytest -q
         │
  1 Receive submission ─ store files, start the audit trail
  2 Check completeness ─ required fields and documents for this country, business type and risk
- 3 Read documents ───── LLM reads each PDF (text, or the image of a scan) into fields,
-                         and says what the document really is; OCR if the LLM is down.
+ 3 Read documents ───── local readers first (text layer + label reader, or OCR for scans);
+                         a reading is used only if check digits and the form back it up.
+                         Otherwise the LLM reads it (text, or the image of a scan).
                          Scans are also checked as images: readable? edited after scanning?
  4 Validate formats ─── tax ID and bank codes, with real check digits (GSTIN, PAN, EIN,
                          UK VAT, German VAT, IBAN, IFSC, ABA routing, sort code)
@@ -87,6 +88,8 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 ## Design decisions
 
 **The LLM reads; rules decide.** The LLM does the one thing rules are bad at: reading messy documents in any layout, including scans, and noticing when a "bank letter" is really an invoice. It never decides. Every value it returns is tested by deterministic rules, so the same submission always gets the same answer, and every reason can be traced to a rule. (I used the same split in my previous project, Udyam Digital, for KYC.)
+
+**Local readers first, the LLM last.** Most documents are clean PDFs whose values can be proven right without any model: a tax ID's check digit, an account number equal to the form, a clear title. Those are read locally, in milliseconds, and never leave the machine. The LLM is asked only when a local reading can't be backed up, and always before a check would fail because of something a local reader saw, so a misread can never block a vendor. On all 9 sample scenarios (13 runs) this gives exactly the same decisions and check rows as asking the LLM first, while 36 of 40 documents need no LLM call (`python -m scripts.compare_read_modes`; ADR-0002 in `docs/adr/`).
 
 **It never guesses.** If the LLM is down, text PDFs are read by a label-based fallback reader and scans by local OCR, and the run continues. If nothing can read a scan, it goes to a person instead of being guessed. A name that is close but not exact ("Alpenblick Consulting Ltd" vs "GmbH") goes to a person too, because close names are exactly how fraud looks.
 
@@ -128,6 +131,7 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 
 | Model | What it does | Scored on unseen data |
 |---|---|---|
+| **Local reading first** (rules: check digits, form, title, scan quality) | Decides whether a local reading can be used or the LLM must read the document | 9 of 9 scenarios identical to LLM-first; 90% of documents read without the LLM |
 | **Scan quality** (logistic regression on sharpness, brightness, contrast, ink, tilt, glare) | Chance a scan is unreadable. If it is, anything read from the image is set aside and the vendor is asked for a clearer copy | 100% right on held-out documents (synthetic spoilage, so an easy test) |
 | **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 95% of edits, 0% genuine scans flagged |
 | **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Read the tilted German scan at 94% confidence |

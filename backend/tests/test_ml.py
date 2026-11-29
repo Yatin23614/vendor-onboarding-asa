@@ -50,9 +50,9 @@ def test_values_read_from_an_unreadable_image_are_never_used(monkeypatch):
 
     invented = {"detected_type": "bank_letter", "method": "llm_vision", "readable": True, "notes": "", "cached": False,
                 "fields": {"account_holder": "ACME PRESS COMMUNICATONS LIMITED", "iban": "GB90GBBK26123456789012"}}
-    real_read = extract._read
-    monkeypatch.setattr(extract, "_read", lambda path, declared, text:
-                        dict(invented) if declared == "bank_letter" else real_read(path, declared, text))
+    real_ask = extract._ask_llm
+    monkeypatch.setattr(extract, "_ask_llm", lambda path, declared, text:
+                        dict(invented) if declared == "bank_letter" else real_ask(path, declared, text))
     data, files = samples.load("09_edge_blurry_photo")
     run_id = pipeline.create_run(_submission(data), files, source="t", background=False)
     result = json.loads(db.conn().execute("SELECT result FROM runs WHERE id = ?", (run_id,)).fetchone()[0])

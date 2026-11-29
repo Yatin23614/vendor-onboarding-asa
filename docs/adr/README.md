@@ -3,7 +3,7 @@
 | # | Decision | Status |
 |---|---|---|
 | 0001 | The LLM reads, rules decide (see the README's design decisions) | Accepted |
-| [0002](0002-local-models-first-llm-last.md) | Local models first, the LLM last, without losing correctness | Proposed |
+| [0002](0002-local-models-first-llm-last.md) | Local models first, the LLM last, without losing correctness | Accepted |
 | [0003](0003-storage-per-use-case.md) | A store for each kind of data: Postgres, object storage, DuckDB | Proposed |
 | [0004](0004-ui-glass-layer-over-calm-content.md) | Apple-style interface: glass controls over solid content | Proposed |
 
