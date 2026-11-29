@@ -1,6 +1,14 @@
 # ADR-0003: A store for each kind of data
 
-**Status:** Proposed
+**Status:** Accepted (built 2026-11-29: all 122 tests pass on SQLite and on Postgres 16)
+
+**As built, and where it differs from the plan below:**
+- One `conn().execute()` for both databases rather than a separate interface per table. The app's SQL is written once, in SQLite style, and `db.to_postgres` translates the few differences. That kept the change small and the same tests prove both.
+- The decision's writes (vendor, email, final status, audit lines) are one transaction at the end of the run. The stages before it only work out what to write, because SQLite allows one writer at a time and holding it during the visible stages would stall the live view. Vendor IDs are reserved with an in-process lock. Several app servers on one Postgres would need a sequence instead.
+- The audit guard is a trigger (refuses UPDATE, DELETE and TRUNCATE, on both databases) plus a restricted Postgres role (`deploy/postgres-roles.sql`), checked by running the app as that role.
+- The recheck re-runs the outside-list checks (tax registry, sanctions) against the run's snapshots and against today's. Vendor-master checks are not replayed, because the vendor master includes the vendor itself once approved.
+- The Parquet warehouse powers `/api/analytics` (history by day, top problems, share read without the LLM). The dashboard's live numbers still come from the system of record so they are never stale. Model training still reads the synthetic 3,000-row history, because there are no real past runs to train on yet.
+- The S3 store is tested against a mocked S3 (moto), not a real MinIO. `docker-compose.yml` is provided but wasn't run here (no Docker in this environment). The CI workflow runs the suite on both databases on every push.
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
 

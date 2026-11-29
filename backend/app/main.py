@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, pipeline, risk, samples, timing
+from app import db, files, pipeline, risk, samples, timing
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -216,20 +216,47 @@ async def stream_events(run_id: str, after: int = 0):
     async def gen():
         last = after
         idle = 0
-        while idle < 600:
-            rows = db.conn().execute("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id",
-                                     (run_id, last)).fetchall()
-            for r in rows:
-                last = r["id"]
-                payload = dict(r, data=db.loads(r["data"]))
-                yield f"id: {r['id']}\ndata: {json.dumps(payload, default=str)}\n\n"
-                if r["stage"] in ("complete", "error"):
-                    return
-            idle = 0 if rows else idle + 1
-            await asyncio.sleep(0.15)
+        listener = await asyncio.to_thread(db.Listener, "run_events")
+        try:
+            while idle < 600:
+                rows = db.conn().execute("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id",
+                                         (run_id, last)).fetchall()
+                for r in rows:
+                    last = r["id"]
+                    payload = dict(r, data=db.loads(r["data"]))
+                    yield f"id: {r['id']}\ndata: {json.dumps(payload, default=str)}\n\n"
+                    if r["stage"] in ("complete", "error"):
+                        return
+                idle = 0 if rows else idle + 1
+                await asyncio.to_thread(listener.wait, run_id, 0.5)
+        finally:
+            listener.close()
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/runs/{run_id}/recheck")
+def recheck(run_id: str):
+    try:
+        return pipeline.recheck(run_id)
+    except LookupError:
+        raise HTTPException(404, "No such run")
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+
+
+@app.get("/api/analytics")
+def analytics_summary():
+    """History from the Parquet warehouse (DuckDB). Null until scripts.export_parquet has run."""
+    from app import analytics
+
+    return {"available": analytics.available(), "summary": analytics.summary()}
+
+
+@app.get("/api/audit/verify")
+def verify_audit():
+    return db.verify_audit()
 
 
 @app.get("/api/documents/{doc_id}")
@@ -237,18 +264,21 @@ def document(doc_id: str):
     row = db.conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such document")
-    return FileResponse(row["path"], media_type="application/pdf",
-                        headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
+    data = files.get(row["path"]) if not Path(row["path"]).is_absolute() else Path(row["path"]).read_bytes()
+    if data is None:
+        raise HTTPException(404, "The document's file is missing from the file store")
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
 
 
 @app.get("/api/ela/{name}")
 def ela_picture(name: str):
     if not re.fullmatch(r"[0-9a-f]{24}\.png", name):
         raise HTTPException(404, "No such picture")
-    path = db.VAR / "ela" / name
-    if not path.exists():
+    data = files.get(f"ela/{name}")
+    if data is None:
         raise HTTPException(404, "No such picture")
-    return FileResponse(path, media_type="image/png")
+    return Response(data, media_type="image/png")
 
 
 @app.get("/api/models")

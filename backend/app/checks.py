@@ -514,6 +514,16 @@ def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):
 
 def check_risk(ctx: Ctx) -> list[dict]:
     c = Checks("risk")
+    c.items.extend(check_registry(ctx))
+    _check_vendor_master(c, ctx)
+    _check_dates(c, ctx)
+    return c.items
+
+
+def check_registry(ctx: Ctx) -> list[dict]:
+    """The checks against outside lists (tax registry, sanctions). They depend on which version of
+    each list was used, so they can be re-run against a past snapshot (registry.as_of)."""
+    c = Checks("risk")
     legal, country, tax_id = ctx.legal_name, ctx.country, get(ctx.sub, "tax.tax_id")
 
     record = registry.lookup_tax_id(tax_id) if tax_id else None
@@ -564,7 +574,11 @@ def check_risk(ctx: Ctx) -> list[dict]:
             c.review(check_id, title, f"'{name}' is similar to '{hit[1]['name']}' on the {hit[1]['list']} watch "
                                       "list. Probably a different party; a compliance reviewer must clear it.",
                      list=hit[1]["list"])
+    return c.items
 
+
+def _check_vendor_master(c: Checks, ctx: Ctx):
+    legal, country, tax_id = ctx.legal_name, ctx.country, get(ctx.sub, "tax.tax_id")
     same_tax = registry.vendors_with_tax_id(ctx.conn, tax_id) if tax_id else []
     if same_tax:
         existing = same_tax[0]
@@ -586,9 +600,6 @@ def check_risk(ctx: Ctx) -> list[dict]:
                 "the fraud team.", existing=v["id"])
     elif key:
         c.ok("shared_bank_account", "Bank account not used by another vendor")
-
-    _check_dates(c, ctx)
-    return c.items
 
 
 def _check_dates(c: Checks, ctx: Ctx):

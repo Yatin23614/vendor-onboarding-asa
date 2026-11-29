@@ -1,8 +1,22 @@
-"""SQLite storage. One file, created on first use; JSON columns hold the nested parts."""
+"""The system of record (ADR-0003): runs, checks, vendors, outbox, events, audit, registry snapshots.
 
+SQLite by default (one file, nothing to install: right for a demo). Set VO_DB_URL=postgresql://...
+for Postgres (several reviewers at once, LISTEN/NOTIFY for the live view). Both are reached through
+the same `conn().execute(sql, params)` with SQLite-style SQL; the Postgres connection translates
+the few differences (`?` placeholders, json_extract, autoincrement ids).
+
+The audit trail is append-only in both: triggers refuse UPDATE and DELETE, and each row carries the
+hash of the one before, so editing history breaks a chain that verify_audit() checks.
+
+File bytes (uploads, ELA pictures, registry snapshots) are not here: see files.py.
+"""
+
+import contextlib
 import datetime
+import hashlib
 import json
 import os
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -10,7 +24,7 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent
 VAR = Path(os.environ.get("VO_VAR_DIR", BACKEND / "var"))
 
-SCHEMA = """
+TABLES = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
@@ -23,19 +37,19 @@ CREATE TABLE IF NOT EXISTS runs (
     parent_id TEXT,
     superseded_by TEXT,
     attempt INTEGER NOT NULL DEFAULT 1,
-    submission TEXT NOT NULL,
-    result TEXT,
-    risk_chance REAL,
+    submission {json} NOT NULL,
+    result {json},
+    risk_chance {real},
     risk_band TEXT
 );
 CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id {serial},
     run_id TEXT NOT NULL,
     at TEXT NOT NULL,
-    stage TEXT NOT NULL,
+    stage TEXT NOT NULL,               -- a stage id, 'complete' or 'error'
     state TEXT NOT NULL,               -- started | done
     summary TEXT,
-    data TEXT
+    data {json}
 );
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
@@ -43,7 +57,7 @@ CREATE TABLE IF NOT EXISTS documents (
     declared_type TEXT NOT NULL,
     filename TEXT NOT NULL,
     sha256 TEXT NOT NULL,
-    path TEXT NOT NULL
+    path TEXT NOT NULL                 -- key in the file store (files.py)
 );
 CREATE TABLE IF NOT EXISTS vendors (
     id TEXT PRIMARY KEY,
@@ -56,7 +70,7 @@ CREATE TABLE IF NOT EXISTS vendors (
     run_id TEXT
 );
 CREATE TABLE IF NOT EXISTS outbox (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id {serial},
     run_id TEXT NOT NULL,
     at TEXT NOT NULL,
     to_addr TEXT NOT NULL,
@@ -64,24 +78,55 @@ CREATE TABLE IF NOT EXISTS outbox (
     body TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS audit (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id {serial},
     run_id TEXT,
     at TEXT NOT NULL,
     actor TEXT NOT NULL,
     action TEXT NOT NULL,
-    detail TEXT
+    detail {json},
+    prev_hash TEXT,
+    hash TEXT
 );
 CREATE TABLE IF NOT EXISTS shadow_runs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id {serial},
     model TEXT NOT NULL,
     key TEXT NOT NULL,
     live TEXT NOT NULL,
     shadow TEXT NOT NULL,
     at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS registry_snapshots (
+    id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
+    source TEXT NOT NULL,              -- tax_registry | sanctions
+    file_key TEXT NOT NULL,
+    rows INTEGER NOT NULL,
+    first_seen TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
+CREATE INDEX IF NOT EXISTS vendors_tax ON vendors(tax_id);
+CREATE INDEX IF NOT EXISTS vendors_bank ON vendors(bank_key);
+CREATE INDEX IF NOT EXISTS runs_created ON runs(created_at);
 """
+
+SQLITE_TYPES = {"json": "TEXT", "real": "REAL", "serial": "INTEGER PRIMARY KEY AUTOINCREMENT"}
+PG_TYPES = {"json": "JSONB", "real": "DOUBLE PRECISION", "serial": "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"}
+
+SQLITE_GUARDS = """
+CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
+BEGIN SELECT RAISE(ABORT, 'the audit trail is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit
+BEGIN SELECT RAISE(ABORT, 'the audit trail is append-only'); END;
+"""
+PG_GUARDS = [
+    """CREATE OR REPLACE FUNCTION audit_append_only() RETURNS trigger LANGUAGE plpgsql AS
+       $$ BEGIN RAISE EXCEPTION 'the audit trail is append-only'; END $$""",
+    "DROP TRIGGER IF EXISTS audit_append_only ON audit",
+    """CREATE TRIGGER audit_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON audit
+       FOR EACH STATEMENT EXECUTE FUNCTION audit_append_only()""",
+    "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+    "CREATE INDEX IF NOT EXISTS vendors_name_trgm ON vendors USING gin (legal_name gin_trgm_ops)",
+]
 
 _local = threading.local()
 _init_lock = threading.Lock()
@@ -92,31 +137,172 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds")
 
 
+def url() -> str | None:
+    value = os.environ.get("VO_DB_URL", "").strip()
+    return value if value.startswith(("postgres://", "postgresql://")) else None
+
+
+def dialect() -> str:
+    return "postgres" if url() else "sqlite"
+
+
 def db_path() -> Path:
     return VAR / "vendor_onboarding.db"
 
 
-def conn() -> sqlite3.Connection:
-    path = str(db_path())
+# ---------------------------------------------------------------- Postgres adapter
+
+_JSON_EXTRACT = re.compile(r"json_extract\((\w+),\s*'\$\.([\w.]+)'\)")
+_AVG_JSON = re.compile(r"AVG\(json_extract\((\w+),\s*'\$\.([\w.]+)'\)\)")
+
+
+def to_postgres(sql: str) -> str:
+    """SQLite-style SQL as this app writes it, in Postgres's dialect."""
+    sql = _AVG_JSON.sub(lambda m: f"AVG(({m[1]} #>> '{{{m[2].replace('.', ',')}}}')::numeric)", sql)
+    sql = _JSON_EXTRACT.sub(lambda m: f"({m[1]} #>> '{{{m[2].replace('.', ',')}}}')", sql)
+    return sql.replace("%", "%%").replace("?", "%s")
+
+
+class Row(dict):
+    """A dict that also answers row[0], like sqlite3.Row."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class PgConnection:
+    def __init__(self, dsn: str):
+        import psycopg
+        from psycopg.types.string import TextLoader
+
+        self.raw = psycopg.connect(dsn, autocommit=True)
+        # JSON columns come back as text, exactly as from SQLite; the app parses them itself.
+        for name in ("json", "jsonb"):
+            self.raw.adapters.register_loader(name, TextLoader)
+        self.raw.row_factory = lambda cursor: (
+            (lambda values: Row(zip([c.name for c in cursor.description], values))) if cursor.description else None)
+
+    def execute(self, sql: str, params=()):
+        return self.raw.execute(to_postgres(sql), tuple(params))
+
+
+# ---------------------------------------------------------------- connections
+
+def conn():
+    key = url() or str(db_path())
     cached = getattr(_local, "conns", {})
-    if path not in cached:
-        db_path().parent.mkdir(parents=True, exist_ok=True)
-        c = sqlite3.connect(path, timeout=10, isolation_level=None)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        with _init_lock:
-            if path not in _initialised:
-                c.executescript(SCHEMA)
-                existing = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
-                for column, kind in (("risk_chance", "REAL"), ("risk_band", "TEXT")):
-                    if column not in existing:  # databases made before the risk score
-                        c.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
-                _initialised.add(path)
+    if key not in cached:
+        c = _connect_postgres(key) if url() else _connect_sqlite(key)
+        cached[key] = c
+        _local.conns = cached
+    return cached[key]
+
+
+def _connect_sqlite(path: str):
+    db_path().parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(path, timeout=10, isolation_level=None)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    with _init_lock:
+        if path not in _initialised:
+            c.executescript(TABLES.format(**SQLITE_TYPES))
+            _add_missing_columns(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")},
+                                 {r[1] for r in c.execute("PRAGMA table_info(audit)")}, "REAL")
+            c.executescript(SQLITE_GUARDS)
+            _initialised.add(path)
+            from app.registry import seed_vendor_master
+            seed_vendor_master(c)
+    return c
+
+
+def _connect_postgres(dsn: str):
+    c = PgConnection(dsn)
+    with _init_lock:
+        if dsn not in _initialised and os.environ.get("VO_DB_MIGRATE", "1") == "0":
+            _initialised.add(dsn)  # production: the schema is made by scripts.migrate as the owner role
+        if dsn not in _initialised:
+            c.raw.execute("SELECT pg_advisory_lock(7701)")  # one process creates the schema at a time
+            try:
+                for statement in TABLES.format(**PG_TYPES).split(";"):
+                    if statement.strip():
+                        c.raw.execute(statement)
+                for statement in PG_GUARDS:
+                    c.raw.execute(statement)
                 from app.registry import seed_vendor_master
                 seed_vendor_master(c)
-        cached[path] = c
-        _local.conns = cached
-    return cached[path]
+            finally:
+                c.raw.execute("SELECT pg_advisory_unlock(7701)")
+            _initialised.add(dsn)
+    return c
+
+
+def _add_missing_columns(c, runs_columns: set, audit_columns: set, real: str):
+    """Databases made by earlier versions of the app."""
+    for column, kind in (("risk_chance", real), ("risk_band", "TEXT")):
+        if column not in runs_columns:
+            c.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
+    for column in ("prev_hash", "hash"):
+        if column not in audit_columns:
+            c.execute(f"ALTER TABLE audit ADD COLUMN {column} TEXT")
+
+
+@contextlib.contextmanager
+def transaction():
+    """All statements inside commit together or not at all."""
+    c = conn()
+    if isinstance(c, PgConnection):
+        with c.raw.transaction():
+            yield c
+        return
+    if c.in_transaction:  # already inside one: join it
+        yield c
+        return
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        yield c
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+    c.execute("COMMIT")
+
+
+def notify(channel: str, payload: str) -> None:
+    """Postgres only: wake listeners (the live run view). SQLite listeners poll instead."""
+    c = conn()
+    if isinstance(c, PgConnection):
+        c.raw.execute("SELECT pg_notify(%s, %s)", (channel, payload))
+
+
+class Listener:
+    """Waits for a run's next event. Postgres: LISTEN on a channel, woken by NOTIFY the moment an event
+    is written. SQLite: there is no push, so it simply waits a short poll interval."""
+
+    POLL = 0.15
+
+    def __init__(self, channel: str):
+        self.channel = channel
+        self.raw = None
+        if url():
+            import psycopg
+
+            self.raw = psycopg.connect(url(), autocommit=True)
+            self.raw.execute(f"LISTEN {channel}")
+
+    def wait(self, key: str, timeout: float = 5.0) -> None:
+        if self.raw is None:
+            import time
+
+            time.sleep(self.POLL)
+            return
+        for note in self.raw.notifies(timeout=timeout):
+            if note.payload == key:
+                return
+
+    def close(self) -> None:
+        if self.raw is not None:
+            self.raw.close()
 
 
 def dumps(value) -> str:
@@ -127,14 +313,62 @@ def loads(text: str | None):
     return json.loads(text) if text else None
 
 
-def audit(run_id: str | None, action: str, actor: str = "system", **detail) -> None:
-    conn().execute(
-        "INSERT INTO audit (run_id, at, actor, action, detail) VALUES (?, ?, ?, ?, ?)",
-        (run_id, now(), actor, action, dumps(detail)),
-    )
+# ---------------------------------------------------------------- audit trail
 
+def _audit_hash(prev_hash: str | None, run_id, at, actor, action, detail: str) -> str:
+    body = json.dumps([prev_hash, run_id, at, actor, action, detail], ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+def audit(run_id: str | None, action: str, actor: str = "system", **detail) -> None:
+    """Append one line to the audit trail, chained to the line before it."""
+    detail_text = dumps(detail)
+    # Writers are serialised by the database itself: SQLite's single write lock (BEGIN IMMEDIATE), and an
+    # advisory lock in Postgres. A Python lock here could deadlock against a transaction in another thread.
+    with transaction() as c:
+        if isinstance(c, PgConnection):
+            c.raw.execute("SELECT pg_advisory_xact_lock(7702)")  # one writer extends the chain at a time
+        last = c.execute("SELECT hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
+        prev_hash = last[0] if last else None
+        at = now()
+        c.execute("INSERT INTO audit (run_id, at, actor, action, detail, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                  (run_id, at, actor, action, detail_text, prev_hash,
+                   _audit_hash(prev_hash, run_id, at, actor, action, _canonical(detail_text))))
+
+
+def verify_audit() -> dict:
+    """{ok, rows, broken_at}: recompute every hash; any edited, removed or reordered line breaks it."""
+    rows = conn().execute("SELECT id, run_id, at, actor, action, detail, prev_hash, hash FROM audit ORDER BY id").fetchall()
+    prev = None
+    for r in rows:
+        if r["hash"] is None and prev is None:  # lines written before the chain existed
+            continue
+        if r["prev_hash"] != prev or r["hash"] != _audit_hash(prev, r["run_id"], r["at"], r["actor"], r["action"],
+                                                               _canonical(r["detail"])):
+            return {"ok": False, "rows": len(rows), "broken_at": r["id"]}
+        prev = r["hash"]
+    return {"ok": True, "rows": len(rows), "broken_at": None}
+
+
+def _canonical(detail: str | None) -> str | None:
+    """One spelling of the same JSON. Postgres JSONB re-orders keys and spacing, so the hash covers the
+    content, not the text."""
+    if not detail:
+        return detail
+    return json.dumps(json.loads(detail), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+# ---------------------------------------------------------------- tests
 
 def reset_for_tests(path: Path) -> None:
+    """A fresh, empty store: a new SQLite file under `path`, or a wiped Postgres schema."""
     global VAR
     VAR = path
     _local.conns = {}
+    if url():
+        import psycopg
+
+        with psycopg.connect(url(), autocommit=True) as raw:
+            raw.execute("DROP SCHEMA public CASCADE")
+            raw.execute("CREATE SCHEMA public")
+        _initialised.discard(url())

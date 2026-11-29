@@ -1,0 +1,41 @@
+# Production-shaped storage for local development (ADR-0003): Postgres and MinIO (S3-compatible).
+# The app itself runs as usual; point it at these:
+#
+#   docker compose up -d
+#   cd backend
+#   VO_DB_URL=postgresql://vo_owner:vo_owner@localhost:5432/vo ../.venv/bin/python -m scripts.migrate
+#   psql postgresql://vo_owner:vo_owner@localhost:5432/vo -f ../deploy/postgres-roles.sql
+#   VO_DB_URL=postgresql://vo_app:change-me@localhost:5432/vo VO_DB_MIGRATE=0 \
+#   VO_FILES_URL=s3://vo-files VO_S3_ENDPOINT=http://localhost:9000 \
+#   AWS_ACCESS_KEY_ID=minio AWS_SECRET_ACCESS_KEY=minio-secret ../.venv/bin/uvicorn app.main:app --port 8000
+#
+# Demo credentials only; never use them outside your machine.
+services:
+  postgres:
+    image: postgres:16.4
+    environment:
+      POSTGRES_USER: vo_owner
+      POSTGRES_PASSWORD: vo_owner
+      POSTGRES_DB: vo
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vo_owner", "-d", "vo"]
+      interval: 5s
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio-secret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["miniodata:/data"]
+  minio-bucket:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on: [minio]
+    entrypoint: >
+      /bin/sh -c "until mc alias set local http://minio:9000 minio minio-secret; do sleep 1; done;
+      mc mb --ignore-existing local/vo-files"
+volumes:
+  pgdata:
+  miniodata:

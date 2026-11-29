@@ -11,7 +11,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from app import db, extract, llm, samples
+from app import db, llm, samples
 
 ANSWERS = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "llm_answers.json"
 

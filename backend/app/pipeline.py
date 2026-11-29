@@ -5,7 +5,6 @@ stops half-way on bad input: missing data makes later checks 'skipped', not cras
 """
 
 import copy
-import hashlib
 import json
 import os
 import threading
@@ -13,10 +12,9 @@ import time
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from app import checks as rules
-from app import db, decide, extract, registry, risk
+from app import db, decide, extract, files, registry, risk
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
@@ -45,20 +43,12 @@ def stage_delay() -> float:
     return float(os.environ.get("VO_STAGE_DELAY", "0.5"))
 
 
-def uploads_dir() -> Path:
-    path = db.VAR / "uploads"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
 def store_document(run_id: str, doc_type: str, filename: str, content: bytes) -> str:
-    digest = hashlib.sha256(content).hexdigest()
-    path = uploads_dir() / f"{digest}.pdf"
-    if not path.exists():
-        path.write_bytes(content)
+    key = files.put(content, "uploads", "pdf")  # bytes in the file store; the row keeps the key
+    digest = files.sha256(content)
     doc_id = uuid.uuid4().hex[:12]
     db.conn().execute("INSERT INTO documents (id, run_id, declared_type, filename, sha256, path) VALUES (?,?,?,?,?,?)",
-                      (doc_id, run_id, doc_type, filename, digest, str(path)))
+                      (doc_id, run_id, doc_type, filename, digest, key))
     return doc_id
 
 
@@ -99,6 +89,7 @@ def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], sour
 def emit(run_id: str, stage: str, state: str, summary: str | None = None, data=None) -> None:
     db.conn().execute("INSERT INTO events (run_id, at, stage, state, summary, data) VALUES (?,?,?,?,?,?)",
                       (run_id, db.now(), stage, state, summary, db.dumps(data) if data is not None else None))
+    db.notify("run_events", run_id)  # Postgres: wakes the live view at once
 
 
 def _summary(items: list[dict]) -> str:
@@ -162,7 +153,7 @@ def _execute(run_id: str) -> None:
     def documents():
         extractions = []
         for doc_type, doc in docs.items():
-            result = extract.extract(Path(doc["path"]), doc_type, sub=sub, today=ctx.today)
+            result = extract.extract(files.local_path(doc["path"]), doc_type, sub=sub, today=ctx.today)
             ctx.docs[doc_type]["extraction"] = result
             extractions.append({"type": doc_type, "label": DOC_LABELS[doc_type], "filename": doc["filename"],
                                 "document_id": doc["id"], **result})
@@ -204,49 +195,66 @@ def _execute(run_id: str) -> None:
 
     decision = decide.decide(all_checks)
     vendor_id = None
+    # The stages below only work out what to record. Everything is written in one transaction at the end
+    # (new vendor, email, final status, audit lines), so a crash can't leave a vendor approved without
+    # its audit line, or an email queued for a decision that was never saved. Holding the vendor lock
+    # until then keeps the reserved vendor ID unique.
+    reserved = decision["status"] == "approved" and _vendor_lock.acquire()
+    try:
+        def deciding():
+            nonlocal vendor_id
+            if reserved:
+                vendor_id = _next_vendor_id()
+                decision["vendor_id"] = vendor_id
+            label = {"approved": "Approved", "rejected": "Rejected", "vendor_action": "Waiting on vendor",
+                     "internal_review": "Waiting on review"}[decision["pending_kind"] or decision["status"]]
+            return f"{label}. {decision['headline']}", decision
+        _stage(run_id, "decision", deciding)
 
-    def deciding():
-        nonlocal vendor_id
-        if decision["status"] == "approved":
-            vendor_id = _register_vendor(run_id, sub)
-            decision["vendor_id"] = vendor_id
-        label = {"approved": "Approved", "rejected": "Rejected", "vendor_action": "Waiting on vendor",
-                 "internal_review": "Waiting on review"}[decision["pending_kind"] or decision["status"]]
-        return f"{label}. {decision['headline']}", decision
-    _stage(run_id, "decision", deciding)
+        def notify():
+            message = decide.vendor_message(decision, sub, run_id, vendor_id)
+            if message is None:
+                return "No valid contact email, so procurement must reach the vendor by phone.", None
+            return f"Email queued to {message['to']}: \"{message['subject']}\"", message
+        message = _stage(run_id, "notify", notify)
 
-    def notify():
-        message = decide.vendor_message(decision, sub, run_id, vendor_id)
-        if message is None:
-            return "No valid contact email, so procurement must reach the vendor by phone.", None
-        c.execute("INSERT INTO outbox (run_id, at, to_addr, subject, body) VALUES (?,?,?,?,?)",
-                  (run_id, db.now(), message["to"], message["subject"], message["body"]))
-        db.audit(run_id, "vendor_notified", to=message["to"], subject=message["subject"])
-        return f"Email queued to {message['to']}: \"{message['subject']}\"", message
-    message = _stage(run_id, "notify", notify)
-
-    result = {"decision": decision, "checks": all_checks, "message": message, "risk": risk_score,
-              "duration_ms": int((time.monotonic() - started) * 1000)}
-    c.execute("UPDATE runs SET status=?, pending_kind=?, finished_at=?, result=?, risk_chance=?, risk_band=? WHERE id=?",
-              (decision["status"], decision["pending_kind"], db.now(), db.dumps(result),
-               risk_score["chance"] if risk_score else None, risk_score["band"] if risk_score else None, run_id))
-    db.audit(run_id, "decision", status=decision["status"], pending_kind=decision["pending_kind"],
-             blockers=[b["id"] for b in decision["blockers"]])
+        result = {"decision": decision, "checks": all_checks, "message": message, "risk": risk_score,
+                  "registry": registry.current_snapshots(),
+                  "duration_ms": int((time.monotonic() - started) * 1000)}
+        with db.transaction() as t:
+            if vendor_id:
+                _add_vendor(t, run_id, sub, vendor_id)
+            if message:
+                _queue_email(t, run_id, message)
+            t.execute("UPDATE runs SET status=?, pending_kind=?, finished_at=?, result=?, risk_chance=?, risk_band=? "
+                      "WHERE id=?", (decision["status"], decision["pending_kind"], db.now(), db.dumps(result),
+                                     risk_score["chance"] if risk_score else None,
+                                     risk_score["band"] if risk_score else None, run_id))
+            db.audit(run_id, "decision", status=decision["status"], pending_kind=decision["pending_kind"],
+                     blockers=[b["id"] for b in decision["blockers"]], registry=result["registry"])
+    finally:
+        if reserved:
+            _vendor_lock.release()
     emit(run_id, "complete", "done", decision["status"])
 
 
-def _register_vendor(run_id: str, sub: dict) -> str:
-    with _vendor_lock:
-        c = db.conn()
-        numbers = [int(r[0][2:]) for r in c.execute("SELECT id FROM vendors WHERE id LIKE 'V-%'").fetchall()
-                   if r[0][2:].isdigit()]
-        vendor_id = f"V-{max(numbers, default=1000) + 1}"
-        registry.add_vendor(c, vendor_id, rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"),
-                            rules.get(sub, "tax.tax_id"), registry.bank_key(sub.get("bank") or {},
-                                                                            rules.get(sub, "company.country")) or "",
-                            run_id, db.now())
-        db.audit(run_id, "vendor_created", vendor_id=vendor_id)
-        return vendor_id
+def _next_vendor_id() -> str:
+    numbers = [int(r[0][2:]) for r in db.conn().execute("SELECT id FROM vendors WHERE id LIKE 'V-%'").fetchall()
+               if r[0][2:].isdigit()]
+    return f"V-{max(numbers, default=1000) + 1}"
+
+
+def _add_vendor(t, run_id: str, sub: dict, vendor_id: str) -> None:
+    country = rules.get(sub, "company.country")
+    registry.add_vendor(t, vendor_id, rules.get(sub, "company.legal_name"), country, rules.get(sub, "tax.tax_id"),
+                        registry.bank_key(sub.get("bank") or {}, country) or "", run_id, db.now())
+    db.audit(run_id, "vendor_created", vendor_id=vendor_id)
+
+
+def _queue_email(t, run_id: str, message: dict) -> None:
+    t.execute("INSERT INTO outbox (run_id, at, to_addr, subject, body) VALUES (?,?,?,?,?)",
+              (run_id, db.now(), message["to"], message["subject"], message["body"]))
+    db.audit(run_id, "vendor_notified", to=message["to"], subject=message["subject"])
 
 
 def review(run_id: str, action: str, reviewer: str, note: str) -> dict:
@@ -263,20 +271,44 @@ def review(run_id: str, action: str, reviewer: str, note: str) -> dict:
     decision["status"] = "approved" if action == "approve" else "rejected"
     decision["pending_kind"] = None
     decision["headline"] = f"{'Approved' if action == 'approve' else 'Rejected'} by {reviewer} after review: {note}"
-    vendor_id = _register_vendor(run_id, sub) if action == "approve" else None
-    if vendor_id:
-        decision["vendor_id"] = vendor_id
-    if action != "approve":
-        decision["blockers"] = [{"id": "reviewer_rejected", "title": "Reviewer decision", "reason": note}]
-    message = decide.vendor_message(decision, sub, run_id, vendor_id)
-    if message:
-        c.execute("INSERT INTO outbox (run_id, at, to_addr, subject, body) VALUES (?,?,?,?,?)",
-                  (run_id, db.now(), message["to"], message["subject"], message["body"]))
-    result["decision"] = decision
-    result["message"] = message
-    result["review"] = {"action": action, "reviewer": reviewer, "note": note, "at": db.now()}
-    c.execute("UPDATE runs SET status=?, pending_kind=NULL, result=? WHERE id=?",
-              (decision["status"], db.dumps(result), run_id))
+    with _vendor_lock, db.transaction() as t:
+        vendor_id = _next_vendor_id() if action == "approve" else None
+        if vendor_id:
+            decision["vendor_id"] = vendor_id
+            _add_vendor(t, run_id, sub, vendor_id)
+        if action != "approve":
+            decision["blockers"] = [{"id": "reviewer_rejected", "title": "Reviewer decision", "reason": note}]
+        message = decide.vendor_message(decision, sub, run_id, vendor_id)
+        if message:
+            _queue_email(t, run_id, message)
+        result["decision"] = decision
+        result["message"] = message
+        result["review"] = {"action": action, "reviewer": reviewer, "note": note, "at": db.now()}
+        t.execute("UPDATE runs SET status=?, pending_kind=NULL, result=? WHERE id=?",
+                  (decision["status"], db.dumps(result), run_id))
+        db.audit(run_id, f"review_{action}", actor=reviewer, note=note, vendor_id=vendor_id)
     emit(run_id, "review", "done", f"{reviewer}: {action} - {note}", result["review"])
-    db.audit(run_id, f"review_{action}", actor=reviewer, note=note, vendor_id=vendor_id)
     return result
+
+
+def recheck(run_id: str) -> dict:
+    """Re-run the outside-list checks (tax registry, sanctions) for a finished run: once against the
+    exact snapshots it used, which must reproduce what was recorded, and once against today's lists,
+    which shows whether anything has changed since (e.g. the vendor was added to a sanctions list)."""
+    row = db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise LookupError(run_id)
+    result = db.loads(row["result"])
+    if not result:
+        raise ValueError("This run hasn't finished yet.")
+    ctx = rules.Ctx(sub=json.loads(row["submission"]), docs={}, conn=db.conn())
+    ids = {item["id"] for item in rules.check_registry(ctx)}
+    recorded = {c["id"]: c["result"] for c in result["checks"] if c["id"] in ids}
+    used = result.get("registry")
+    with registry.as_of(used):
+        then = {c["id"]: c["result"] for c in rules.check_registry(ctx)} if used else None
+    today = {c["id"]: c["result"] for c in rules.check_registry(ctx)}
+    return {"run_id": run_id, "snapshots": used, "today_snapshots": registry.current_snapshots(),
+            "recorded": recorded, "as_of_run": then, "today": today,
+            "reproduced": then == recorded if then is not None else None,
+            "changed_since": sorted(k for k in today if today[k] != recorded.get(k))}

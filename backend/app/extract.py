@@ -21,7 +21,6 @@ import datetime
 import hashlib
 import io
 import json
-import re
 import threading
 from pathlib import Path
 
@@ -200,7 +199,7 @@ def extract(path: Path, declared_type: str, sub: dict | None = None, today=None,
     `scan` is the image analysis (quality, signs of editing) for documents with no text layer, else None.
     Without the submission (`sub`) nothing can be confirmed, so the LLM reads first."""
     text = pdf_text(path)
-    image = scan.analyse(path, db.VAR / "ela") if not text else None
+    image = scan.analyse(path) if not text else None
     mode = mode or read_mode()
     if mode == "local_first" and sub is not None:
         result = _cascade(path, declared_type, text, image, sub, today)

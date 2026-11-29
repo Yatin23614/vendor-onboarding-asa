@@ -339,8 +339,9 @@ def _rapid(image: Image.Image) -> tuple[str, float]:
 
 # ------------------------------------------------------------------ one call for the pipeline
 
-def analyse(path: Path, out_dir: Path) -> dict:
-    """Everything we can say about a scanned page as an image."""
+def analyse(path: Path, save=None) -> dict:
+    """Everything we can say about a scanned page as an image. `save(name, png_bytes)` stores the ELA
+    picture (by default in the file store, under ela/)."""
     jpeg = embedded_jpeg(path)
     image = page_image(path, jpeg)
     features = image_features(image)
@@ -357,9 +358,12 @@ def analyse(path: Path, out_dir: Path) -> dict:
     if jpeg and result["edited"]:
         picture = ela_map(jpeg, forgery_threshold())
         if picture:
-            out_dir.mkdir(parents=True, exist_ok=True)
             name = f"{hash_bytes(jpeg)}.png"
-            (out_dir / name).write_bytes(picture)
+            if save is None:
+                from app import files
+                files.store().put(f"ela/{name}", picture)
+            else:
+                save(name, picture)
             result["ela_map"] = name
     return result
 

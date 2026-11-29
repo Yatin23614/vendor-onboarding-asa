@@ -4,16 +4,28 @@
 - sanctions.csv: a small watch list (names are invented).
 - vendor_master.csv: vendors the company already pays. Approved runs are added to the same table,
   so duplicate and shared-bank-account checks see every vendor onboarded so far.
+
+Registry snapshots (ADR-0003): the tax registry and sanctions list change over time, and "not on the
+sanctions list" only means something together with *which* list. Every run records the snapshot it
+was checked against (sha256 of the list's bytes, kept in the file store), so any old decision can be
+re-checked against exactly the lists it saw, or against today's.
 """
 
+import contextlib
+import contextvars
 import csv
-import functools
+import io
 import re
 from pathlib import Path
 
 from app import ids, names
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+LISTS = {"tax_registry": "tax_registry.csv", "sanctions": "sanctions.csv"}
+
+_as_of: contextvars.ContextVar[dict | None] = contextvars.ContextVar("registry_as_of", default=None)
+_parsed: dict[str, list[dict]] = {}       # snapshot id -> rows
+_current: dict[tuple, tuple[float, str]] = {}  # (source, store) -> (file mtime, snapshot id)
 
 
 def _read(name: str) -> list[dict]:
@@ -21,14 +33,64 @@ def _read(name: str) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-@functools.cache
+def _parse(data: bytes) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(data.decode("utf-8"))))
+
+
+def _snapshot_id(source: str) -> str:
+    """The current file's snapshot, stored in the file store and recorded the first time it is seen."""
+    from app import db, files
+
+    path = DATA / LISTS[source]
+    mtime = path.stat().st_mtime
+    where = (source, str(DATA), str(db.VAR), db.url())  # a new database or file store needs it recorded again
+    hit = _current.get(where)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    data = path.read_bytes()
+    snapshot = files.sha256(data)
+    key = files.put(data, f"registry/{source}", "csv")
+    rows = _parse(data)
+    _parsed[snapshot] = rows
+    db.conn().execute("INSERT INTO registry_snapshots (id, source, file_key, rows, first_seen) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT (id) DO NOTHING", (snapshot, source, key, len(rows), db.now()))
+    _current[where] = (mtime, snapshot)
+    return snapshot
+
+
+def current_snapshots() -> dict[str, str]:
+    return {source: _snapshot_id(source) for source in LISTS}
+
+
+def _rows(source: str) -> list[dict]:
+    pinned = (_as_of.get() or {}).get(source)
+    snapshot = pinned or _snapshot_id(source)
+    if snapshot not in _parsed:
+        from app import files
+
+        data = files.get(f"registry/{source}/{snapshot}.csv")
+        if data is None:
+            raise LookupError(f"{source} snapshot {snapshot} is not in the file store")
+        _parsed[snapshot] = _parse(data)
+    return _parsed[snapshot]
+
+
+@contextlib.contextmanager
+def as_of(snapshots: dict[str, str] | None):
+    """Look things up in the lists a past run saw. None means today's lists."""
+    token = _as_of.set(snapshots)
+    try:
+        yield
+    finally:
+        _as_of.reset(token)
+
+
 def tax_registry() -> dict[str, dict]:
-    return {_tax_key(row["tax_id"]): row for row in _read("tax_registry.csv")}
+    return {_tax_key(row["tax_id"]): row for row in _rows("tax_registry")}
 
 
-@functools.cache
 def sanctions() -> list[dict]:
-    return _read("sanctions.csv")
+    return _rows("sanctions")
 
 
 def _tax_key(tax_id: str | None) -> str:
@@ -97,6 +159,21 @@ def vendors_with_bank(conn, key: str | None) -> list[dict]:
 def vendors_named(conn, legal_name: str | None) -> list[dict]:
     rows = conn.execute("SELECT * FROM vendors").fetchall()
     return [dict(r) for r in rows if names.compare(legal_name, r["legal_name"]) == "same"]
+
+
+def vendors_similar(conn, legal_name: str | None, limit: int = 5) -> list[dict]:
+    """Existing vendors with a similar name, best first: Postgres uses its trigram index (pg_trgm),
+    SQLite compares every row in Python. For "is this a renamed existing vendor?" searches."""
+    from app import db
+
+    if not legal_name:
+        return []
+    if db.dialect() == "postgres":
+        rows = conn.execute("SELECT *, similarity(legal_name, ?) AS score FROM vendors WHERE legal_name % ? "
+                            "ORDER BY score DESC LIMIT ?", (legal_name, legal_name, limit)).fetchall()
+        return [dict(r) for r in rows]
+    scored = [(names.similarity(legal_name, r["legal_name"]), dict(r)) for r in conn.execute("SELECT * FROM vendors")]
+    return [dict(r, score=round(sc, 3)) for sc, r in sorted(scored, key=lambda x: -x[0])[:limit] if sc >= 0.6]
 
 
 def add_vendor(conn, vendor_id: str, legal_name: str, country: str, tax_id: str, key: str, run_id: str, at: str):

@@ -1,0 +1,6 @@
+# Production storage (ADR-0003). Not needed for the SQLite demo.
+psycopg[binary]==3.2.9
+boto3==1.39.4
+duckdb==1.3.2
+# tests of the S3 file store
+moto[s3]==5.1.8

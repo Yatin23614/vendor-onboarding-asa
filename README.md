@@ -40,10 +40,28 @@ The trained models are committed in `backend/models/`. To rebuild the sample dat
 cd backend && ../.venv/bin/python -m scripts.make_samples && ../.venv/bin/python -m scripts.train_models
 ```
 
-Tests (103, run without the LLM so they always give the same answer):
+Tests (122, run without the LLM so they always give the same answer; the same suite runs on SQLite and on Postgres):
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q
+```
+
+### Production storage (optional)
+
+The demo keeps everything in one SQLite file. For a real team, the same code runs on Postgres for the records and S3 or MinIO for the files (ADR-0003). `docker-compose.yml` starts both locally and its header lists the exact commands. In short:
+
+```bash
+pip install -r backend/requirements-prod.txt
+```
+
+```bash
+docker compose up -d
+```
+
+Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and `VO_S3_ENDPOINT` (MinIO). To run the tests on Postgres:
+
+```bash
+cd backend && VO_DB_URL=postgresql://vo_owner:vo_owner@localhost:5432/vo ../.venv/bin/python -m pytest -q
 ```
 
 ## The process
@@ -90,6 +108,8 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 **The LLM reads; rules decide.** The LLM does the one thing rules are bad at: reading messy documents in any layout, including scans, and noticing when a "bank letter" is really an invoice. It never decides. Every value it returns is tested by deterministic rules, so the same submission always gets the same answer, and every reason can be traced to a rule. (I used the same split in my previous project, Udyam Digital, for KYC.)
 
 **Local readers first, the LLM last.** Most documents are clean PDFs whose values can be proven right without any model: a tax ID's check digit, an account number equal to the form, a clear title. Those are read locally, in milliseconds, and never leave the machine. The LLM is asked only when a local reading can't be backed up, and always before a check would fail because of something a local reader saw, so a misread can never block a vendor. On all 9 sample scenarios (13 runs) this gives exactly the same decisions and check rows as asking the LLM first, while 36 of 40 documents need no LLM call (`python -m scripts.compare_read_modes`; ADR-0002 in `docs/adr/`).
+
+**Each kind of data gets the store it needs, and no more.** Records (runs, checks, vendors, emails) live in one database, so a decision, its vendor-master row, its email and its audit line are saved in one transaction: together or not at all. The audit trail can only be added to (the database refuses edits and deletes), and each line carries the hash of the one before, so any tampering shows (`/api/audit/verify`). Every run records which version of the tax registry and sanctions list it was checked against, so an old decision can be re-checked against exactly those lists, or against today's to see what changed (`/api/runs/<id>/recheck`). File bytes go to a file store named by content, and history questions run on a Parquet copy with DuckDB, away from live runs. I chose against a different specialist database for each job (Mongo, Redis, Kafka, Elasticsearch): the decision and its reasons must always agree, and that's easy in one database and hard across six (ADR-0003).
 
 **It never guesses.** If the LLM is down, text PDFs are read by a label-based fallback reader and scans by local OCR, and the run continues. If nothing can read a scan, it goes to a person instead of being guessed. A name that is close but not exact ("Alpenblick Consulting Ltd" vs "GmbH") goes to a person too, because close names are exactly how fraud looks.
 
@@ -181,7 +201,11 @@ backend/
     ml/           model cards, logistic regression, metrics, shadow runs, drift
     ids.py        tax ID and bank code formats and check digits
     names.py      company-name comparison
-    registry.py   tax registry, sanctions list, vendor master
+    registry.py   tax registry, sanctions list (with snapshots), vendor master
+    db.py         system of record: SQLite or Postgres, transactions, hash-chained audit
+    files.py      file store: local folder or S3/MinIO, named by content
+    analytics.py  Parquet export and DuckDB history
+    confirm.py    when a local reading can be trusted without the LLM
     main.py       the API, and serves the built frontend
   data/           synthetic registry, sanctions list, vendor master
   samples/        the demo vendors (form + PDFs)
@@ -191,4 +215,7 @@ backend/
   tests/
 frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step
+docs/adr/             architecture decisions (local-first reading, storage, interface)
+deploy/               Postgres role for the app (audit is insert-only)
+docker-compose.yml    Postgres + MinIO for production-shaped local runs
 ```

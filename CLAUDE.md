@@ -12,7 +12,8 @@ The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, ca
 
 ## Working on it
 
-- Backend: Python, FastAPI, SQLite (`backend/`). Tests: `cd backend && ../.venv/bin/python -m pytest -q` (runs with `VO_LLM=off`).
+- Backend: Python, FastAPI (`backend/`). Tests: `cd backend && ../.venv/bin/python -m pytest -q` (runs with `VO_LLM=off`).
+- Storage (ADR-0003): SQLite by default, Postgres with `VO_DB_URL`; files via `app/files.py` (local or S3 with `VO_FILES_URL`). Write SQL in SQLite style through `db.conn().execute`; `db.to_postgres` translates it. Writes that belong to one decision go inside `db.transaction()`. Never UPDATE or DELETE `audit`. New SQL must pass the suite on both stores: run it once more with `VO_DB_URL` set to a local Postgres.
 - Frontend: React + Vite (`frontend/`). `npm run build`; FastAPI serves `frontend/dist`. Check at 380px width.
 - UI (ADR-0004): glass (`.glass`) only on controls: top bar, phone tab bar, stage rail, progress pill. Never on content (checks, tables, verdict) and never glass on glass. Colours are tokens in `index.css` with a dark set; run `python3 frontend/scripts/contrast.py` after changing them, and `node frontend/scripts/screenshots.cjs` to look at light, dark, more-contrast and phone.
 - Sample data is generated: change `backend/scripts/make_samples.py`, then run `python -m scripts.make_samples` and `python -m scripts.warm_cache` from `backend/`.
