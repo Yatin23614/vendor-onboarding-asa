@@ -6,6 +6,7 @@ Messages in `AuthError` are safe to show to the person using the app.
 import datetime
 import hashlib
 import hmac
+import logging
 import os
 import secrets
 import sqlite3
@@ -13,6 +14,8 @@ import sqlite3
 from fastapi import Depends, HTTPException, Request
 
 from app import db
+
+log = logging.getLogger(__name__)
 
 ROLES = ("viewer", "reviewer", "admin")
 MIN_PASSWORD_LENGTH = 12
@@ -23,6 +26,7 @@ DEMO_USERS = (
     ("reviewer", "Demo reviewer"),
     ("viewer", "Demo viewer"),
 )
+DEMO_EMAILS = frozenset(f"{role}@example.test" for role, _ in DEMO_USERS)
 
 
 IDLE_LIMIT = datetime.timedelta(hours=12)
@@ -32,6 +36,10 @@ MAX_FAILURES = 5
 COOKIE_NAME = "vo_session"
 CSRF_HEADER = "x-csrf-token"
 _BAD_LOGIN = "Email or password is wrong"
+CHOOSE_NEW_PASSWORD = "Choose a new password"
+# The only routes open while a password an admin set is still in use (users.must_change_password).
+OPEN_WHILE_TEMPORARY = frozenset({"/api/auth/me", "/api/auth/logout", "/api/auth/logout-all",
+                                  "/api/account/password"})
 
 
 class AuthError(ValueError):
@@ -70,6 +78,10 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+# Checked against when the email is unknown, so that answer takes as long as a real check.
+_DUMMY_HASH = hash_password("not a real password")
+
+
 def check_password_rules(password: str, email: str) -> None:
     if len(password) < MIN_PASSWORD_LENGTH:
         raise AuthError(f"The password must be at least {MIN_PASSWORD_LENGTH} characters long")
@@ -87,24 +99,24 @@ def _is_duplicate(error: Exception) -> bool:
     return False
 
 
-def create_user(email: str, name: str, role: str, password: str, actor: str | None = None) -> dict:
-    """With `actor`, the audit line is written in the same transaction as the new account."""
+def create_user(email: str, name: str, role: str, password: str, *, actor: str, must_change: bool = False) -> dict:
+    """The audit line (by `actor`) is written in the same transaction as the new account.
+    `must_change`: the password is temporary (an admin chose it), see OPEN_WHILE_TEMPORARY."""
     email = normalise_email(email)
     if role not in ROLES:
         raise AuthError("Unknown role")
     if not email or not name.strip():
         raise AuthError("An email address and a name are needed")
     check_password_rules(password, email)
-    now = db.now()
+    now = _stamp(_now())
     try:
         with db.transaction() as c:
             c.execute(
-                "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at) "
-                "VALUES (?, ?, ?, ?, 1, ?, ?)",
-                (email, name.strip(), role, hash_password(password), now, now),
+                "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at, "
+                "must_change_password) VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+                (email, name.strip(), role, hash_password(password), now, now, 1 if must_change else 0),
             )
-            if actor:
-                db.audit(None, "user_created", actor, email=email, role=role)
+            db.audit(None, "user_created", actor, email=email, role=role)
     except Exception as error:
         if _is_duplicate(error):
             raise AuthError("An account with this email already exists") from error
@@ -147,10 +159,10 @@ def public_user(user_id: int) -> dict | None:
 
 
 def update_user(user_id: int, name: str | None = None, role: str | None = None,
-                active: bool | None = None, actor: str | None = None) -> tuple[dict, dict] | None:
+                active: bool | None = None, *, actor: str) -> tuple[dict, dict] | None:
     """Apply the changes; returns (user, what changed) or None if there is no such user.
 
-    The last-admin check, the write and (with `actor`) the audit line share one transaction, so two changes
+    The last-admin check, the write and the audit line (by `actor`) share one transaction, so two changes
     cannot both pass the check and a change never exists without its audit line."""
     if role is not None and role not in ROLES:
         raise AuthError("Unknown role")
@@ -179,23 +191,26 @@ def update_user(user_id: int, name: str | None = None, role: str | None = None,
                       (new["name"], new["role"], new["active"], user_id))
             if not new["active"]:
                 c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-            if actor:
-                db.audit(None, "user_updated", actor, email=row["email"], changed=changed)
+            db.audit(None, "user_updated", actor, email=row["email"], changed=changed)
     return public_user(user_id), changed
 
 
-def set_password(user_id: int, password: str, keep: str | None = None, actor: str | None = None) -> dict | None:
-    """Set a new password and end the user's sessions (except `keep`, a cookie token). None if no such user."""
+def set_password(user_id: int, password: str, *, actor: str, keep: str | None = None, must_change: bool = False,
+                 action: str = "user_password_set") -> dict | None:
+    """Set a new password and end the user's sessions (except `keep`, a cookie token). None if no such user.
+
+    Failed sign-ins from before the change stop counting, so a new password also lifts a lock.
+    `must_change`: the password is temporary (an admin chose it for someone else)."""
     user = get_user(user_id)
     if user is None:
         return None
     check_password_rules(password, user["email"])
     with db.transaction():
-        db.conn().execute("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
-                          (hash_password(password), db.now(), user_id))
+        db.conn().execute(
+            "UPDATE users SET password_hash = ?, password_changed_at = ?, must_change_password = ? WHERE id = ?",
+            (hash_password(password), _stamp(_now()), 1 if must_change else 0, user_id))
         end_all_sessions(user_id, keep=keep)
-        if actor:
-            db.audit(None, "user_password_set", actor, email=user["email"])
+        db.audit(None, action, actor, email=user["email"])
     return user
 
 
@@ -203,12 +218,26 @@ def change_own_password(user: dict, current: str, new: str, keep: str | None) ->
     full = get_user(user["id"])
     if full is None or not verify_password(current, full["password_hash"]):
         raise AuthError("Your current password is wrong")
-    set_password(user["id"], new, keep=keep)
+    set_password(user["id"], new, actor=full["email"], keep=keep, action="password_changed")
+
+
+def unlock(email: str, *, actor: str) -> bool:
+    """Lift a sign-in lock: failures before now stop counting. The history stays (an ok=2 marker row).
+    False if there is no account with this email."""
+    email = normalise_email(email)
+    user = find_user(email)
+    if user is None:
+        return False
+    with db.transaction() as c:
+        c.execute("INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, 2, NULL, ?)",
+                  (email, user["id"], _stamp(_now()), f"unlocked by {actor}"))
+        db.audit(None, "login_unlocked", actor, email=email)
+    return True
 
 
 def sign_ins(email: str, limit: int = 10) -> list[dict]:
     rows = db.conn().execute(
-        "SELECT at, ok, ip, user_agent FROM login_events WHERE email = ? ORDER BY id DESC LIMIT ?",
+        "SELECT at, ok, ip, user_agent FROM login_events WHERE email = ? AND ok IN (0, 1) ORDER BY id DESC LIMIT ?",
         (normalise_email(email), limit),
     ).fetchall()
     return [{"at": r["at"], "ok": bool(r["ok"]), "ip": r["ip"], "user_agent": r["user_agent"]} for r in rows]
@@ -221,7 +250,23 @@ def seed_demo_users() -> None:
     if db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0]:
         return
     for role, name in DEMO_USERS:
-        create_user(f"{role}@example.test", name, role, f"demo-password-{role}")
+        create_user(f"{role}@example.test", name, role, f"demo-password-{role}", actor="demo-seed")
+
+
+def demo_mode() -> bool:
+    return os.environ.get("VO_DEMO_USERS") == "1"
+
+
+def warn_about_demo_accounts() -> None:
+    """At start-up outside demo mode: demo accounts left in the database can't sign in (see login)."""
+    if demo_mode():
+        return
+    marks = ", ".join("?" for _ in DEMO_EMAILS)
+    found = [r[0] for r in db.conn().execute(
+        f"SELECT email FROM users WHERE email IN ({marks}) ORDER BY email", tuple(sorted(DEMO_EMAILS))).fetchall()]
+    if found:
+        log.warning("Demo accounts are in the database but demo mode is off (VO_DEMO_USERS is not 1), so they "
+                    "can't sign in: %s. Deactivate them on the Users page.", ", ".join(found))
 
 
 # ---------------------------------------------------------------- sessions
@@ -239,66 +284,81 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-_dummy_hash: str | None = None
-
-
 def _locked(email: str) -> bool:
     """Locked from the failure that makes 5 within 15 minutes until 15 minutes after it.
 
-    Only failures since the latest success count. After a lock, counting starts again from zero.
+    Only failures since the latest success or unlock, and since the last password change, count.
+    After a lock, counting starts again from zero.
     """
     rows = db.conn().execute(
         "SELECT at FROM login_events WHERE email = ? AND ok = 0 "
-        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE email = ? AND ok = 1), 0) "
+        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE email = ? AND ok != 0), 0) "
         "ORDER BY id",
         (email, email),
     ).fetchall()
+    changed = db.conn().execute("SELECT password_changed_at FROM users WHERE email = ?", (email,)).fetchone()
+    since = datetime.datetime.fromisoformat(changed[0]) if changed else None
     streak: list[datetime.datetime] = []
     lock_until = None
     for row in rows:
         moment = datetime.datetime.fromisoformat(row["at"])
+        if since is not None and moment < since:
+            continue
         streak = [t for t in streak if moment - t <= LOCK_WINDOW] + [moment]
         if len(streak) >= MAX_FAILURES:
             lock_until, streak = moment + LOCK_WINDOW, []
     return lock_until is not None and _now() < lock_until
 
 
-def _record(email: str, user_id: int | None, ok: bool, ip: str | None, user_agent: str | None) -> None:
-    db.conn().execute(
-        "INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
-        (email, user_id, _stamp(_now()), 1 if ok else 0, ip, user_agent),
-    )
+def _start_attempt(email: str, ip: str | None, user_agent: str | None) -> int:
+    """Check the lock and record the attempt as a failure, as one step per email; returns the row's id.
+
+    Done before the (slow) password check, so parallel tries can't all pass the lock check first:
+    SQLite's BEGIN IMMEDIATE and a per-email advisory lock in Postgres let one attempt through at a time.
+    Refused attempts are not recorded and do not extend the lock (Ruling C)."""
+    with db.transaction() as c:
+        if isinstance(c, db.PgConnection):
+            c.raw.execute("SELECT pg_advisory_xact_lock(7704, hashtext(%s))", (email,))
+        if _locked(email):
+            raise LockedOut("Too many failed attempts. Try again in 15 minutes.")
+        user = c.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        return c.execute(
+            "INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, 0, ?, ?) RETURNING id",
+            (email, user[0] if user else None, _stamp(_now()), ip, user_agent),
+        ).fetchone()[0]
 
 
 def login(email: str, password: str, ip: str | None, user_agent: str | None) -> tuple[str, dict]:
-    """Returns (cookie token, user). Wrong password, unknown email and inactive user look the same."""
-    global _dummy_hash
+    """Returns (cookie token, user). Wrong password, unknown email, inactive user and a demo account
+    outside demo mode all look the same."""
     email = normalise_email(email)
-    if _locked(email):  # refused attempts are not counted and do not extend the lock
-        raise LockedOut("Too many failed attempts. Try again in 15 minutes.")
+    attempt = _start_attempt(email, ip, user_agent)
     user = find_user(email)
     if user is None:
-        if _dummy_hash is None:
-            _dummy_hash = hash_password("not a real password")
-        verify_password(password, _dummy_hash)  # spend the same time as a real check
+        verify_password(password, _DUMMY_HASH)  # spend the same time as a real check
         good = False
     else:
-        good = verify_password(password, user["password_hash"]) and bool(user["active"])
+        good = (verify_password(password, user["password_hash"]) and bool(user["active"])
+                and (demo_mode() or email not in DEMO_EMAILS))
     if not good:
-        _record(email, user["id"] if user else None, False, ip, user_agent)
         raise AuthError(_BAD_LOGIN)
     token = secrets.token_urlsafe(32)
     stamp = _stamp(_now())
     with db.transaction() as c:
-        _record(email, user["id"], True, ip, user_agent)
+        c.execute("UPDATE login_events SET ok = 1 WHERE id = ?", (attempt,))
         c.execute(
             "INSERT INTO sessions (id, user_id, csrf, created_at, last_seen_at, ip, user_agent) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (_hash_token(token), user["id"], secrets.token_urlsafe(24), stamp, stamp, ip, user_agent),
         )
+    return token, _safe(user)
+
+
+def _safe(user: dict) -> dict:
     user = dict(user)
-    user.pop("password_hash")
-    return token, user
+    user.pop("password_hash", None)
+    user["must_change_password"] = bool(user.get("must_change_password"))
+    return user
 
 
 def session_user(token: str | None) -> tuple[dict, dict] | None:
@@ -318,8 +378,7 @@ def session_user(token: str | None) -> tuple[dict, dict] | None:
         return None
     session["last_seen_at"] = _stamp(now)
     db.conn().execute("UPDATE sessions SET last_seen_at = ? WHERE id = ?", (session["last_seen_at"], sid))
-    user.pop("password_hash")
-    return user, session
+    return _safe(user), session
 
 
 def end_session(token: str | None) -> None:
@@ -344,6 +403,8 @@ def current_user(request: Request) -> dict:
         sent = request.headers.get(CSRF_HEADER, "")
         if not hmac.compare_digest(sent.encode(), session["csrf"].encode()):
             raise HTTPException(403, "Missing or wrong CSRF token")
+    if user["must_change_password"] and request.scope["path"] not in OPEN_WHILE_TEMPORARY:
+        raise HTTPException(403, CHOOSE_NEW_PASSWORD)
     request.state.session = session
     return user
 

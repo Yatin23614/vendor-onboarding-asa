@@ -15,6 +15,11 @@ def _login(api, email, password):
     return client, response
 
 
+def _own_password(email):
+    """Skip the forced change of a temporary password, for tests about something else."""
+    db.conn().execute("UPDATE users SET must_change_password = 0 WHERE email = ?", (email,))
+
+
 def _add(admin, email="new@example.test", role="reviewer", password=PW, name="New Person"):
     return admin.post("/api/users", json={"email": email, "name": name, "role": role, "password": password})
 
@@ -75,6 +80,7 @@ def test_last_admin_cannot_be_removed(api, as_role):
     other = _add(admin, email="second@example.test", role="admin").json()["id"]
     assert admin.patch(f"/api/users/{me}", json={"role": "viewer"}).status_code == 200
     # the other one is now the only admin
+    _own_password("second@example.test")
     second, _ = _login(api, "second@example.test", PW)
     assert second.patch(f"/api/users/{other}", json={"active": False}).status_code == 409
 
@@ -142,6 +148,7 @@ def test_wrong_current_password_is_refused(api, as_role):
 def test_sign_ins_list_shows_failures_too(api, as_role):
     admin = as_role("admin")
     _add(admin)
+    _own_password("new@example.test")
     _login(api, "new@example.test", "wrong wrong wrong")
     client, _ = _login(api, "new@example.test", PW)
     rows = client.get("/api/account/sign-ins").json()
@@ -159,7 +166,8 @@ def test_user_changes_are_in_the_audit_trail_without_passwords(api, as_role):
     admin.patch(f"/api/users/{target}", json={"role": "viewer", "active": False})
     admin.post(f"/api/users/{target}/password", json={"password": secret + "2"})
     rows = db.conn().execute(
-        "SELECT actor, action, detail FROM audit WHERE action IN ('user_created','user_updated','user_password_set') ORDER BY id"
+        "SELECT actor, action, detail FROM audit WHERE action IN ('user_created','user_updated','user_password_set') "
+        "AND actor != 'test' ORDER BY id"
     ).fetchall()
     assert [r["action"] for r in rows] == ["user_created", "user_updated", "user_password_set"]
     for r in rows:
@@ -246,3 +254,51 @@ def test_my_actions_are_mine_only(as_role, monkeypatch):
     assert set(mine[0]) == {"at", "action", "run_id", "vendor_name"} and len(mine) <= 10
     assert as_role("admin").get("/api/me/dashboard").json()["my_actions"] == [] or all(
         a["run_id"] != run_id for a in as_role("admin").get("/api/me/dashboard").json()["my_actions"])
+
+
+def test_changing_your_own_password_writes_one_audit_line(api, as_role):
+    admin = as_role("admin")
+    _add(admin)
+    client, _ = _login(api, "new@example.test", PW)
+    assert client.post("/api/account/password", json={"current": PW, "new": "brand new long pw"}).status_code == 200
+    rows = db.conn().execute("SELECT actor, detail FROM audit WHERE action = 'password_changed'").fetchall()
+    assert len(rows) == 1 and rows[0]["actor"] == "new@example.test"
+    assert PW not in rows[0]["detail"] and "brand new" not in rows[0]["detail"] and "scrypt" not in rows[0]["detail"]
+
+
+# ---------------------------------------------------------------- a temporary password must be changed
+
+def test_a_temporary_password_must_be_changed_before_anything_else(api, as_role):
+    admin = as_role("admin")
+    target = _add(admin).json()["id"]
+    client, response = _login(api, "new@example.test", PW)
+    assert response.json()["user"]["must_change_password"] is True
+    assert client.get("/api/auth/me").json()["user"]["must_change_password"] is True
+    for method, path in (("GET", "/api/runs"), ("GET", "/api/me/dashboard"), ("GET", "/api/account/sign-ins"),
+                         ("POST", "/api/runs/sample/01_happy_india")):
+        blocked = client.request(method, path)
+        assert blocked.status_code == 403 and blocked.json()["detail"] == "Choose a new password", path
+    assert client.post("/api/account/password", json={"current": PW, "new": "brand new long pw"}).status_code == 200
+    assert client.get("/api/auth/me").json()["user"]["must_change_password"] is False
+    assert client.get("/api/runs").status_code == 200
+    # an admin setting a new password makes it temporary again
+    assert admin.post(f"/api/users/{target}/password", json={"password": "another long pw!"}).status_code == 200
+    again, _ = _login(api, "new@example.test", "another long pw!")
+    assert again.get("/api/runs").json()["detail"] == "Choose a new password"
+    assert again.post("/api/auth/logout").status_code == 200
+
+
+def test_sign_out_everywhere_works_with_a_temporary_password(api, as_role):
+    _add(as_role("admin"))
+    client, _ = _login(api, "new@example.test", PW)
+    assert client.post("/api/auth/logout-all").status_code == 200
+
+
+def test_demo_accounts_and_an_admin_changing_their_own_password_are_not_forced(api, as_role, monkeypatch):
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    auth.seed_demo_users()
+    assert not auth.find_user("viewer@example.test")["must_change_password"]
+    admin = as_role("admin")
+    me = auth.find_user("admin@example.test")["id"]
+    assert admin.post(f"/api/users/{me}/password", json={"password": "my new long pw"}).status_code == 200
+    assert admin.get("/api/runs").status_code == 200

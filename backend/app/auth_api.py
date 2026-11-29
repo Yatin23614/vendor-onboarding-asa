@@ -43,7 +43,7 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
 @router.get("/demo")
 def demo() -> dict:
     """Open to everyone: tells the sign-in page whether to list the demo accounts."""
-    return {"demo": os.environ.get("VO_DEMO_USERS") == "1"}
+    return {"demo": auth.demo_mode()}
 
 
 @router.post("/logout")
@@ -62,8 +62,7 @@ def logout_all(response: Response, user: dict = Depends(auth.current_user)) -> d
 
 @router.get("/me")
 def me(request: Request, user: dict = Depends(auth.current_user)) -> dict:
-    return {"user": user, "csrf": request.state.session["csrf"],
-            "demo": os.environ.get("VO_DEMO_USERS") == "1"}
+    return {"user": user, "csrf": request.state.session["csrf"], "demo": auth.demo_mode()}
 
 
 # ------------------------------------------------------------ user management
@@ -106,7 +105,8 @@ def list_users(_admin_user: dict = _admin) -> list[dict]:
 @users_router.post("/users", status_code=201)
 def create_user(body: NewUser, admin: dict = _admin) -> dict:
     try:
-        user = auth.create_user(body.email, body.name, body.role, body.password, actor=admin["email"])
+        user = auth.create_user(body.email, body.name, body.role, body.password, actor=admin["email"],
+                                must_change=True)  # a temporary password: they choose their own
     except auth.AuthError as error:
         if str(error) == "An account with this email already exists":
             raise HTTPException(409, str(error)) from error
@@ -129,9 +129,10 @@ def update_user(user_id: int, body: UserChange, admin: dict = _admin) -> dict:
 
 @users_router.post("/users/{user_id}/password")
 def set_user_password(user_id: int, body: PasswordBody, request: Request, admin: dict = _admin) -> dict:
-    keep = request.cookies.get(auth.COOKIE_NAME) if user_id == admin["id"] else None
-    try:
-        user = auth.set_password(user_id, body.password, keep=keep, actor=admin["email"])
+    own = user_id == admin["id"]
+    keep = request.cookies.get(auth.COOKIE_NAME) if own else None
+    try:  # a password set for someone else is temporary; your own is yours
+        user = auth.set_password(user_id, body.password, actor=admin["email"], keep=keep, must_change=not own)
     except auth.AuthError as error:
         raise _unprocessable(error) from error
     if user is None:

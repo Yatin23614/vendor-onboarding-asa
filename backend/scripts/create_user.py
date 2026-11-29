@@ -20,7 +20,7 @@ def main(argv=None) -> int:
         print("The two passwords are not the same.")
         return 1
     try:
-        user = auth.create_user(email, name, role, password)
+        user = auth.create_user(email, name, role, password, actor="cli")
     except auth.AuthError as error:
         print(error)
         return 1

@@ -129,7 +129,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,       -- scrypt$N$r$p$salt$hash, see auth.hash_password
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
-    password_changed_at TEXT NOT NULL
+    password_changed_at TEXT NOT NULL, -- failed sign-ins before this moment no longer count (auth._locked)
+    must_change_password INTEGER NOT NULL DEFAULT 0  -- 1: an admin set the password, so only /account until it is changed
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,               -- sha256 of the cookie token (the token itself is never stored)
@@ -145,7 +146,7 @@ CREATE TABLE IF NOT EXISTS login_events (
     email TEXT NOT NULL,
     user_id INTEGER,
     at TEXT NOT NULL,
-    ok INTEGER NOT NULL,
+    ok INTEGER NOT NULL,               -- 0 failed | 1 signed in | 2 unlocked by scripts.unlock (not a sign-in)
     ip TEXT,
     user_agent TEXT
 );
@@ -262,6 +263,7 @@ def _connect_sqlite(path: str):
             c.executescript(TABLES.format(**SQLITE_TYPES))
             _add_missing_columns(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")},
                                  {r[1] for r in c.execute("PRAGMA table_info(audit)")}, "REAL")
+            _add_missing_user_columns(c, {r[1] for r in c.execute("PRAGMA table_info(users)")})
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
             _seed_vendor_master(c)
@@ -279,6 +281,9 @@ def _connect_postgres(dsn: str):
                 for statement in TABLES.format(**PG_TYPES).split(";"):
                     if statement.strip():
                         c.raw.execute(statement)
+                _add_missing_user_columns(c, {r["column_name"] for r in c.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() AND table_name = 'users'").fetchall()})
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
                 _seed_vendor_master(c)
@@ -314,6 +319,16 @@ def _add_missing_columns(c, runs_columns: set, audit_columns: set, real: str):
     for column in ("prev_hash", "hash"):
         if column not in audit_columns:
             c.execute(f"ALTER TABLE audit ADD COLUMN {column} TEXT")
+
+
+USER_COLUMNS = (("must_change_password", "INTEGER NOT NULL DEFAULT 0"),)
+
+
+def _add_missing_user_columns(c, columns: set) -> None:
+    """Users tables made before a column existed (both stores; scripts.migrate runs this too)."""
+    for column, kind in USER_COLUMNS:
+        if column not in columns:
+            c.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
 
 
 @contextlib.contextmanager

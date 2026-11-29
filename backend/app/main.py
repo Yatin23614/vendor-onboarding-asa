@@ -24,6 +24,7 @@ from app.schema import DOC_LABELS, Submission
 @contextlib.asynccontextmanager
 async def lifespan(_app):
     auth.seed_demo_users()  # does nothing unless VO_DEMO_USERS=1
+    auth.warn_about_demo_accounts()  # outside demo mode, demo accounts can't sign in
     yield
 
 

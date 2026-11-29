@@ -27,15 +27,15 @@ def test_password_rules():
 
 
 def test_email_is_normalised():
-    auth.create_user(" Reviewer@Example.TEST ", "Rae", "reviewer", "a long enough pw")
+    auth.create_user(" Reviewer@Example.TEST ", "Rae", "reviewer", "a long enough pw", actor="test")
     assert auth.find_user("reviewer@example.test")["name"] == "Rae"
     with pytest.raises(auth.AuthError, match="already exists"):
-        auth.create_user("REVIEWER@example.test", "Other", "viewer", "a long enough pw")
+        auth.create_user("REVIEWER@example.test", "Other", "viewer", "a long enough pw", actor="test")
 
 
 def test_unknown_role_is_refused():
     with pytest.raises(auth.AuthError):
-        auth.create_user("x@example.test", "X", "owner", "a long enough pw")
+        auth.create_user("x@example.test", "X", "owner", "a long enough pw", actor="test")
 
 
 def test_seed_leaves_users_empty_when_demo_mode_is_off(monkeypatch):
@@ -194,3 +194,105 @@ def test_demo_flag_is_open_without_a_session(api, monkeypatch):
     assert api.get("/api/auth/demo").json() == {"demo": True}
     monkeypatch.delenv("VO_DEMO_USERS")
     assert api.get("/api/auth/demo").json() == {"demo": False}
+
+
+# ---------------------------------------------------------------- demo accounts outside demo mode
+
+def test_demo_accounts_are_refused_once_demo_mode_is_off(api, monkeypatch):
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    auth.seed_demo_users()
+    good = {"email": "admin@example.test", "password": "demo-password-admin"}
+    assert api.post("/api/auth/login", json=good).status_code == 200
+    monkeypatch.delenv("VO_DEMO_USERS")
+    for email in ("admin@example.test", "Reviewer@Example.test", "viewer@example.test"):
+        role = email.split("@")[0].lower()
+        refused = api.post("/api/auth/login", json={"email": email, "password": f"demo-password-{role}"})
+        assert refused.status_code == 401 and refused.json()["detail"] == "Email or password is wrong"
+    monkeypatch.setenv("VO_DEMO_USERS", "0")
+    assert api.post("/api/auth/login", json=good).status_code == 401
+
+
+def test_start_up_seeds_in_demo_mode_and_warns_about_demo_accounts_otherwise(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    with TestClient(app):  # runs the lifespan hook
+        pass
+    assert auth.find_user("admin@example.test") is not None
+    monkeypatch.delenv("VO_DEMO_USERS")
+    with caplog.at_level(logging.WARNING, logger="app.auth"), TestClient(app):
+        pass
+    assert any("demo accounts" in r.getMessage().lower() for r in caplog.records)
+
+
+# ---------------------------------------------------------------- lockout under load, and the ways back in
+
+def test_parallel_wrong_logins_record_at_most_five_failures(reviewer):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def attempt(_):
+        try:
+            auth.login(reviewer["email"], "wrong wrong wrong", "203.0.113.9", "test")
+        except auth.LockedOut:
+            return 429
+        except auth.AuthError:
+            return 401
+        return 200
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        answers = list(pool.map(attempt, range(40)))
+    failures = db.conn().execute("SELECT COUNT(*) FROM login_events WHERE email = ? AND ok = 0",
+                                 (reviewer["email"],)).fetchone()[0]
+    assert failures == 5
+    assert answers.count(401) == 5 and answers.count(429) == 35
+
+
+def _lock(api, reviewer):
+    for _ in range(5):
+        _login(api, reviewer, "wrong wrong wrong")
+    assert _login(api, reviewer).status_code == 429
+
+
+def test_an_admin_password_reset_unlocks_the_account(api, reviewer, frozen_clock):
+    _lock(api, reviewer)
+    frozen_clock.advance(seconds=1)
+    auth.set_password(reviewer["id"], "a fresh long password", actor="admin@example.test", must_change=True)
+    assert _login(api, reviewer, "a fresh long password").status_code == 200
+    assert db.conn().execute("SELECT COUNT(*) FROM login_events WHERE ok = 0").fetchone()[0] == 5  # history kept
+
+
+def test_the_unlock_script_unlocks_and_is_audited(api, reviewer, frozen_clock, capsys):
+    from scripts import unlock
+
+    _lock(api, reviewer)
+    frozen_clock.advance(seconds=1)
+    assert unlock.main(["  RAE@example.test "]) == 0
+    assert "unlocked" in capsys.readouterr().out.lower()
+    assert _login(api, reviewer).status_code == 200
+    assert db.conn().execute("SELECT COUNT(*) FROM login_events WHERE ok = 0").fetchone()[0] == 5  # history kept
+    line = db.conn().execute("SELECT actor, detail FROM audit WHERE action = 'login_unlocked'").fetchone()
+    assert line["actor"] == "cli" and "rae@example.test" in line["detail"]
+    assert [r["ok"] for r in auth.sign_ins(reviewer["email"])][:1] == [True]  # the marker is not a sign-in
+    assert len(auth.sign_ins(reviewer["email"])) == 6
+    assert unlock.main([]) == 2
+
+
+# ---------------------------------------------------------------- every change has an actor
+
+def test_actor_is_required_for_account_changes(reviewer):
+    with pytest.raises(TypeError):
+        auth.create_user("y@example.test", "Y", "viewer", "a long enough pw")
+    with pytest.raises(TypeError):
+        auth.update_user(reviewer["id"], name="R")
+    with pytest.raises(TypeError):
+        auth.set_password(reviewer["id"], "a long enough pw 2")
+
+
+def test_the_cli_create_writes_an_audit_line(monkeypatch, capsys):
+    from scripts import create_user
+
+    monkeypatch.setattr(create_user.getpass, "getpass", lambda prompt="": "a long enough pw")
+    assert create_user.main(["first@example.test", "First Admin", "admin"]) == 0
+    rows = db.conn().execute("SELECT actor, detail FROM audit WHERE action = 'user_created'").fetchall()
+    assert len(rows) == 1 and rows[0]["actor"] == "cli" and "first@example.test" in rows[0]["detail"]
+    assert not auth.find_user("first@example.test")["must_change_password"]

@@ -161,3 +161,17 @@ def test_sqlite_style_sql_is_translated_for_postgres():
     assert "AVG((result #>> '{duration_ms}')::numeric)" in sql
     assert "(result #>> '{decision,headline}')" in sql
     assert "LIKE 'V-%%'" in sql and sql.endswith("= %s")
+
+
+def test_a_users_table_from_before_must_change_password_gets_the_column():
+    from app import auth
+
+    db.conn().execute("ALTER TABLE users DROP COLUMN must_change_password")  # as an earlier version made it
+    db.conn().execute("INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at) "
+                      "VALUES ('old@example.test', 'Old', 'admin', 'x', 1, '2026-11-01', '2026-11-01')")
+    db._initialised.clear()
+    db._local.conns = {}
+    from scripts import migrate
+
+    migrate.main()  # the same path the app takes on start-up
+    assert auth.find_user("old@example.test")["must_change_password"] == 0

@@ -39,16 +39,19 @@ def signed_in_admin(request, fresh_db):
 
 
 @pytest.fixture
-def as_role(api):
-    """A client for each role, signed in for real through the login route with the CSRF header set."""
+def as_role(api, monkeypatch):
+    """A client for each role, signed in for real through the login route with the CSRF header set.
+    They are the demo accounts, which sign in only in demo mode."""
     from app import auth
+
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
 
     def sign_in(role: str):
         from fastapi.testclient import TestClient
 
         email = f"{role}@example.test"
         if auth.find_user(email) is None:
-            auth.create_user(email, f"Demo {role}", role, f"demo-password-{role}")
+            auth.create_user(email, f"Demo {role}", role, f"demo-password-{role}", actor="test")
         client = TestClient(api.app)
         response = client.post("/api/auth/login", json={"email": email, "password": f"demo-password-{role}"})
         assert response.status_code == 200, response.text
@@ -71,7 +74,7 @@ def api():
 def reviewer():
     from app import auth
 
-    user = auth.create_user("rae@example.test", "Rae Reviewer", "reviewer", "a long enough pw")
+    user = auth.create_user("rae@example.test", "Rae Reviewer", "reviewer", "a long enough pw", actor="test")
     user["password"] = "a long enough pw"
     return user
 
@@ -83,7 +86,9 @@ def frozen_clock(monkeypatch):
     from app import auth
 
     class Clock:
-        now = datetime.datetime(2026, 11, 29, 9, 0, tzinfo=datetime.timezone.utc)
+        # Later than the real clock, so accounts made before the clock froze are older than any attempt
+        # (failed sign-ins from before a password was set don't count).
+        now = datetime.datetime(2030, 1, 7, 9, 0, tzinfo=datetime.timezone.utc)
 
         def advance(self, **kwargs):
             self.now += datetime.timedelta(**kwargs)
