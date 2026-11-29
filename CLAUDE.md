@@ -12,6 +12,7 @@ The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, ca
 
 ## Working on it
 
+- Docker: `docker compose up --build` (SQLite) or `--profile full` (Postgres + S3). The image is Ubuntu 24.04 (Python 3.12), so keep code 3.12-compatible.
 - Backend: Python, FastAPI (`backend/`). Tests: `cd backend && ../.venv/bin/python -m pytest -q` (runs with `VO_LLM=off`).
 - Storage (ADR-0003): SQLite by default, Postgres with `VO_DB_URL`; files via `app/files.py` (local or S3 with `VO_FILES_URL`). Write SQL in SQLite style through `db.conn().execute`; `db.to_postgres` translates it. Writes that belong to one decision go inside `db.transaction()`. Never UPDATE or DELETE `audit`. New SQL must pass the suite on both stores: run it once more with `VO_DB_URL` set to a local Postgres.
 - Frontend: React + Vite (`frontend/`). `npm run build`; FastAPI serves `frontend/dist`. Check at 380px width.

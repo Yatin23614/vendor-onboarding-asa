@@ -1,41 +1,68 @@
-# Production-shaped storage for local development (ADR-0003): Postgres and MinIO (S3-compatible).
-# The app itself runs as usual; point it at these:
+# Run the whole app with Docker (ADR-0003 for the storage choices).
 #
-#   docker compose up -d
-#   cd backend
-#   VO_DB_URL=postgresql://vo_owner:vo_owner@localhost:5432/vo ../.venv/bin/python -m scripts.migrate
-#   psql postgresql://vo_owner:vo_owner@localhost:5432/vo -f ../deploy/postgres-roles.sql
-#   VO_DB_URL=postgresql://vo_app:change-me@localhost:5432/vo VO_DB_MIGRATE=0 \
-#   VO_FILES_URL=s3://vo-files VO_S3_ENDPOINT=http://localhost:9000 \
-#   AWS_ACCESS_KEY_ID=minio AWS_SECRET_ACCESS_KEY=minio-secret ../.venv/bin/uvicorn app.main:app --port 8000
+#   docker compose up --build                 the app alone, on SQLite: http://localhost:8000
+#   docker compose --profile full up --build  also Postgres + SeaweedFS (S3), app on http://localhost:8001
 #
+# Optional LLM: put GEMINI_API_KEY=... in a .env file next to this one (never commit it). Without a key,
+# documents are read locally and anything that can't be confirmed goes to a reviewer.
 # Demo credentials only; never use them outside your machine.
+
+x-app: &app
+  build: .
+  image: vendor-onboarding
+  restart: unless-stopped
+  environment: &app-env
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    VO_LLM: ${VO_LLM:-}
+
 services:
+  app:
+    <<: *app
+    ports: ["8000:8000"]
+    volumes: ["app-data:/data"]
+
+  # ---------------------------------------------------------------- production-shaped (profile "full")
+  app-full:
+    <<: *app
+    profiles: [full]
+    ports: ["8001:8000"]
+    volumes: ["app-full-data:/data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      s3: { condition: service_started }
+    environment:
+      <<: *app-env
+      VO_DB_URL: postgresql://vo_owner:vo_owner@postgres:5432/vo
+      VO_FILES_URL: s3://vo-files
+      VO_S3_ENDPOINT: http://s3:8333
+      VO_S3_SSE: "off"  # SeaweedFS returns server-side-encrypted files still encrypted
+      AWS_ACCESS_KEY_ID: demo
+      AWS_SECRET_ACCESS_KEY: demo-secret
+      AWS_DEFAULT_REGION: us-east-1
+
   postgres:
     image: postgres:16.4
+    profiles: [full]
     environment:
       POSTGRES_USER: vo_owner
       POSTGRES_PASSWORD: vo_owner
       POSTGRES_DB: vo
-    ports: ["5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "vo_owner", "-d", "vo"]
-      interval: 5s
-  minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio-secret
-    ports: ["9000:9000", "9001:9001"]
-    volumes: ["miniodata:/data"]
-  minio-bucket:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
-    depends_on: [minio]
-    entrypoint: >
-      /bin/sh -c "until mc alias set local http://minio:9000 minio minio-secret; do sleep 1; done;
-      mc mb --ignore-existing local/vo-files"
+      interval: 3s
+      retries: 20
+
+  # Any S3-compatible store works (AWS S3, MinIO, Garage...). SeaweedFS is used here because its images
+  # are freely published; with no identities configured it accepts any key, so keep it local.
+  s3:
+    image: chrislusf/seaweedfs:3.97
+    profiles: [full]
+    command: server -dir=/data -s3 -s3.port=8333
+    volumes: ["s3data:/data"]
+
 volumes:
+  app-data:
+  app-full-data:
   pgdata:
-  miniodata:
+  s3data:

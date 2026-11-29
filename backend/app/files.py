@@ -1,7 +1,7 @@
 """File bytes, named by their sha256 (ADR-0003): uploaded PDFs, ELA pictures, registry snapshots.
 
 A local folder by default (backend/var, the same layout as before). Set VO_FILES_URL=s3://bucket for
-S3 or MinIO (VO_S3_ENDPOINT for MinIO's address). Content addressing means a resubmitted document is
+S3 or any S3-compatible store such as MinIO or SeaweedFS (VO_S3_ENDPOINT for its address). Content addressing means a resubmitted document is
 stored once, and a key never changes meaning.
 
 The database stores keys ("uploads/<sha>.pdf"), never bytes. Files are written before the database
@@ -15,6 +15,19 @@ from pathlib import Path
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+class CorruptFile(IOError):
+    pass
+
+
+def _verified(key: str, data: bytes | None) -> bytes | None:
+    """A key named by its content's sha256 must get those exact bytes back. A store that changes them
+    (seen: an S3-compatible server returning its encrypted form) fails loudly, never feeds garbage on."""
+    stem = Path(key).stem
+    if data is not None and len(stem) == 64 and sha256(data) != stem:
+        raise CorruptFile(f"{key}: the file store returned different bytes from the ones stored")
+    return data
 
 
 class LocalFiles:
@@ -37,7 +50,7 @@ class LocalFiles:
 
     def get(self, key: str) -> bytes | None:
         path = self._path(key)
-        return path.read_bytes() if path.exists() else None
+        return _verified(key, path.read_bytes()) if path.exists() else None
 
     def exists(self, key: str) -> bool:
         return self._path(key).exists()
@@ -53,17 +66,25 @@ class S3Files:
         self.bucket, self.prefix = bucket, prefix.strip("/")
         self.s3 = boto3.client("s3", endpoint_url=endpoint)
         self.cache = cache
+        # Encryption at rest by the store. On by default (AWS S3); VO_S3_SSE=off for stores that
+        # don't handle it correctly (SeaweedFS returned the encrypted bytes).
+        sse = os.environ.get("VO_S3_SSE", "AES256")
+        self.extra = {} if sse.lower() in ("", "off", "none") else {"ServerSideEncryption": sse}
+        try:
+            self.s3.head_bucket(Bucket=bucket)
+        except Exception:  # first start against a fresh store: make the bucket
+            self.s3.create_bucket(Bucket=bucket)
 
     def _key(self, key: str) -> str:
         return f"{self.prefix}/{key}" if self.prefix else key
 
     def put(self, key: str, data: bytes) -> None:
         if not self.exists(key):
-            self.s3.put_object(Bucket=self.bucket, Key=self._key(key), Body=data, ServerSideEncryption="AES256")
+            self.s3.put_object(Bucket=self.bucket, Key=self._key(key), Body=data, **self.extra)
 
     def get(self, key: str) -> bytes | None:
         try:
-            return self.s3.get_object(Bucket=self.bucket, Key=self._key(key))["Body"].read()
+            return _verified(key, self.s3.get_object(Bucket=self.bucket, Key=self._key(key))["Body"].read())
         except self.s3.exceptions.NoSuchKey:
             return None
 

@@ -83,6 +83,13 @@ def test_file_keys_cannot_escape_the_store():
         files.store().put("../outside.txt", b"x")
 
 
+def test_a_store_that_returns_different_bytes_is_caught():
+    key = files.put(b"%PDF-1.4 genuine", "uploads", "pdf")
+    files.store().local_path(key).write_bytes(b"scrambled")  # what a misbehaving store hands back
+    with pytest.raises(files.CorruptFile):
+        files.get(key)
+
+
 def test_s3_file_store(monkeypatch, tmp_path):
     moto = pytest.importorskip("moto")
     import boto3

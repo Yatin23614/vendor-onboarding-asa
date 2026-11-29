@@ -6,7 +6,35 @@ A vendor sends a form and their documents. The process reads the documents, chec
 
 All companies, people, tax IDs and bank accounts are invented.
 
-## Run it
+## Run it with Docker (any system)
+
+You need only Docker (Docker Desktop on Windows and macOS). It builds the interface, installs Python, Tesseract OCR and every model, and starts the app:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8000. Data is kept in a Docker volume, so it survives restarts.
+
+Optional LLM: create a file named `.env` next to `docker-compose.yml` containing `GEMINI_API_KEY=your-key`. Without a key, documents are still read locally (text and OCR), and anything that can't be confirmed goes to a reviewer. The image ships with the recorded LLM readings of the sample documents, so even with a free-tier key the demo makes almost no LLM calls.
+
+The production-shaped setup (Postgres for the records, an S3-compatible store for the files) is one flag away, on http://localhost:8001:
+
+```bash
+docker compose --profile full up --build
+```
+
+Without Compose:
+
+```bash
+docker build -t vendor-onboarding .
+```
+
+```bash
+docker run -p 8000:8000 -v vo-data:/data vendor-onboarding
+```
+
+## Run it without Docker
 
 You need Python 3.12+ and Node 20+.
 
@@ -48,20 +76,16 @@ cd backend && ../.venv/bin/python -m pytest -q
 
 ### Production storage (optional)
 
-The demo keeps everything in one SQLite file. For a real team, the same code runs on Postgres for the records and S3 or MinIO for the files (ADR-0003). `docker-compose.yml` starts both locally and its header lists the exact commands. In short:
+The demo keeps everything in one SQLite file. For a real team, the same code runs on Postgres for the records and any S3-compatible store for the files (ADR-0003). `docker compose --profile full up` runs all of it (above). To run the app outside Docker against those stores:
 
 ```bash
 pip install -r backend/requirements-prod.txt
 ```
 
-```bash
-docker compose up -d
-```
-
-Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and `VO_S3_ENDPOINT` (MinIO). To run the tests on Postgres:
+Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store other than AWS, `VO_S3_ENDPOINT`. To run the tests on Postgres:
 
 ```bash
-cd backend && VO_DB_URL=postgresql://vo_owner:vo_owner@localhost:5432/vo ../.venv/bin/python -m pytest -q
+cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.venv/bin/python -m pytest -q
 ```
 
 ## The process
@@ -203,7 +227,7 @@ backend/
     names.py      company-name comparison
     registry.py   tax registry, sanctions list (with snapshots), vendor master
     db.py         system of record: SQLite or Postgres, transactions, hash-chained audit
-    files.py      file store: local folder or S3/MinIO, named by content
+    files.py      file store: local folder or S3, named and checked by content
     analytics.py  Parquet export and DuckDB history
     confirm.py    when a local reading can be trusted without the LLM
     main.py       the API, and serves the built frontend
@@ -217,5 +241,6 @@ frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step
 docs/adr/             architecture decisions (local-first reading, storage, interface)
 deploy/               Postgres role for the app (audit is insert-only)
-docker-compose.yml    Postgres + MinIO for production-shaped local runs
+Dockerfile            one image: interface, API, Tesseract, models
+docker-compose.yml    the app alone (SQLite), or with Postgres + S3 (--profile full)
 ```

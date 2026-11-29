@@ -43,3 +43,15 @@ jobs:
         working-directory: frontend
       - run: python3 scripts/contrast.py
         working-directory: frontend
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t vendor-onboarding .
+      - run: docker run --rm vendor-onboarding python -m pytest -q
+      - name: The app starts and answers
+        run: |
+          docker run -d --name vo -p 8000:8000 vendor-onboarding
+          for i in $(seq 1 30); do curl -fs localhost:8000/api/health && break; sleep 1; done
+          curl -fs -X POST localhost:8000/api/runs/sample/01_happy_india
