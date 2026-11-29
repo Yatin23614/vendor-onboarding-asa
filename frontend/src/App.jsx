@@ -51,7 +51,7 @@ function UserMenu() {
 
   if (!user) return null
   return (
-    <div className="user-menu" ref={box} onBlur={(e) => !box.current.contains(e.relatedTarget) && setOpen(false)}>
+    <div className="user-menu" ref={box} onBlur={(e) => e.relatedTarget && !box.current.contains(e.relatedTarget) && setOpen(false)}>
       <button className="user-button" ref={button} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="user-name">{user.name}</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"

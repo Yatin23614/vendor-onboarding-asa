@@ -11,11 +11,13 @@ THEMES = {
         "glass": ((255, 255, 255), 0.58),
         "field": ["#e7edf7", "#f4eef6", "#e6f3ef", "#b9cdf5", "#f3c9dd", "#bde9da"],  # base stops + blob peaks
         "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
+        "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
     },
     "dark": {
         "glass": ((32, 37, 52), 0.55),
         "field": ["#0d1220", "#161327", "#0d1c1b", "#1c2a5c", "#3a1d3a", "#11403a"],
         "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
+        "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
     },
 }
 
@@ -46,6 +48,13 @@ def main():
                         for field in t["field"])
             worst_all = min(worst_all, worst)
             print(f"{theme:5} {name:6} on glass: worst {worst:.2f}:1 {'ok' if worst >= 4.5 else 'TOO LOW'}")
+    # Text on the solid surfaces (content, inputs, the demo account buttons).
+    for theme, t in THEMES.items():
+        for sname, bg in t["surface"].items():
+            for name, text in t["text"].items():
+                r = ratio(rgb(text), rgb(bg))
+                worst_all = min(worst_all, r)
+                print(f"{theme:5} {name:6} on {sname}: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
     raise SystemExit(0 if worst_all >= 4.5 else 1)
 
 
