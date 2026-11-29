@@ -13,7 +13,7 @@ function agent(ua) {
   return os ? `${browser} on ${os}` : browser
 }
 
-function ChangePassword() {
+function ChangePassword({ onChanged }) {
   const [f, setF] = useState({ current: '', next: '', again: '' })
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
@@ -27,9 +27,9 @@ function ChangePassword() {
     setBusy(true); setError(null)
     try {
       await api.changePassword(f.current, f.next)
-      setF({ current: '', next: '', again: '' }); setDone(true)
-    } catch (e) { setError(e.message) }
-    setBusy(false)
+      setF({ current: '', next: '', again: '' }); setDone(true); setBusy(false)
+      await onChanged?.()
+    } catch (e) { setError(e.message); setBusy(false) }
   }
 
   return (
@@ -50,18 +50,28 @@ function ChangePassword() {
 }
 
 export default function Account() {
-  const { user, signOut } = useAuth()
+  const { user, forget, check } = useAuth()
   const navigate = useNavigate()
   const [signIns, setSignIns] = useState(null)
   const [error, setError] = useState(null)
+  const temporary = !!user?.must_change_password
 
-  useEffect(() => { api.signIns().then(setSignIns).catch((e) => setError(e.message)) }, [])
+  // With a temporary password the server answers only the password change, so wait until it's done.
+  useEffect(() => {
+    if (!temporary) api.signIns().then(setSignIns).catch((e) => setError(e.message))
+  }, [temporary])
+
+  async function changed() {
+    if (!temporary) return
+    await check()  // the server has lifted the block; /me says so
+    navigate('/', { replace: true })
+  }
 
   async function everywhere() {
     setError(null)
     try {
       await api.logoutAll()
-      await signOut()
+      forget()
       navigate('/login')
     } catch (e) { setError(e.message) }
   }
@@ -70,9 +80,15 @@ export default function Account() {
     <div className="page narrow">
       <h1>Your account</h1>
       <p className="lede">{user?.name} · {user?.email} · {user?.role}</p>
+      {temporary && (
+        <section className="panel notice" role="alert">
+          <h2>Choose a new password before you go on</h2>
+          <p>An admin set your current password, so it is only temporary. Pick one only you know. The rest of the app opens once it is changed.</p>
+        </section>
+      )}
 
       <div className="account-grid">
-        <ChangePassword />
+        <ChangePassword onChanged={changed} />
 
         <section className="panel account-form">
           <h2>Sessions</h2>
@@ -82,7 +98,7 @@ export default function Account() {
         </section>
       </div>
 
-      <section className="panel signins">
+      {!temporary && <section className="panel signins">
         <h2>Recent sign-ins</h2>
         {!signIns && !error && <p className="muted">Loading…</p>}
         {signIns?.length === 0 && <p className="muted">No sign-ins yet.</p>}
@@ -95,7 +111,7 @@ export default function Account() {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </div>
   )
 }

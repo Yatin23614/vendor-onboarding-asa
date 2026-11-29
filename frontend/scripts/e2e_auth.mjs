@@ -21,16 +21,28 @@ const check = (name, ok, detail = '') => {
 
 const browser = await chromium.launch()
 const consoleErrors = []
+const strayResponses = []
 
+// Every refused request (4xx/5xx) a page makes must be one its step expects, for example the 401 from
+// /api/auth/me before signing in. `allow(status, path)` adds one; anything else fails the run.
 async function newPage(viewport = { width: 1100, height: 800 }) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
+  const expected = [[401, /^\/api\/auth\/me$/]]
+  const allow = (status, pathPattern) => expected.push([status, pathPattern])
+  page.on('response', (r) => {
+    if (r.status() < 400) return
+    const where = new URL(r.url()).pathname
+    if (!expected.some(([status, pattern]) => status === r.status() && pattern.test(where))) {
+      strayResponses.push(`${r.status()} ${r.request().method()} ${where}`)
+    }
+  })
   page.on('console', (m) => {
-    // The 401 for "not signed in yet" and the wrong-password 401 and the other refused requests we trigger on purpose are expected network noise.
-    if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) consoleErrors.push(m.text())
+    // The browser logs each refused request as "status of 4xx"; the response check above judges those.
+    if (m.type() === 'error' && !/status of [45]\d\d/.test(m.text())) consoleErrors.push(m.text())
   })
   page.on('pageerror', (e) => consoleErrors.push(String(e)))
-  return { context, page }
+  return { context, page, allow }
 }
 
 async function signIn(page, who, password = `demo-password-${who}`) {
@@ -44,6 +56,9 @@ check('safeNext rejects //evil', safeNext('//evil.example') === '/')
 check('safeNext rejects https', safeNext('https://evil.example') === '/')
 check('safeNext null', safeNext(null) === '/')
 check('safeNext keeps a path', safeNext('/runs/R-1') === '/runs/R-1')
+check('safeNext rejects a tab', safeNext('/\t/evil.example') === '/')
+check('safeNext rejects a newline', safeNext('/runs\nx') === '/')
+check('safeNext rejects a NUL', safeNext('/runs\u0000') === '/')
 
 // a run to look at, made by the reviewer through the API
 let runId
@@ -63,7 +78,7 @@ check('made a run to look at', !!runId)
 
 // signed out -> login with next, then back
 {
-  const { context, page } = await newPage()
+  const { context, page, allow } = await newPage()
   await page.goto(`${BASE}/runs/${runId}`)
   await page.waitForURL(/\/login\?next=/)
   check('signed out lands on login with next',
@@ -105,6 +120,7 @@ check('made a run to look at', !!runId)
   check('Escape returns focus to the trigger', await trigger.evaluate((el) => el === document.activeElement))
 
   // expired session while viewing a run
+  allow(401, /^\/api\//)
   await page.goto(`${BASE}/runs/${runId}`)
   await page.getByRole('heading', { level: 1 }).first().waitFor()
   execFileSync(PY, ['-c',
@@ -215,7 +231,8 @@ check('made a run to look at', !!runId)
 
 // wrong password, demo fill, 380px
 {
-  const { context, page } = await newPage({ width: 380, height: 800 })
+  const { context, page, allow } = await newPage({ width: 380, height: 800 })
+  allow(401, /^\/api\/auth\/login$/)
   await page.goto(`${BASE}/login`)
   await signIn(page, 'viewer', 'not-the-password')
   await page.getByText('Email or password is wrong').waitFor()
@@ -229,7 +246,10 @@ check('made a run to look at', !!runId)
 
 // users page: add a user, last-admin refusal, temporary password
 {
-  const { context, page } = await newPage()
+  const { context, page, allow } = await newPage()
+  allow(422, /^\/api\/users$/)           // the password rule
+  allow(409, /^\/api\/users$/)           // the duplicate email
+  allow(409, /^\/api\/users\/\d+$/)      // the last admin
   await page.goto(`${BASE}/login`)
   await signIn(page, 'admin')
   await page.waitForURL(`${BASE}/`)
@@ -255,15 +275,29 @@ check('made a run to look at', !!runId)
   await page.getByText('An account with this email already exists').waitFor()
   check('duplicate email shows the server message', true)
 
-  // the new person can sign in with the temporary password
+  // the new person signs in with the temporary password and must choose their own first
   {
     const other = await newPage()
+    other.allow(401, /^\/api\/auth\/me$/)
     await other.page.goto(`${BASE}/login`)
     await signIn(other.page, 'new.viewer', 'first-temporary-pass')
+    await other.page.waitForURL(`${BASE}/account`)
+    check('new viewer with a temporary password lands on /account', true)
+    await other.page.getByText('Choose a new password before you go on').waitFor()
+    check('the account page says why', true)
+    await other.page.goto(`${BASE}/models`)
+    await other.page.waitForURL(`${BASE}/account`)
+    check('other pages send them back to /account', true)
+    await other.page.getByLabel('Current password').fill('first-temporary-pass')
+    await other.page.getByLabel('New password', { exact: true }).fill('my-own-long-password')
+    await other.page.getByLabel('Repeat new password').fill('my-own-long-password')
+    await other.page.getByRole('button', { name: 'Change password' }).click()
     await other.page.waitForURL(`${BASE}/`)
-    check('new viewer can sign in', true)
+    await other.page.getByRole('heading', { level: 1 }).first().waitFor()
+    check('after changing it they reach the dashboard', (await other.page.getByRole('link', { name: 'Dashboard' }).count()) >= 1)
 
     // admin sets a new temporary password: the old one stops working
+    other.allow(401, /^\/api\//)  // their open dashboard is signed out
     await row.getByRole('button', { name: 'Set temporary password' }).click()
     await row.getByLabel('New temporary password').fill('second-temporary-pass')
     await row.getByRole('button', { name: 'Save password' }).click()
@@ -292,12 +326,24 @@ check('made a run to look at', !!runId)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check('no horizontal scroll at 380px on /users', over <= 0, `overflow ${over}`)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/users-380.png`, fullPage: true })
+
+  // with a second admin, demoting yourself takes effect at once: no Users link, no users page
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await row.getByLabel('Role for new.viewer@example.test').selectOption('admin')
+  await page.waitForFunction(() => [...document.querySelectorAll('tr')].some((r) =>
+    r.textContent.includes('new.viewer@example.test') && r.querySelector('select')?.value === 'admin'))
+  await mine.getByLabel('Role for admin@example.test').selectOption('reviewer')
+  await page.getByText("Your role can't open this page").waitFor()
+  check('demoting yourself closes the users page', true)
+  check('demoting yourself removes the Users link', (await page.getByRole('link', { name: 'Users' }).count()) === 0)
   await context.close()
 }
 
 // account page: failed attempt listed, mismatch checked in the browser, sign out everywhere
 {
   const a = await newPage()
+  a.allow(401, /^\/api\/auth\/login$/)       // the wrong password
+  a.allow(400, /^\/api\/account\/password$/)  // the wrong current password
   await a.page.goto(`${BASE}/login`)
   await signIn(a.page, 'viewer', 'not-the-password')
   await a.page.getByText('Email or password is wrong').waitFor()
@@ -333,6 +379,7 @@ check('made a run to look at', !!runId)
   check('no horizontal scroll at 380px on /account', over <= 0, `overflow ${over}`)
   if (process.env.SHOTS) await a.page.screenshot({ path: `${process.env.SHOTS}/account-380.png`, fullPage: true })
 
+  b.allow(401, /^\/api\//)  // the other browser's open dashboard is signed out
   await a.page.getByRole('button', { name: 'Sign out everywhere' }).click()
   await a.page.waitForURL(/\/login/)
   check('sign out everywhere signs this browser out', true)
@@ -345,6 +392,7 @@ check('made a run to look at', !!runId)
 
 await browser.close()
 check('no console errors', consoleErrors.length === 0, JSON.stringify(consoleErrors))
+check('no unexpected refused requests', strayResponses.length === 0, JSON.stringify(strayResponses))
 if (failures.length) {
   console.log(`\n${failures.length} failed: ${failures.join(', ')}`)
   process.exit(1)

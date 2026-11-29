@@ -34,6 +34,7 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     ...state,
+    check,
     signIn: async (email, password) => {
       const body = await api.login(email, password)
       setCsrf(body.csrf)
@@ -44,7 +45,9 @@ export function AuthProvider({ children }) {
       await api.logout().catch(() => null)
       apply(null)
     },
-  }), [state, apply])
+    // The session already ended on the server (sign out everywhere): forget it here without asking again.
+    forget: () => apply(null),
+  }), [state, apply, check])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
@@ -57,6 +60,8 @@ export function RequireRole({ min, children }) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`/login?next=${next}`} replace />
   }
+  // A password an admin set must be replaced first; the server refuses everything else until then.
+  if (user.must_change_password && location.pathname !== '/account') return <Navigate to="/account" replace />
   if (!can(user, min)) {
     return (
       <div className="page narrow">

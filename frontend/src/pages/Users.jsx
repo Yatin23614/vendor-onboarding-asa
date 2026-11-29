@@ -11,7 +11,7 @@ function seen(iso) {
 }
 
 function UserRow({ u, onChanged }) {
-  const { user: me } = useAuth()
+  const { user: me, check } = useAuth()
   const [error, setError] = useState(null)
   const [note, setNote] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -22,7 +22,15 @@ function UserRow({ u, onChanged }) {
   // The select and box are controlled by the server's copy, so a refused change snaps back by itself.
   async function change(body) {
     setBusy(true); setError(null); setNote(null)
-    try { await api.updateUser(u.id, body); await onChanged() } catch (e) { setError(e.message) }
+    try {
+      const after = await api.updateUser(u.id, body)
+      // Your own row: refresh who you are first. If you are no longer an active admin, this page closes.
+      if (u.id === me?.id) {
+        await check()
+        if (after.role !== 'admin' || !after.active) return
+      }
+      await onChanged()
+    } catch (e) { setError(e.message) }
     setBusy(false)
   }
 
@@ -122,7 +130,8 @@ function AddUser({ onAdded }) {
 export default function Users() {
   const [users, setUsers] = useState(null)
   const [error, setError] = useState(null)
-  const load = useCallback(() => api.users().then(setUsers).catch((e) => setError(e.message)), [])
+  const load = useCallback(() => api.users().then((list) => { setUsers(list); setError(null) })
+    .catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
 
   return (
