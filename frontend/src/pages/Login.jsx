@@ -58,10 +58,10 @@ export default function Login() {
             <ul>
               {DEMO.map(([role, mail, pass]) => (
                 <li key={mail}>
-                  <button type="button" className="button" onClick={() => { setEmail(mail); setPassword(pass) }}>
-                    {role}
+                  <button type="button" className="demo-account" onClick={() => { setEmail(mail); setPassword(pass) }}>
+                    <span className="demo-role">{role}</span>
+                    <span className="demo-mail">{mail}</span>
                   </button>
-                  <span className="muted small">{mail}</span>
                 </li>
               ))}
             </ul>

@@ -37,12 +37,13 @@ function UserMenu() {
   const { user, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const box = useRef(null)
+  const button = useRef(null)
   const navigate = useNavigate()
 
   useEffect(() => {
     if (!open) return
     const away = (e) => !box.current?.contains(e.target) && setOpen(false)
-    const esc = (e) => e.key === 'Escape' && setOpen(false)
+    const esc = (e) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus() } }
     document.addEventListener('mousedown', away)
     document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
@@ -50,17 +51,17 @@ function UserMenu() {
 
   if (!user) return null
   return (
-    <div className="user-menu" ref={box}>
-      <button className="user-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="user-menu" ref={box} onBlur={(e) => !box.current.contains(e.relatedTarget) && setOpen(false)}>
+      <button className="user-button" ref={button} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="user-name">{user.name}</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"
              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className="menu">
           <p className="menu-who small muted">{user.email} · {user.role}</p>
-          <button role="menuitem" onClick={() => { setOpen(false); navigate('/account') }}>Account</button>
-          <button role="menuitem" onClick={async () => { setOpen(false); await signOut(); navigate('/login') }}>Sign out</button>
+          <button onClick={() => { setOpen(false); navigate('/account') }}>Account</button>
+          <button onClick={async () => { setOpen(false); await signOut(); navigate('/login') }}>Sign out</button>
         </div>
       )}
     </div>

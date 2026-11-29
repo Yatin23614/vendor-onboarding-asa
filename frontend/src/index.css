@@ -157,8 +157,15 @@ a { color: var(--action); }
 .login-card .button { width: 100%; }
 .demo-accounts { border-top: 1px solid var(--line); padding-top: 14px; }
 .demo-accounts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
-.demo-accounts li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.demo-accounts .button { min-height: 40px; min-width: 96px; }
+.demo-accounts li { display: block; }
+.demo-account {
+  width: 100%; min-height: 56px; padding: 8px 16px; border: 0; border-radius: var(--r-row);
+  background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer;
+  display: grid; justify-items: start; gap: 0; text-align: left;
+}
+.demo-account:hover { filter: brightness(0.96); }
+.demo-role { font-weight: 650; }
+.demo-mail { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .notice { padding: 28px 24px; display: grid; gap: 8px; justify-items: start; }
 .user-menu { position: relative; }
 .user-button {

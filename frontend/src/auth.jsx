@@ -17,7 +17,10 @@ export function AuthProvider({ children }) {
     setState((s) => ({ user: body?.user || null, demo: body ? !!body.demo : s.demo, loading: false }))
   }, [])
 
-  const check = useCallback(() => api.me().then(apply).catch(() => apply(null)), [apply])
+  // Only a 401 signs the person out (the api handler does that). A network blip or a 500 keeps the session.
+  const check = useCallback(() => api.me().then(apply).catch(() => {
+    setState((s) => (s.loading ? { ...s, loading: false } : s))
+  }), [apply])
 
   useEffect(() => {
     onSignedOut(() => apply(null))

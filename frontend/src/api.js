@@ -13,7 +13,9 @@ async function request(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && signedOutHandler) signedOutHandler()
     const detail = body?.detail
-    throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`)
+    const error = new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`)
+    error.status = response.status
+    throw error
   }
   return body
 }
