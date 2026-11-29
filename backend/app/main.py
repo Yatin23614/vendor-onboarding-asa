@@ -1,6 +1,9 @@
 import asyncio
+import datetime
 import json
+import os
 import re
+from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
@@ -11,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, files, pipeline, risk, samples, timing
+from app import db, extract, files, pipeline, risk, samples, timing
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -292,6 +295,66 @@ def models():
             entry["drift"] = _risk_drift(card, live_risk)
         out.append(entry)
     return out
+
+
+RECENT_CALLS = 20  # health is judged on the latest calls, so an outage shows within minutes
+
+
+def _quantile(values: list[int], q: float) -> int | None:
+    if not values:
+        return None
+    values = sorted(values)
+    return values[min(len(values) - 1, int(q * len(values)))]
+
+
+def _price(name: str) -> float | None:
+    """Price per million tokens, from the environment. Never hard-coded: providers change prices often."""
+    try:
+        return float(os.environ[name])
+    except (KeyError, ValueError):
+        return None
+
+
+@app.get("/api/llm")
+def llm_health(days: int = 7):
+    """How the LLM reader is doing: failures, speed, tokens, cost. A failed call doesn't stop a run (the
+    local reader takes over), so without this an outage would go unnoticed."""
+    since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).isoformat()
+    rows = [dict(r) for r in db.conn().execute(
+        "SELECT * FROM llm_calls WHERE at >= ? ORDER BY id DESC", (since,)).fetchall()]
+    ok = [r for r in rows if r["outcome"] == "ok"]
+    recent = rows[:RECENT_CALLS]
+    recent_failures = sum(r["outcome"] != "ok" for r in recent)
+    if not recent:
+        status = "no calls yet"
+    elif recent_failures / len(recent) >= 0.5:
+        status = "failing"
+    elif recent_failures / len(recent) >= 0.1:
+        status = "degraded"
+    else:
+        status = "healthy"
+    tokens_in = sum(r["prompt_tokens"] or 0 for r in ok)
+    tokens_out = sum(r["completion_tokens"] or 0 for r in ok)
+    price_in, price_out = _price("VO_LLM_PRICE_IN_PER_MTOK"), _price("VO_LLM_PRICE_OUT_PER_MTOK")
+    cost = (tokens_in * price_in + tokens_out * price_out) / 1e6 if price_in is not None and price_out is not None else None
+    failures = [r for r in rows if r["outcome"] != "ok"]
+    durations = [r["duration_ms"] for r in ok]
+    return {
+        "days": days, "status": status, "calls": len(rows), "ok": len(ok),
+        "failure_rate": round(len(failures) / len(rows), 3) if rows else None,
+        "recent": {"calls": len(recent), "failures": recent_failures},
+        "failures_by_outcome": dict(sorted(Counter(r["outcome"] for r in failures).items())),
+        "last_failure": {"at": failures[0]["at"], "outcome": failures[0]["outcome"]} if failures else None,
+        "retried_calls": sum(r["attempts"] > 1 for r in rows),
+        "median_ms": _quantile(durations, 0.5), "p95_ms": _quantile(durations, 0.95),
+        "tokens_per_call": {"in": round(tokens_in / len(ok)) if ok else None,
+                            "out": round(tokens_out / len(ok)) if ok else None},
+        "cost": round(cost, 4) if cost is not None else None,
+        "currency": os.environ.get("VO_LLM_PRICE_CURRENCY", "USD"),
+        "cost_per_call": round(cost / len(ok), 6) if cost is not None and ok else None,
+        "prompt_versions": dict(Counter(r["prompt_version"] for r in rows)),
+        "current_prompt_version": extract.prompt_version(),
+    }
 
 
 def _risk_drift(card, live: list[dict]) -> dict:

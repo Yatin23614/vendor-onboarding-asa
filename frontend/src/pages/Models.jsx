@@ -13,8 +13,12 @@ const SHOWN_METRICS = {
 
 export default function Models() {
   const [models, setModels] = useState(null)
+  const [llm, setLlm] = useState(null)
   const [error, setError] = useState(null)
-  useEffect(() => { api.models().then(setModels).catch((e) => setError(e.message)) }, [])
+  useEffect(() => {
+    api.models().then(setModels).catch((e) => setError(e.message))
+    api.llm().then(setLlm).catch(() => setLlm(null))  // the cards still show if this fails
+  }, [])
   if (error) return <p className="empty">Couldn't load the models: {error}</p>
   if (!models) return <p className="empty">Loading…</p>
 
@@ -26,6 +30,7 @@ export default function Models() {
         reject a vendor: the rules do that, so every decision can be traced to a rule.
       </p>
       <div className="models">
+        {llm && <LlmReader h={llm} />}
         {models.map((m) => (
           <article key={m.name} className="model">
             <header>
@@ -62,6 +67,44 @@ export default function Models() {
         ))}
       </div>
     </div>
+  )
+}
+
+const LLM_STATUS = {
+  healthy: ['Healthy', 'live'], degraded: ['Some calls failing', 'degraded'], failing: ['Failing', 'failing'],
+  'no calls yet': ['No calls yet', 'off'],
+}
+const OUTCOME_WORDS = {
+  rate_limited: 'rate limited', server_error: 'server error', client_error: 'refused (key or request)',
+  timeout: 'timed out', network: 'network error', bad_answer: 'answer not JSON', unusable: 'unknown document type',
+}
+
+function LlmReader({ h }) {
+  const [label, tone] = LLM_STATUS[h.status] || [h.status, 'off']
+  const failures = Object.entries(h.failures_by_outcome).map(([k, n]) => `${OUTCOME_WORDS[k] || k} (${n})`).join('; ')
+  return (
+    <article className="model">
+      <header>
+        <h2>LLM reader</h2>
+        <span className={`status status-${tone}`}>{label}</span>
+      </header>
+      <p>
+        Reads the documents that the local readers can't confirm. When a call fails, the run carries on with the local
+        reader, so a vendor never sees it. This is where it shows.
+      </p>
+      <dl className="facts compact">
+        <dt>Calls, last {h.days} days</dt>
+        <dd>{h.calls ? `${h.calls} (${Math.round((1 - h.failure_rate) * 1000) / 10}% answered)` : 'None yet'}</dd>
+        {h.recent.calls > 0 && (<><dt>Latest {h.recent.calls} calls</dt><dd>{h.recent.failures} failed</dd></>)}
+        {failures && (<><dt>Why calls failed</dt><dd>{failures}</dd></>)}
+        {h.retried_calls > 0 && (<><dt>Needed a retry</dt><dd>{h.retried_calls}</dd></>)}
+        {h.median_ms != null && (<><dt>Time per call</dt><dd>{(h.median_ms / 1000).toFixed(1)} s typical, {(h.p95_ms / 1000).toFixed(1)} s slowest 5%</dd></>)}
+        {h.tokens_per_call.in != null && (<><dt>Tokens per call</dt><dd>{h.tokens_per_call.in} in, {h.tokens_per_call.out} out</dd></>)}
+        <dt>Cost</dt>
+        <dd>{h.cost != null ? `${h.cost} ${h.currency} (${h.cost_per_call} per call)` : 'Set VO_LLM_PRICE_IN_PER_MTOK and VO_LLM_PRICE_OUT_PER_MTOK to see it'}</dd>
+        <dt>Prompt version</dt><dd>{h.current_prompt_version}</dd>
+      </dl>
+    </article>
   )
 }
 

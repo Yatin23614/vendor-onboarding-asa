@@ -1,5 +1,5 @@
 {
- "4da9bd5800ad6292dc533b5efff5eaffe7f55f0a0aa8514fb8e16fbd5b413602:gemini-3.5-flash-lite": {
+ "4da9bd5800ad6292dc533b5efff5eaffe7f55f0a0aa8514fb8e16fbd5b413602:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
@@ -12,7 +12,7 @@
   "readable": true,
   "notes": "Bank confirmation letter for account holder BRIGHTLINE LOGISTICS PRIVATE LIMITED."
  },
- "3b6fe116f3bc15544e1b5684ff9a8cc1d16344d4becfd9d488215046b49c834d:gemini-3.5-flash-lite": {
+ "3b6fe116f3bc15544e1b5684ff9a8cc1d16344d4becfd9d488215046b49c834d:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
@@ -24,7 +24,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate for BRIGHTLINE LOGISTICS PRIVATE LIMITED"
  },
- "2db3e4b583bd4e2fb2eb04cbfe5b89a8fa4bd2fb0b766de7bdd2a40fa86f0b9d:gemini-3.5-flash-lite": {
+ "2db3e4b583bd4e2fb2eb04cbfe5b89a8fa4bd2fb0b766de7bdd2a40fa86f0b9d:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "27AAPCB4821K1ZC",
@@ -38,7 +38,7 @@
   "readable": true,
   "notes": "GST registration certificate."
  },
- "d423a726e1a929c46e4f2bdabf19fdf874c505272c5a5e9764731f52add51abb:gemini-3.5-flash-lite": {
+ "d423a726e1a929c46e4f2bdabf19fdf874c505272c5a5e9764731f52add51abb:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "insurance_certificate",
   "fields": {
    "insured_name": "Brightline Logistics Private Limited",
@@ -51,7 +51,7 @@
   "readable": true,
   "notes": "Extracted from synthetic insurance certificate."
  },
- "390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a:gemini-3.5-flash-lite": {
+ "390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Nordwerk Software GmbH",
@@ -64,7 +64,7 @@
   "readable": true,
   "notes": "Bank confirmation letter from Elbufer Handelsbank AG"
  },
- "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d:gemini-3.5-flash-lite": {
+ "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "Nordwerk Software GmbH",
@@ -76,7 +76,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate for Nordwerk Software GmbH."
  },
- "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0:gemini-3.5-flash-lite": {
+ "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "DE814620937",
@@ -88,7 +88,7 @@
   "readable": true,
   "notes": "Synthetic VAT registration certificate"
  },
- "280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684:gemini-3.5-flash-lite": {
+ "280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Mr Jason Patel",
@@ -101,7 +101,7 @@
   "readable": true,
   "notes": "Bank confirmation letter for personal current account."
  },
- "76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff:gemini-3.5-flash-lite": {
+ "76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Kestrel Facility Services Ltd",
@@ -115,7 +115,7 @@
   "readable": true,
   "notes": "Synthetic bank letter for Kestrel Facility Services Ltd."
  },
- "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7:gemini-3.5-flash-lite": {
+ "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "KESTREL FACILITY SERVICES LIMITED",
@@ -127,7 +127,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate specimen."
  },
- "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec:gemini-3.5-flash-lite": {
+ "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "insurance_certificate",
   "fields": {
    "insured_name": "Kestrel Facility Services Ltd",
@@ -140,7 +140,7 @@
   "readable": true,
   "notes": "Valid insurance certificate."
  },
- "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce:gemini-3.5-flash-lite": {
+ "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "GB 284 9175 18",
@@ -152,7 +152,7 @@
   "readable": true,
   "notes": "Synthetic VAT registration certificate from HM Revenue & Customs."
  },
- "9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601:gemini-3.5-flash-lite": {
+ "9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Alpenblick Consulting GmbH",
@@ -165,7 +165,7 @@
   "readable": true,
   "notes": "Synthetic bank account confirmation document."
  },
- "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f:gemini-3.5-flash-lite": {
+ "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "Alpenblick Consulting GmbH",
@@ -177,7 +177,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate for Alpenblick Consulting GmbH."
  },
- "0c5df3625223e1a0c00b1bbc94aa2c23759a8b4ceda240bf2b3f2adf58af8b17:gemini-3.5-flash-lite": {
+ "0c5df3625223e1a0c00b1bbc94aa2c23759a8b4ceda240bf2b3f2adf58af8b17:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "DE293577185",
@@ -189,7 +189,7 @@
   "readable": true,
   "notes": "VAT registration certificate containing legal name, tax ID, address, and issue date."
  },
- "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca:gemini-3.5-flash-lite": {
+ "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "GB331840675",
@@ -201,7 +201,7 @@
   "readable": true,
   "notes": "VAT Registration Certificate from HM Revenue & Customs"
  },
- "98eaa56c6d59d4055f74bc4d9f92ed4d3f38625d9164d551076bc9e45ab3f1ac:gemini-3.5-flash-lite": {
+ "98eaa56c6d59d4055f74bc4d9f92ed4d3f38625d9164d551076bc9e45ab3f1ac:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "SAHYADRI COMPONENTS PRIVATE LIMITED",
@@ -214,7 +214,7 @@
   "readable": true,
   "notes": "Synthetic bank confirmation letter for SAHYADRI COMPONENTS PRIVATE LIMITED."
  },
- "f0ec1346a692b0088d2946546a29f5d9a904c6192115e805377f16856923e6f3:gemini-3.5-flash-lite": {
+ "f0ec1346a692b0088d2946546a29f5d9a904c6192115e805377f16856923e6f3:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
@@ -226,7 +226,7 @@
   "readable": true,
   "notes": "Synthetic Certificate of Incorporation document."
  },
- "20a64d717970698119598ba1bf5bdc2d1d70bd531600a586d5383fa702d86907:gemini-3.5-flash-lite": {
+ "20a64d717970698119598ba1bf5bdc2d1d70bd531600a586d5383fa702d86907:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "27AAMCS7716Q1ZE",
@@ -240,7 +240,7 @@
   "readable": true,
   "notes": "GST registration certificate."
  },
- "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a:gemini-3.5-flash-lite": {
+ "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "Apex Office Supplies LLC",
@@ -252,7 +252,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate for Apex Office Supplies LLC."
  },
- "2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665:gemini-3.5-flash-lite": {
+ "2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Apex Office Supplies LLC",
@@ -265,7 +265,7 @@
   "readable": true,
   "notes": "Bank confirmation letter for Apex Office Supplies LLC."
  },
- "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834:gemini-3.5-flash-lite": {
+ "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "84-2715093",
@@ -277,14 +277,14 @@
   "readable": true,
   "notes": "Form W-9 tax certificate document."
  },
- "87794247e364c50fd861922bf42ad07c030f19b7f27e66250e3871eac50410c3:gemini-3.5-flash-lite": {
+ "87794247e364c50fd861922bf42ad07c030f19b7f27e66250e3871eac50410c3:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "invoice",
   "fields": {},
   "method": "llm_text",
   "readable": true,
   "notes": "Invoice containing bank details"
  },
- "053a0a1583ba9e1c17c349ef7927f59194772b75d5e1ed300c98c72436478eb5:gemini-3.5-flash-lite": {
+ "053a0a1583ba9e1c17c349ef7927f59194772b75d5e1ed300c98c72436478eb5:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "MEERA IYER",
@@ -297,7 +297,7 @@
   "readable": true,
   "notes": "Bank account confirmation letter for MEERA IYER."
  },
- "a084d43fdf80c96d4887ca6c00209b2f93a0e22cccde1ad46e2058fdd7861bf0:gemini-3.5-flash-lite": {
+ "a084d43fdf80c96d4887ca6c00209b2f93a0e22cccde1ad46e2058fdd7861bf0:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "33BQKPI5512M1ZQ",
@@ -311,7 +311,7 @@
   "readable": true,
   "notes": "GST registration certificate."
  },
- "125263161b0e7b27f4e40fbdf01caafb33d9baa8f1d6b9aa807f9df0d57ae927:gemini-3.5-flash-lite": {
+ "125263161b0e7b27f4e40fbdf01caafb33d9baa8f1d6b9aa807f9df0d57ae927:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "Copperfield Print & Packaging Ltd",
@@ -324,7 +324,7 @@
   "readable": true,
   "notes": "Bank account confirmation letter from Severn Valley Bank plc."
  },
- "d103e6521cd112881edadd25786ef528dda6bb2625e4b869dcbe2c1e95fb3ba9:gemini-3.5-flash-lite": {
+ "d103e6521cd112881edadd25786ef528dda6bb2625e4b869dcbe2c1e95fb3ba9:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "COPPERFIELD PRINT & PACKAGING LIMITED",
@@ -336,7 +336,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate for case-study demo."
  },
- "d794ad0c9776d0f482ff2e8512c53122e0e745f9d3d696160a5d001e3d4edd79:gemini-3.5-flash-lite": {
+ "d794ad0c9776d0f482ff2e8512c53122e0e745f9d3d696160a5d001e3d4edd79:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "GB447182049",
@@ -348,7 +348,7 @@
   "readable": true,
   "notes": "VAT Registration Certificate"
  },
- "34eed415fe41d5f2927d4d05ff773a4265018dd7edfa27845a89ac7598c15a02:gemini-3.5-flash-lite": {
+ "34eed415fe41d5f2927d4d05ff773a4265018dd7edfa27845a89ac7598c15a02:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "KAVERI FRESH FOODS PRIVATE LIMITED",
@@ -361,7 +361,7 @@
   "readable": true,
   "notes": "Bank account confirmation letter."
  },
- "1251261c0db60554805dfcd2fc1e143ce18b9bc4987a41fe0755bf9c068cef93:gemini-3.5-flash-lite": {
+ "1251261c0db60554805dfcd2fc1e143ce18b9bc4987a41fe0755bf9c068cef93:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "incorporation_certificate",
   "fields": {
    "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED",
@@ -373,7 +373,7 @@
   "readable": true,
   "notes": "Synthetic incorporation certificate generated for a case-study demo."
  },
- "b13b4a6718a9d50fc58a50c3f72c6dae310112d197e9111190386b79f84e7a22:gemini-3.5-flash-lite": {
+ "b13b4a6718a9d50fc58a50c3f72c6dae310112d197e9111190386b79f84e7a22:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "bank_letter",
   "fields": {
    "account_holder": "ACME PRODUCTS PRIVATE LIMITED",
@@ -386,7 +386,7 @@
   "readable": true,
   "notes": "Bank account confirmation document"
  },
- "f13da4b4b5466e64bcb68965cf3278dae7d1b58416886f21a98e8b6837615909:gemini-3.5-flash-lite": {
+ "f13da4b4b5466e64bcb68965cf3278dae7d1b58416886f21a98e8b6837615909:gemini-3.5-flash-lite:p6c977439": {
   "detected_type": "tax_certificate",
   "fields": {
    "tax_id": "29AAKCK3390R1ZK",

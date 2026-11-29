@@ -412,6 +412,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .status-live { color: var(--ok); background: var(--ok-bg); }
 .status-shadow { color: var(--review); background: var(--review-bg); }
 .status-off { color: var(--muted); background: var(--surface-2); }
+.status-degraded { color: var(--vendor); background: var(--vendor-bg); }
+.status-failing { color: var(--rejected); background: var(--rejected-bg); }
 
 .audit { margin-top: 28px; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--surface-shadow); padding: 16px 20px; }
 .audit > summary { cursor: pointer; font-weight: 650; }

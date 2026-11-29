@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import threading
+import traceback
 from pathlib import Path
 
 import pdfplumber
@@ -249,6 +250,33 @@ def _cascade(path: Path, declared_type: str, text: str, image: dict | None, sub:
     return {**fallback, "reader": "local", "confirmed_by": [], "escalated_because": because, "cached": False}
 
 
+def prompt_version() -> str:
+    """Short hash of the reading prompt. Part of the cache key, so a changed prompt reads every
+    document afresh instead of serving answers the old prompt gave."""
+    return hashlib.sha256(SYSTEM.encode()).hexdigest()[:8]
+
+
+def cache_key_for(document_sha256: str, model: str) -> str:
+    return f"{document_sha256}:{model}:p{prompt_version()}"
+
+
+def _record_call(client, method: str, document_sha256: str, usable: bool) -> None:
+    """One row per LLM request (ADR-0002 monitoring): how long it took, how it ended, the tokens used.
+    A failure is quiet for the vendor (the local reader takes over), so this is where it shows."""
+    call = getattr(client, "last_call", None) or {}
+    outcome = call.get("outcome", "ok")
+    if outcome == "ok" and not usable:
+        outcome = "unusable"  # valid JSON, but not a document type the app knows
+    try:
+        db.conn().execute(
+            "INSERT INTO llm_calls (at, model, prompt_version, method, outcome, attempts, duration_ms, prompt_tokens, "
+            "completion_tokens, document_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (db.now(), client.model, prompt_version(), method, outcome, call.get("attempts", 1),
+             call.get("duration_ms", 0), call.get("prompt_tokens"), call.get("completion_tokens"), document_sha256))
+    except Exception:  # monitoring must never break reading a document
+        traceback.print_exc()
+
+
 def ask_model(client, system: str, path: Path, declared_type: str, text: str) -> tuple[dict | None, str]:
     """One request, exactly as the app sends it: the page's text if it has any, else its images.
     Also used by scripts.eval_extract to test a prompt the same way."""
@@ -265,12 +293,15 @@ def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
     client = llm.client_from_env()
     if client is None:
         return None
-    cache_key = f"{sha256(path)}:{client.model}"
+    digest = sha256(path)
+    cache_key = cache_key_for(digest, client.model)
     cached = _cache_get(cache_key)
     if cached:
         return {**cached, "cached": True}
     answer, method = ask_model(client, SYSTEM, path, declared_type, text)
-    if not answer or answer.get("document_type") not in KNOWN_TYPES:
+    usable = bool(answer) and answer.get("document_type") in KNOWN_TYPES
+    _record_call(client, method, digest, usable)
+    if not usable:
         return None
     doc_type = answer["document_type"]
     result = {"detected_type": doc_type, "fields": _clean_fields(doc_type, answer.get("fields")),

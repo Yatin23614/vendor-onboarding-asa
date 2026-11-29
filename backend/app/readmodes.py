@@ -67,7 +67,7 @@ def _run_scenario(name: str, mode: str) -> dict:
 
 def compare(answers: Path = ANSWERS) -> dict:
     recorded = json.loads(answers.read_text())
-    model = next(iter(recorded)).split(":", 1)[1]
+    model = next(iter(recorded)).split(":")[1]  # keys are <sha256>:<model>:p<prompt version>
     saved_env = {k: os.environ.get(k) for k in ("VO_READ_MODE", "VO_LLM", "VO_STAGE_DELAY", "VO_TODAY")}
     os.environ.update({"VO_STAGE_DELAY": "0", "VO_TODAY": os.environ.get("VO_TODAY", "2026-11-29")})
     os.environ.pop("VO_LLM", None)

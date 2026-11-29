@@ -60,7 +60,7 @@ def test_a_local_misread_is_reread_by_the_llm_and_never_blocks_the_vendor(monkey
     and the vendor is approved exactly as with the LLM first."""
     recorded = json.loads(readmodes.ANSWERS.read_text())
     (db.VAR / "extract_cache.json").write_text(json.dumps(recorded))
-    fake = readmodes.RecordedLlm(next(iter(recorded)).split(":", 1)[1])
+    fake = readmodes.RecordedLlm(next(iter(recorded)).split(":")[1])
     monkeypatch.setattr(llm, "client_from_env", lambda: fake)
     monkeypatch.setenv("VO_READ_MODE", "local_first")
     real = extract.read_local

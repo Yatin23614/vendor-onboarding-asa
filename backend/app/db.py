@@ -96,6 +96,19 @@ CREATE TABLE IF NOT EXISTS shadow_runs (
     shadow TEXT NOT NULL,
     at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id {serial},
+    at TEXT NOT NULL,
+    model TEXT NOT NULL,
+    prompt_version TEXT NOT NULL,
+    method TEXT NOT NULL,              -- llm_text | llm_vision
+    outcome TEXT NOT NULL,             -- ok | rate_limited | server_error | client_error | timeout | network | bad_answer | unusable
+    attempts INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    document_sha256 TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions
@@ -108,6 +121,7 @@ CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
 CREATE INDEX IF NOT EXISTS vendors_tax ON vendors(tax_id);
 CREATE INDEX IF NOT EXISTS vendors_bank ON vendors(bank_key);
 CREATE INDEX IF NOT EXISTS runs_created ON runs(created_at);
+CREATE INDEX IF NOT EXISTS llm_calls_at ON llm_calls(at);
 """
 
 SQLITE_TYPES = {"json": "TEXT", "real": "REAL", "serial": "INTEGER PRIMARY KEY AUTOINCREMENT"}
