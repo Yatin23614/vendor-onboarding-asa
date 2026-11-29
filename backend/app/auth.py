@@ -145,13 +145,24 @@ _dummy_hash: str | None = None
 
 
 def _locked(email: str) -> bool:
-    since = _stamp(_now() - LOCK_WINDOW)
-    row = db.conn().execute(
-        "SELECT COUNT(*) FROM login_events WHERE email = ? AND ok = 0 AND at > ? "
-        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE email = ? AND ok = 1), 0)",
-        (email, since, email),
-    ).fetchone()
-    return row[0] >= MAX_FAILURES
+    """Locked from the failure that makes 5 within 15 minutes until 15 minutes after it.
+
+    Only failures since the latest success count. After a lock, counting starts again from zero.
+    """
+    rows = db.conn().execute(
+        "SELECT at FROM login_events WHERE email = ? AND ok = 0 "
+        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE email = ? AND ok = 1), 0) "
+        "ORDER BY id",
+        (email, email),
+    ).fetchall()
+    streak: list[datetime.datetime] = []
+    lock_until = None
+    for row in rows:
+        moment = datetime.datetime.fromisoformat(row["at"])
+        streak = [t for t in streak if moment - t <= LOCK_WINDOW] + [moment]
+        if len(streak) >= MAX_FAILURES:
+            lock_until, streak = moment + LOCK_WINDOW, []
+    return lock_until is not None and _now() < lock_until
 
 
 def _record(email: str, user_id: int | None, ok: bool, ip: str | None, user_agent: str | None) -> None:

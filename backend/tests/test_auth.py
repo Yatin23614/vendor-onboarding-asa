@@ -97,9 +97,42 @@ def test_five_failures_lock_the_email_for_15_minutes(api, reviewer, frozen_clock
     assert locked.status_code == 429
     assert locked.json()["detail"] == "Too many failed attempts. Try again in 15 minutes."
     frozen_clock.advance(minutes=10)
-    assert _login(api, reviewer).status_code == 429  # refused tries do not extend the lock
+    for _ in range(6):  # refused tries are not counted and do not extend the lock
+        assert _login(api, reviewer, "wrong wrong wrong").status_code == 429
     frozen_clock.advance(minutes=5, seconds=1)
     assert _login(api, reviewer).status_code == 200
+
+
+def test_lock_lasts_15_minutes_from_the_failure_that_made_five(api, reviewer, frozen_clock):
+    for minute in (0, 3, 6, 9, 12):
+        frozen_clock.now = frozen_clock.now.replace(hour=9, minute=0) + __import__("datetime").timedelta(minutes=minute)
+        assert _login(api, reviewer, "wrong wrong wrong").status_code == 401
+    frozen_clock.now = frozen_clock.now.replace(minute=26, second=59)
+    assert _login(api, reviewer).status_code == 429
+    frozen_clock.now = frozen_clock.now.replace(minute=27, second=1)
+    assert _login(api, reviewer).status_code == 200
+
+
+def test_old_failures_do_not_start_a_new_lock_after_one_ends(api, reviewer, frozen_clock):
+    for _ in range(5):
+        _login(api, reviewer, "wrong wrong wrong")
+    frozen_clock.advance(minutes=15, seconds=1)
+    assert _login(api, reviewer, "wrong wrong wrong").status_code == 401  # one failure, not a lock
+    assert _login(api, reviewer).status_code == 200
+
+
+def test_a_successful_login_resets_the_failure_count(api, reviewer, frozen_clock):
+    for _ in range(4):
+        _login(api, reviewer, "wrong wrong wrong")
+    assert _login(api, reviewer).status_code == 200
+    for _ in range(4):
+        assert _login(api, reviewer, "wrong wrong wrong").status_code == 401
+    assert _login(api, reviewer).status_code == 200
+
+
+def test_cookie_is_secure_by_default(api, reviewer, monkeypatch):
+    monkeypatch.delenv("VO_COOKIE_SECURE")
+    assert "secure" in _login(api, reviewer).headers["set-cookie"].lower().split("; ")
 
 
 def test_session_expires_after_12_idle_hours_and_after_7_days(api, reviewer, frozen_clock):
@@ -121,14 +154,13 @@ def test_session_expires_after_12_idle_hours_and_after_7_days(api, reviewer, fro
 def test_logout_and_logout_everywhere(api, reviewer):
     other = TestClient(app)
     csrf = _login(api, reviewer).json()["csrf"]
-    other_csrf = _login(other, reviewer).json()["csrf"]
+    _login(other, reviewer)
     assert api.post("/api/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
     assert api.get("/api/auth/me").status_code == 401
     assert other.get("/api/auth/me").status_code == 200
     csrf = _login(api, reviewer).json()["csrf"]
     assert api.post("/api/auth/logout-all", headers={"X-CSRF-Token": csrf}).status_code == 200
     assert api.get("/api/auth/me").status_code == 401 and other.get("/api/auth/me").status_code == 401
-    assert other_csrf
 
 
 def test_deactivated_user_is_signed_out_at_once(api, reviewer):
