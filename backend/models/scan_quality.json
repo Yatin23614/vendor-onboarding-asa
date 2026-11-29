@@ -5,43 +5,43 @@
  "status": "live",
  "purpose": "The chance a scanned document is too poor to read (blurry, dark, glare, cut off, tilted).",
  "allowed_to": "Ask the vendor for a clearer copy when nothing could be read from the scan; otherwise ask a reviewer to check what was read. Never passes or fails a vendor.",
- "trained_on": "19 sample documents scanned, each kept clean 4 ways and spoiled 6 ways; tested on 10 other documents",
+ "trained_on": "19 sample documents, each as a grainy scan and as a clean white page, kept readable 4 ways and spoiled 5-6 ways; tested on 10 other documents",
  "metrics": {
   "held_out_accuracy": 1.0,
-  "held_out_rows": 100,
-  "worst_clean_chance": 0.175,
-  "best_spoiled_chance": 0.816,
+  "held_out_rows": 190,
+  "worst_clean_chance": 0.128,
+  "best_spoiled_chance": 0.967,
   "sample_scans": {
-   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 0.058,
-   "08_edge_edited_scan/bank_letter_scan.pdf": 0.094,
+   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 0.028,
+   "08_edge_edited_scan/bank_letter_scan.pdf": 0.051,
    "09_edge_blurry_photo/cheque_photo.pdf": 1.0
   }
  },
  "params": {
   "weights": {
-   "sharpness": -3.147347418509692,
-   "brightness": 0.32841539245433277,
-   "contrast": -1.1416997554574884,
-   "ink_share": -0.17220816604327485,
-   "skew": 0.7178427798690745,
-   "glare_share": 3.0068250473164384
+   "sharpness": -3.8056192290617545,
+   "brightness": 0.29481162581502574,
+   "contrast": -1.5825301521197221,
+   "ink_share": -0.14759323345670022,
+   "skew": 1.201009917742568,
+   "glare_share": 1.4667971540190787
   },
-  "bias": 2.2724296708463223,
+  "bias": 1.1924774466615724,
   "mean": {
-   "sharpness": 6.080712699898068,
-   "brightness": 0.8467307051120513,
-   "contrast": 0.14946288755484127,
-   "ink_share": 0.15974452868333533,
-   "skew": 0.387938596491228,
-   "glare_share": 0.12652587131361293
+   "sharpness": 6.133063733553482,
+   "brightness": 0.8579170585910768,
+   "contrast": 0.1540997811061353,
+   "ink_share": 0.16430053952839038,
+   "skew": 0.3883887349953831,
+   "glare_share": 0.019182827835207836
   },
   "scale": {
-   "sharpness": 0.7513938899977007,
-   "brightness": 0.1955688955657631,
-   "contrast": 0.07457839195968918,
-   "ink_share": 0.28211948023469674,
-   "skew": 0.4600811862965003,
-   "glare_share": 0.2784891961808258
+   "sharpness": 0.7504690615186875,
+   "brightness": 0.20365563072684484,
+   "contrast": 0.07946958740618582,
+   "ink_share": 0.2887444481348654,
+   "skew": 0.4778776258071315,
+   "glare_share": 0.07854955987672849
   },
   "unreadable_chance_limit": 0.8
  },

@@ -60,13 +60,17 @@ def split(paths: list[Path]) -> tuple[list[Path], list[Path]]:
 # ------------------------------------------------------------------ scan quality
 
 def quality_rows(paths: list[Path], rng: random.Random) -> list[tuple[dict, bool]]:
+    """Each document twice: as a grainy scanner page (grey paper) and as a clean white page, the way a
+    phone scanner app or a printed-to-PDF copy looks. Without the white pages the model took white
+    paper itself for glare and set aside every clean page."""
     rows = []
     for p in paths:
-        image = make_samples.scan_image(p.read_bytes(), angle=rng.choice([0, 0.8, 1.4, -1.1]))
-        image = make_samples.jpeg_round_trip(image)
-        rows.append((scan.image_features(image), False))
-        rows += [(scan.image_features(scan.degrade(image, how)), False) for how in scan.KEPT]
-        rows += [(scan.image_features(scan.degrade(image, how)), True) for how in scan.SPOILED]
+        grainy = make_samples.scan_image(p.read_bytes(), angle=rng.choice([0, 0.8, 1.4, -1.1]))
+        for image, spoiled in ((make_samples.jpeg_round_trip(grainy), scan.SPOILED),
+                               (scan.page_image(p), scan.SPOILED_ON_WHITE)):
+            rows.append((scan.image_features(image), False))
+            rows += [(scan.image_features(scan.degrade(image, how)), False) for how in scan.KEPT]
+            rows += [(scan.image_features(scan.degrade(image, how)), True) for how in spoiled]
     return rows
 
 
@@ -90,7 +94,8 @@ def train_quality():
         purpose="The chance a scanned document is too poor to read (blurry, dark, glare, cut off, tilted).",
         allowed_to="Ask the vendor for a clearer copy when nothing could be read from the scan; otherwise ask "
                    "a reviewer to check what was read. Never passes or fails a vendor.",
-        trained_on=f"{len(train)} sample documents scanned, each kept clean 4 ways and spoiled 6 ways; "
+        trained_on=f"{len(train)} sample documents, each as a grainy scan and as a clean white page, kept "
+                   f"readable 4 ways and spoiled 5-6 ways; "
                    f"tested on {len(test)} other documents",
         metrics={"held_out_accuracy": round(accuracy, 3), "held_out_rows": len(held),
                  "worst_clean_chance": round(max(clean), 3), "best_spoiled_chance": round(min(spoiled), 3),

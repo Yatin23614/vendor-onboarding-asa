@@ -2,6 +2,7 @@
 
 - Quality: a small logistic model over six numbers about the image (sharpness, brightness, contrast,
   ink, tilt, glare) gives the chance the scan is too poor to read. Card: models/scan_quality.json.
+  It is trained on grainy scanner pages and on clean white pages (what a phone scanner app makes).
 - Editing: error-level analysis. A JPEG saved again changes least where it was already compressed
   the most, so a piece pasted in after scanning stands out from the rest of the page.
   Card: models/scan_forgery.json.
@@ -30,12 +31,17 @@ QUALITY_CARD = "scan_quality"
 FORGERY_CARD = "scan_forgery"
 FEATURES = ("sharpness", "brightness", "contrast", "ink_share", "skew", "glare_share")
 INK_THRESHOLD = 150
+GLARE_FLOOR = 250        # glare is at least this bright...
+GLARE_ABOVE_PAPER = 6    # ...and brighter than the page's own paper by this much
 MAX_SKEW_DEGREES = 12
 RESAVE_QUALITY = 90
 BLOCK = 32
 BASELINE_QUANTILE = 0.99
 SPOILED = ("blur3", "blur5", "dark", "glare", "crop", "faint")
 KEPT = ("jpeg", "small75", "tilt3")
+# Spoiled ways shown on clean white pages too. Not glare: on pure-white paper it can't be told from
+# blank space by brightness (see glare_share).
+SPOILED_ON_WHITE = tuple(how for how in SPOILED if how != "glare")
 # What each feature means when it is the reason a scan looks unreadable.
 PROBLEM_WORDS = {
     "sharpness": "blurry", "brightness": "too dark", "contrast": "faded or low contrast",
@@ -94,6 +100,30 @@ def skew_angle(image: Image.Image) -> float:
     return max((best + step / 4 for step in range(-4, 5)), key=lambda a: _row_score(small, a))
 
 
+def paper_level(histogram: list[int]) -> int:
+    """How bright this page's paper is: the 25th percentile of the pixels that aren't ink. Grey on a
+    scanner or camera picture (about 244 on ours), pure white (255) on a clean render or a scanner
+    app's output. The low percentile keeps it right while glare covers up to three quarters of the paper."""
+    paper = histogram[INK_THRESHOLD:]
+    target, seen = sum(paper) * 0.25, 0
+    for offset, count in enumerate(paper):
+        seen += count
+        if seen >= target:
+            return INK_THRESHOLD + offset
+    return 255
+
+
+def glare_share(histogram: list[int]) -> float:
+    """Share of the page brighter than its own paper: a light spot washing the page out.
+
+    Measured against the paper, not against white: counting every near-white pixel called every
+    clean white page 'washed out by glare' (99% chance unreadable). On a page whose paper is already
+    pure white nothing can be brighter, so this reads 0 there; text a glare spot wiped from such a
+    page simply isn't read, and the missing fields are asked for like any others."""
+    cut = max(GLARE_FLOOR, paper_level(histogram) + GLARE_ABOVE_PAPER)
+    return sum(histogram[cut:]) / sum(histogram)
+
+
 def image_features(image: Image.Image, skew: float | None = None) -> dict[str, float]:
     gray = image.convert("L")
     stat = ImageStat.Stat(gray)
@@ -105,7 +135,7 @@ def image_features(image: Image.Image, skew: float | None = None) -> dict[str, f
         "contrast": stat.stddev[0] / 255,
         "ink_share": sum(histogram[:INK_THRESHOLD]) / total,
         "skew": abs(skew_angle(image) if skew is None else skew) / MAX_SKEW_DEGREES,
-        "glare_share": sum(histogram[250:]) / total,
+        "glare_share": glare_share(histogram),
     }
 
 

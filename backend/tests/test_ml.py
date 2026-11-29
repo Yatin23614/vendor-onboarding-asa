@@ -44,6 +44,22 @@ def test_quality_model_separates_a_clear_scan_from_a_spoiled_one():
     assert model.problems(features)  # says why, in words
 
 
+@pytest.mark.parametrize("name", ["01_happy_india/bank_confirmation.pdf", "06_edge_shared_bank_account/w9.pdf",
+                                  "04_edge_wrong_country_tax_id/bank_letter.pdf"])
+def test_a_clean_white_page_is_not_mistaken_for_glare(name):
+    """Seen in the prompt test: clean white pages (as a phone scanner app makes them) scored 99% unreadable,
+    'washed out by glare', because white paper itself counted as glare. Grey-paper glare is still caught."""
+    model = scan.QualityModel.from_card()
+    white = scan.page_image(SAMPLES / name)  # a clean render: pure-white paper
+    features = scan.image_features(white)
+    assert features["glare_share"] < 0.01
+    assert model.unreadable_chance(features) < 0.2
+    for how in ("jpeg", "small75", "tilt3"):  # still readable after an ordinary resave, shrink or tilt
+        assert model.unreadable_chance(scan.image_features(scan.degrade(white, how))) < 0.8, how
+    for how in ("blur5", "dark", "crop"):
+        assert model.unreadable_chance(scan.image_features(scan.degrade(white, how))) > 0.8, how
+
+
 def test_values_read_from_an_unreadable_image_are_never_used(monkeypatch):
     """Seen with Gemini: from the blurred cheque it 'read' a British company and IBAN that aren't there."""
     from app import extract
