@@ -41,9 +41,10 @@ COPY backend/ ./
 COPY --from=ui /ui/dist /app/frontend/dist
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN useradd --create-home --uid 10001 app \
- && mkdir -p /data && chown app:app /data \
- && chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+ && chmod +x /usr/local/bin/docker-entrypoint.sh \
+ && useradd --create-home --uid 10001 app \
+ && mkdir -p /data && chown app:app /data
 USER app
 VOLUME ["/data"]
 EXPOSE 8000
