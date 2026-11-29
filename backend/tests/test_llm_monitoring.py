@@ -155,3 +155,26 @@ def test_retries_stop_at_the_time_limit_for_one_document(monkeypatch):
     assert client.complete_json("s", "u") is None
     # The 2nd try starts at 42 s, inside the 45 s limit; a 3rd would start at 86 s, so it isn't made.
     assert client.last_call["attempts"] == 2
+
+
+def test_only_single_values_are_kept_from_the_model():
+    fields = extract._clean_fields("bank_letter", {
+        "account_holder": ["Apex Office Supplies LLC", "Apex LLC"],  # a list where one value belongs
+        "bank_name": {"name": "Lakeshore National Bank"},             # an object
+        "account_number": 4471902266,                                 # a number: kept, as text
+        "routing_number": True,                                       # true/false is not a value
+        "iban": "x" * 500,                                            # far too long to be printed
+        "swift": "  LKSH\nUS44 ",                                     # spaces and line breaks tidied
+        "letter_date": "N/A",
+        "not_a_field": "ignored",
+    })
+    assert fields == {"account_number": "4471902266", "swift": "LKSH US44"}
+    assert extract._clean_fields("insurance_certificate", {"coverage_amount": 5000000.0}) == {"coverage_amount": "5000000"}
+
+
+def test_fields_that_are_not_an_object_dont_break_the_run(monkeypatch):
+    """`fields` as a list used to crash reading the document, and so the whole run."""
+    client, _ = answering([ok('{"document_type": "bank_letter", "fields": ["SFHB0000123"], "notes": ""}')])
+    use(monkeypatch, client)
+    answer = extract._ask_llm(DOC, "bank_letter", extract.pdf_text(DOC))
+    assert answer["detected_type"] == "bank_letter" and answer["fields"] == {}

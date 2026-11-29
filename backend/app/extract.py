@@ -124,14 +124,37 @@ def normalize_date(value) -> str | None:
     return None
 
 
-def _clean_fields(doc_type: str, raw: dict | None) -> dict:
-    allowed = FIELDS.get(doc_type, [])
+MAX_FIELD_LENGTH = 200  # longer than any real value (the longest address in the samples is 66 characters)
+
+
+def _field_text(value) -> str | None:
+    """A field value as text, or None if it isn't a single printed value. A list, an object or true/false
+    from the model used to become text like "['a', 'b']" and reach the rules."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else repr(value)  # 5000000.0 -> "5000000"
+    if isinstance(value, int):
+        return str(value)
+    if not isinstance(value, str):
+        return None
+    value = " ".join(value.split())  # line breaks and runs of spaces become one space
+    if value.casefold() in ("", "null", "none", "n/a"):
+        return None
+    return value if len(value) <= MAX_FIELD_LENGTH else None
+
+
+def _clean_fields(doc_type: str, raw) -> dict:
+    """Only the fields this document type has, each a single value as text. Anything else from the model
+    (a list or object where a value belongs, an over-long value, `fields` not an object) is left out:
+    a missing field is asked for or reviewed, a malformed one could mislead a rule."""
+    if not isinstance(raw, dict):
+        return {}
     out = {}
-    for key in allowed:
-        value = (raw or {}).get(key)
-        if value in (None, "", "null", "N/A"):
+    for key in FIELDS.get(doc_type, []):
+        value = _field_text(raw.get(key))
+        if value is None:
             continue
-        value = str(value).strip()
         out[key] = normalize_date(value) if key in DATE_FIELDS else value
     return {k: v for k, v in out.items() if v}
 
