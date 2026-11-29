@@ -13,8 +13,11 @@ const METHOD = {
   llm_text: 'Read by the LLM',
   llm_vision: 'Read from the scan by the LLM',
   rules_fallback: 'Read by the label reader (LLM unavailable)',
+  ocr_tesseract: 'Read from the scan by Tesseract OCR (LLM unavailable)',
+  ocr_rapidocr: 'Read from the scan by RapidOCR (LLM unavailable)',
   none: 'Could not be read',
 }
+const PERCENT = (n) => `${Math.round(n * 100)}%`
 
 export default function Run() {
   const { id } = useParams()
@@ -212,6 +215,7 @@ function StageDetail({ stage, run }) {
       <h2>{stage.label}</h2>
       <p className="muted">{stage.summary}</p>
       {data.extractions && <Extractions items={data.extractions} />}
+      {stage.id === 'risk' && <RiskPanel risk={data.risk} />}
       <CheckList checks={data.checks || []} />
     </>
   )
@@ -247,9 +251,77 @@ function Extractions({ items }) {
               {Object.entries(d.fields).map(([k, v]) => <Fact key={k} k={k.replaceAll('_', ' ')} v={v} />)}
             </dl>
           )}
+          {d.discarded_fields && (
+            <div className="discarded">
+              <p className="small"><b>Set aside, not used:</b> what the reader claimed to see in this unreadable image</p>
+              <dl className="facts compact">
+                {Object.entries(d.discarded_fields).map(([k, v]) => <Fact key={k} k={k.replaceAll('_', ' ')} v={v} />)}
+              </dl>
+            </div>
+          )}
           {d.notes && <p className="muted small">{d.notes}</p>}
+          {d.scan && <ScanFacts scan={d.scan} />}
         </article>
       ))}
+    </div>
+  )
+}
+
+function ScanFacts({ scan }) {
+  const chance = scan.unreadable_chance
+  return (
+    <div className="scan-facts">
+      <p className="scan-title">Scanned page, checked as an image</p>
+      {chance != null && (
+        <Meter label="Chance it is unreadable" value={chance} bad={chance >= 0.8}
+               note={scan.problems?.length ? scan.problems.join(', ') : 'looks clear'} />
+      )}
+      {scan.ela_score != null && scan.forgery_status !== 'off' && (
+        <p className="small">
+          Signs of editing:{' '}
+          <b className={scan.edited ? 'bad' : 'good'}>{scan.edited ? 'a pasted-in area stands out' : 'none found'}</b>
+          <span className="muted"> (score {scan.ela_score.toFixed(2)}{scan.forgery_status === 'shadow' && ', model in shadow'})</span>
+        </p>
+      )}
+      {scan.ela_map && (
+        <figure className="ela">
+          <img src={`/api/ela/${scan.ela_map}`} alt="The scan with the areas that look pasted in outlined in red" />
+          <figcaption className="muted small">Outlined in red: parts of the image that were compressed differently from the rest of the page.</figcaption>
+        </figure>
+      )}
+    </div>
+  )
+}
+
+function Meter({ label, value, bad, note }) {
+  return (
+    <div className="meter">
+      <div className="meter-head small"><span>{label}</span><b className={bad ? 'bad' : 'good'}>{PERCENT(value)}</b></div>
+      <div className="meter-track"><span className={bad ? 'meter-fill bad-bg' : 'meter-fill'} style={{ width: PERCENT(value) }} /></div>
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+function RiskPanel({ risk }) {
+  if (!risk) return null
+  return (
+    <div className={`risk risk-${risk.band}`}>
+      <div className="risk-head">
+        <h3>Risk score</h3>
+        <span className={`band band-${risk.band}`}>{risk.band} risk</span>
+      </div>
+      <p>
+        <b>{PERCENT(risk.chance)}</b> chance a reviewer finds a real problem with this vendor, against{' '}
+        {PERCENT(risk.base_rate)} for an average vendor.
+      </p>
+      {risk.reasons.length > 0 ? (
+        <ul>{risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      ) : <p className="muted small">Nothing about this vendor raises the score much.</p>}
+      <p className="muted small">
+        From the {risk.model === 'lightgbm' ? 'LightGBM' : 'logistic regression'} model{risk.fallback ? ' (fallback)' : ''},
+        trained on past onboardings. It orders the review queue; it never changes the decision.
+      </p>
     </div>
   )
 }
@@ -306,8 +378,16 @@ function Verdict({ run, decision, onChange }) {
           <Reasons title="Asked from the vendor" items={decision.requests} />
           <Reasons title="For the reviewer to check" items={decision.review_items.map((r) => r.reason)} />
           <Reasons title="Notes" items={decision.warnings.map((w) => w.reason)} />
+          {run.follow_up && !run.superseded_by && (
+            <p className={run.follow_up.overdue ? 'follow overdue' : 'follow'}>
+              {run.follow_up.overdue ? 'Overdue: ' : ''}
+              {run.pending_kind === 'internal_review' ? 'Review due by' : 'Chase the vendor on'}{' '}
+              {new Date(run.follow_up.due).toLocaleDateString([], { day: 'numeric', month: 'short' })}
+              <span className="muted"> ({run.follow_up.days} days: 9 in 10 {run.pending_kind === 'internal_review' ? 'reviews finish' : 'vendors reply'} within that)</span>
+            </p>
+          )}
           <p className="muted small">
-            {decision.counts.passed} checks passed. Took {(run.result.duration_ms / 1000).toFixed(1)} seconds.
+            {decision.counts.passed} checks passed.{run.result.risk && ` Risk score ${PERCENT(run.result.risk.chance)} (${run.result.risk.band}).`} Took {(run.result.duration_ms / 1000).toFixed(1)} seconds.
           </p>
         </div>
       </div>

@@ -1,0 +1,177 @@
+{
+ "name": "vendor_risk_challenger",
+ "title": "Vendor risk score (challenger)",
+ "kind": "lightgbm",
+ "status": "shadow",
+ "purpose": "How likely a reviewer is to find a real problem with this vendor, from facts known at submission. Orders the review queue and says where to look.",
+ "allowed_to": "Nothing: scores every run in shadow so we can compare it with the live model.",
+ "trained_on": "2281 past onboardings (Jan 2025 - Apr 2026, synthetic), calibrated on May-Jun 2026, tested on 432 from Jul-Sep 2026",
+ "metrics": {
+  "auc": 0.716,
+  "brier": 0.0599,
+  "top_decile_problem_rate": 0.186,
+  "bootstrap_win_share": 0.829,
+  "base_rate": 0.069,
+  "train_rows": 2281,
+  "calibration_rows": 287,
+  "test_rows": 432,
+  "compared": {
+   "logistic": {
+    "auc": 0.69,
+    "brier": 0.0597,
+    "top_decile_problem_rate": 0.256
+   },
+   "lightgbm": {
+    "auc": 0.716,
+    "brier": 0.0599,
+    "top_decile_problem_rate": 0.186,
+    "bootstrap_win_share": 0.829
+   }
+  },
+  "winner": "logistic"
+ },
+ "params": {
+  "model_file": "vendor_risk_lightgbm.txt",
+  "columns": [
+   "age=2y+",
+   "age=6-24m",
+   "age=<6m",
+   "age=unknown",
+   "bank_abroad=no",
+   "bank_abroad=yes",
+   "category=facilities",
+   "category=goods",
+   "category=logistics",
+   "category=professional_services",
+   "category=software",
+   "country=DE",
+   "country=GB",
+   "country=IN",
+   "country=US",
+   "email=company",
+   "email=free",
+   "entity=company",
+   "entity=llp",
+   "entity=partnership",
+   "entity=sole_proprietor",
+   "scanned=no",
+   "scanned=yes",
+   "spend=100-250k",
+   "spend=25-100k",
+   "spend=250k+",
+   "spend=<25k",
+   "website=no",
+   "website=yes"
+  ],
+  "platt": [
+   0.7672462317076043,
+   -0.4405697168580871
+  ],
+  "bands": {
+   "high": 0.1419,
+   "medium": 0.0805
+  },
+  "train_shares": {
+   "country": {
+    "DE": 0.12187637001315213,
+    "GB": 0.17404647084612013,
+    "IN": 0.4633932485751863,
+    "US": 0.24068391056554142
+   },
+   "category": {
+    "facilities": 0.10477860587461639,
+    "goods": 0.28233231039017975,
+    "logistics": 0.14028934677772906,
+    "professional_services": 0.2626041209995616,
+    "software": 0.2099956159579132
+   },
+   "entity": {
+    "company": 0.6475230162209558,
+    "llp": 0.07628233231039018,
+    "partnership": 0.09820254274441034,
+    "sole_proprietor": 0.17799210872424376
+   },
+   "spend": {
+    "100-250k": 0.17580008768084174,
+    "25-100k": 0.3546690048224463,
+    "250k+": 0.07365190705830776,
+    "<25k": 0.3958790004384042
+   },
+   "age": {
+    "2y+": 0.5756247259973696,
+    "6-24m": 0.16483998246383166,
+    "<6m": 0.06356861025865848,
+    "unknown": 0.19596668128014028
+   },
+   "email": {
+    "company": 0.789127575624726,
+    "free": 0.210872424375274
+   },
+   "bank_abroad": {
+    "no": 0.9460762823323103,
+    "yes": 0.05392371766768961
+   },
+   "scanned": {
+    "no": 0.6944322665497589,
+    "yes": 0.30556773345024113
+   },
+   "website": {
+    "no": 0.21262604120999562,
+    "yes": 0.7873739587900044
+   }
+  },
+  "test_score_quantiles": [
+   0.536,
+   0.2705,
+   0.2313,
+   0.1752,
+   0.1562,
+   0.1419,
+   0.1283,
+   0.1138,
+   0.1068,
+   0.1036,
+   0.1009,
+   0.0937,
+   0.0902,
+   0.0866,
+   0.0822,
+   0.0798,
+   0.0782,
+   0.077,
+   0.0749,
+   0.0727,
+   0.0708,
+   0.0685,
+   0.0659,
+   0.064,
+   0.0628,
+   0.0613,
+   0.0597,
+   0.0583,
+   0.0566,
+   0.0542,
+   0.0524,
+   0.0515,
+   0.0497,
+   0.0483,
+   0.0475,
+   0.0462,
+   0.0444,
+   0.044,
+   0.0428,
+   0.0426,
+   0.0415,
+   0.0403,
+   0.0399,
+   0.0379,
+   0.0364,
+   0.0339,
+   0.0325,
+   0.0309,
+   0.0265,
+   0.0198
+  ]
+ },
+ "trained_at": "2026-11-29"
+}

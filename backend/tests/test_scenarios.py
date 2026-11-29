@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app import db, pipeline, samples
+from app import db, pipeline, samples, scan
 from app.main import _merge, _submission
 
 
@@ -50,12 +50,45 @@ def test_running_the_same_vendor_twice_is_caught_as_a_duplicate():
     assert "already belongs to vendor" in failing(second)["duplicate_vendor"]["reason"]
 
 
-def test_scanned_letter_without_llm_goes_to_a_person_not_a_guess():
+needs_ocr = pytest.mark.skipif(scan.ocr_engine() is None, reason="no OCR engine installed")
+
+
+@needs_ocr
+def test_scanned_letter_without_llm_is_read_by_ocr():
+    run_id, result = run("02_happy_germany_scanned")
+    assert result["decision"]["status"] == "approved", failing(result)
+    docs = db.conn().execute("SELECT data FROM events WHERE run_id = ? AND stage = 'documents' AND state = 'done'",
+                             (run_id,)).fetchone()
+    letter = next(e for e in json.loads(docs[0])["extractions"] if e["type"] == "bank_letter")
+    assert letter["method"].startswith("ocr_") and letter["fields"]["iban"].replace(" ", "").startswith("DE")
+
+
+def test_scanned_letter_with_no_llm_and_no_ocr_goes_to_a_person_not_a_guess(monkeypatch):
+    monkeypatch.setenv("OCR_ENGINE", "off")
     _, result = run("02_happy_germany_scanned")
-    assert result["decision"]["status"] == "pending"
     assert result["decision"]["pending_kind"] == "internal_review"
     assert set(failing(result)) == {"readable:bank_letter"}
     assert "nothing you need to do" in result["message"]["body"]
+
+
+@needs_ocr
+def test_edited_bank_letter_matches_everything_but_is_caught_by_its_pixels():
+    _, result = run("08_edge_edited_scan")
+    bad = failing(result)
+    assert result["decision"]["pending_kind"] == "internal_review"
+    assert set(bad) == {"scan_edited:bank_letter"}  # every field cross-check passed
+    assert bad["scan_edited:bank_letter"]["evidence"]["ela_map"].endswith(".png")
+    assert "nothing you need to do" in result["message"]["body"]  # the vendor is not told
+
+
+def test_unreadable_photo_asks_for_a_clearer_copy_then_approves():
+    run_id, result = run("09_edge_blurry_photo")
+    bad = failing(result)
+    assert result["decision"]["pending_kind"] == "vendor_action"
+    assert set(bad) == {"scan_quality:bank_letter"}  # not "wrong document", not a guess
+    assert "too hard to read" in bad["scan_quality:bank_letter"]["request"]
+    _, second = resubmit("09_edge_blurry_photo", run_id)
+    assert second["decision"]["status"] == "approved", failing(second)
 
 
 def test_personal_bank_account_asks_for_company_account_then_approves():

@@ -1,0 +1,49 @@
+{
+ "name": "scan_quality",
+ "title": "Scan quality",
+ "kind": "logistic",
+ "status": "live",
+ "purpose": "The chance a scanned document is too poor to read (blurry, dark, glare, cut off, tilted).",
+ "allowed_to": "Ask the vendor for a clearer copy when nothing could be read from the scan; otherwise ask a reviewer to check what was read. Never passes or fails a vendor.",
+ "trained_on": "19 sample documents scanned, each kept clean 4 ways and spoiled 6 ways; tested on 10 other documents",
+ "metrics": {
+  "held_out_accuracy": 1.0,
+  "held_out_rows": 100,
+  "worst_clean_chance": 0.175,
+  "best_spoiled_chance": 0.816,
+  "sample_scans": {
+   "02_happy_germany_scanned/bankbestaetigung_scan.pdf": 0.058,
+   "08_edge_edited_scan/bank_letter_scan.pdf": 0.094,
+   "09_edge_blurry_photo/cheque_photo.pdf": 1.0
+  }
+ },
+ "params": {
+  "weights": {
+   "sharpness": -3.147347418509692,
+   "brightness": 0.32841539245433277,
+   "contrast": -1.1416997554574884,
+   "ink_share": -0.17220816604327485,
+   "skew": 0.7178427798690745,
+   "glare_share": 3.0068250473164384
+  },
+  "bias": 2.2724296708463223,
+  "mean": {
+   "sharpness": 6.080712699898068,
+   "brightness": 0.8467307051120513,
+   "contrast": 0.14946288755484127,
+   "ink_share": 0.15974452868333533,
+   "skew": 0.387938596491228,
+   "glare_share": 0.12652587131361293
+  },
+  "scale": {
+   "sharpness": 0.7513938899977007,
+   "brightness": 0.1955688955657631,
+   "contrast": 0.07457839195968918,
+   "ink_share": 0.28211948023469674,
+   "skew": 0.4600811862965003,
+   "glare_share": 0.2784891961808258
+  },
+  "unreadable_chance_limit": 0.8
+ },
+ "trained_at": "2026-11-29"
+}

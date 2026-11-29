@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
 import Dashboard from './pages/Dashboard.jsx'
+import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
 import Run from './pages/Run.jsx'
 
@@ -16,6 +17,7 @@ export default function App() {
         </NavLink>
         <nav className="nav">
           <NavLink to="/" end>Dashboard</NavLink>
+          <NavLink to="/models">Models</NavLink>
           <NavLink to="/new" className="nav-cta">New submission</NavLink>
         </nav>
       </header>
@@ -24,6 +26,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/new" element={<NewRun />} />
           <Route path="/runs/:id" element={<Run />} />
+          <Route path="/models" element={<Models />} />
           <Route path="*" element={<p className="empty">This page doesn't exist. Go back to the dashboard.</p>} />
         </Routes>
       </main>

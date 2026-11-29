@@ -1,0 +1,90 @@
+a,b,same,kind
+Anita Kulkarni,Anita Kulkarni,1,exact
+Anita Kulkarni,Anitha Kulkarni,1,spelling
+Neha Kaur,Neha Kour,1,spelling
+Joseph Shah,Josef Shah,1,spelling
+Fatima Pillai,Fathima Pillai,1,spelling
+Vikram Pillai,Vikram Pilai,1,spelling
+Pooja Agarwal,Puja Agarwal,1,spelling
+Pooja Agarwal,Pooja Aggarwal,1,spelling
+Mohammed Iqbal,Mohammad Iqbal,1,spelling
+Lakshmi Narayanan,Laxmi Narayanan,1,spelling
+Sunil Kumar,Suneel Kumar,1,spelling
+Ramesh Chandra,Ramesh Chander,1,spelling
+Sanjay Gupta,Sanjai Gupta,1,spelling
+Deepak Verma,Dipak Verma,1,spelling
+Kavita Rao,Kavitha Rao,1,spelling
+Suresh Iyer,Suresh Iyyer,1,spelling
+A. Kulkarni,Anita Kulkarni,1,initial
+N Kaur,Neha Kaur,1,initial
+R. K. Sharma,Rajesh Kumar Sharma,1,initial
+V Pillai,Vikram Pillai,1,initial
+Kulkarni Anita,Anita Kulkarni,1,order
+Shah Joseph,Joseph Shah,1,order
+Mr. Sanjay Gupta,Sanjay Gupta,1,title
+Smt. Kavita Rao,Kavita Rao,1,title
+Dr Deepak Verma,Deepak Verma,1,title
+Shri Ramesh Chandra,Ramesh Chandra,1,title
+अनीता कुलकर्णी,Anita Kulkarni,1,devanagari
+नेहा कौर,Neha Kaur,1,devanagari
+पूजा अग्रवाल,Pooja Agarwal,1,devanagari
+विक्रम पिल्लै,Vikram Pillai,1,devanagari
+सुनील कुमार,Sunil Kumar,1,devanagari
+रमेश चंद्र,Ramesh Chandra,1,devanagari
+संजय गुप्ता,Sanjay Gupta,1,devanagari
+दीपक वर्मा,Deepak Verma,1,devanagari
+कविता राव,Kavita Rao,1,devanagari
+फ़ातिमा पिल्लै,Fatima Pillai,1,devanagari
+जोसेफ़ शाह,Joseph Shah,1,devanagari
+मोहम्मद इक़बाल,Mohammed Iqbal,1,devanagari
+राजेश शर्मा,Rajesh Sharma,1,devanagari
+सुरेश अय्यर,Suresh Iyer,1,devanagari
+लक्ष्मी नारायणन,Lakshmi Narayanan,1,devanagari
+லட்சுமி நாராயணன்,Lakshmi Narayanan,1,tamil
+சுரேஷ் ஐயர்,Suresh Iyer,1,tamil
+கவிதா ராவ்,Kavita Rao,1,tamil
+விக்ரம் பிள்ளை,Vikram Pillai,1,tamil
+முருகன் செல்வம்,Murugan Selvam,1,tamil
+அனிதா குமார்,Anita Kumar,1,tamil
+সুমিত্রা দাস,Sumitra Das,1,bengali
+অমিত ঘোষ,Amit Ghosh,1,bengali
+ਗੁਰਪ੍ਰੀਤ ਸਿੰਘ,Gurpreet Singh,1,gurmukhi
+હરેશ પટેલ,Haresh Patel,1,gujarati
+Anita Kulkarni,Sunita Kulkarni,0,shared_surname
+Neha Kaur,Simran Kaur,0,shared_surname
+Joseph Shah,Pooja Shah,0,shared_surname
+Fatima Pillai,Vikram Pillai,0,shared_surname
+Pooja Agarwal,Rohit Agarwal,0,shared_surname
+Sanjay Gupta,Sunita Gupta,0,shared_surname
+Deepak Verma,Anil Verma,0,shared_surname
+Kavita Rao,Joseph Rao,0,shared_surname
+Ramesh Chandra,Suresh Chandra,0,shared_surname
+Mohammed Iqbal,Mohammed Rafi,0,shared_first
+Anita Kulkarni,Anita Shah,0,shared_first
+Neha Kaur,Neha Banerjee,0,shared_first
+Pooja Shah,Pooja Agarwal,0,shared_first
+Vikram Pillai,Vikram Seth,0,shared_first
+Anita Kulkarni,Kaveri Insurance Advisors,0,business
+Neha Kaur,Vindhya Tours & Travels,0,business
+Joseph Singh,Ganesh Woodcraft,0,business
+Pooja Agarwal,Star Electronics,0,business
+Fatima Menon,Kaveri Stays LLP,0,business
+Vikram Pillai,Trinity Bake House Pvt Ltd,0,business
+Joseph Rao,Green Leaf Legal Associates,0,business
+Anita Shah,Balaji Realty LLP,0,business
+Sanjay Gupta,Rajesh Sharma,0,different
+Kavita Rao,Murugan Selvam,0,different
+Sumitra Das,Amit Ghosh,0,different
+Gurpreet Singh,Haresh Patel,0,different
+अनीता कुलकर्णी,Sunita Kulkarni,0,devanagari_different
+नेहा कौर,Simran Kaur,0,devanagari_different
+पूजा अग्रवाल,Rohit Agarwal,0,devanagari_different
+संजय गुप्ता,Rajesh Gupta,0,devanagari_different
+कविता राव,Joseph Rao,0,devanagari_different
+சுரேஷ் ஐயர்,Ramesh Iyer,0,tamil_different
+கவிதா ராவ்,Anita Rao,0,tamil_different
+முருகன் செல்வம்,Kavita Selvam,0,tamil_different
+সুমিত্রা দাস,Amit Das,0,bengali_different
+Anita Kulkarni,Anil Kulkarni,0,close_first
+Sunil Kumar,Sushil Kumar,0,close_first
+Ramesh Iyer,Rajesh Iyer,0,close_first

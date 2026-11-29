@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS runs (
     superseded_by TEXT,
     attempt INTEGER NOT NULL DEFAULT 1,
     submission TEXT NOT NULL,
-    result TEXT
+    result TEXT,
+    risk_chance REAL,
+    risk_band TEXT
 );
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,6 +71,14 @@ CREATE TABLE IF NOT EXISTS audit (
     action TEXT NOT NULL,
     detail TEXT
 );
+CREATE TABLE IF NOT EXISTS shadow_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model TEXT NOT NULL,
+    key TEXT NOT NULL,
+    live TEXT NOT NULL,
+    shadow TEXT NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
 """
@@ -97,6 +107,10 @@ def conn() -> sqlite3.Connection:
         with _init_lock:
             if path not in _initialised:
                 c.executescript(SCHEMA)
+                existing = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
+                for column, kind in (("risk_chance", "REAL"), ("risk_band", "TEXT")):
+                    if column not in existing:  # databases made before the risk score
+                        c.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
                 _initialised.add(path)
                 from app.registry import seed_vendor_master
                 seed_vendor_master(c)

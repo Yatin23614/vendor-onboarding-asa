@@ -12,6 +12,7 @@ export const api = {
   samples: () => request('/api/samples'),
   runs: () => request('/api/runs'),
   stats: () => request('/api/stats'),
+  models: () => request('/api/models'),
   run: (id) => request(`/api/runs/${id}`),
   runSample: (name) => request(`/api/runs/sample/${name}`, { method: 'POST' }),
   submit: (formData) => request('/api/runs', { method: 'POST', body: formData }),

@@ -1,0 +1,8 @@
+# Optional. The app runs without these; each model falls back (see README, "The learned parts").
+#   LightGBM: the risk-score challenger, trained and scored in shadow.
+#   RapidOCR: a second OCR engine (OCR_ENGINE=rapidocr). Tesseract itself is a system package:
+#     apt-get install tesseract-ocr   (macOS: brew install tesseract)
+numpy==2.5.4
+lightgbm==4.7.0
+rapidocr-onnxruntime==1.2.3
+onnxruntime==1.31.1

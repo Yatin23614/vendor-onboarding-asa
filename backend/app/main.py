@@ -1,5 +1,7 @@
 import asyncio
 import json
+import re
+from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
@@ -9,7 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import db, pipeline, samples
+from app import db, pipeline, risk, samples, timing
+from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
 app = FastAPI(title="Vendor onboarding")
@@ -138,7 +141,7 @@ def review(run_id: str, body: ReviewIn):
 @app.get("/api/runs")
 def list_runs(status: str | None = None, limit: int = 200):
     sql = ("SELECT id, created_at, finished_at, status, pending_kind, vendor_name, country, source, parent_id, "
-           "superseded_by, attempt, json_extract(result, '$.decision.headline') AS headline, "
+           "superseded_by, attempt, risk_chance, risk_band, json_extract(result, '$.decision.headline') AS headline, "
            "json_extract(result, '$.decision.vendor_id') AS vendor_id, "
            "json_extract(result, '$.duration_ms') AS duration_ms FROM runs")
     params: list = []
@@ -147,7 +150,10 @@ def list_runs(status: str | None = None, limit: int = 200):
         params.append(status)
     sql += " ORDER BY created_at DESC LIMIT ?"
     params.append(min(limit, 500))
-    return [dict(r) for r in db.conn().execute(sql, params).fetchall()]
+    rows = [dict(r) for r in db.conn().execute(sql, params).fetchall()]
+    for r in rows:
+        r["follow_up"] = timing.follow_up(r["created_at"], r["pending_kind"]) if r["status"] == "pending" else None
+    return rows
 
 
 @app.get("/api/stats")
@@ -184,6 +190,7 @@ def get_run(run_id: str):
     run["outbox"] = [dict(r) for r in c.execute("SELECT * FROM outbox WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()]
     run["stages"] = [{"id": s, "label": label} for s, label in pipeline.STAGES]
     run["history"] = _history(run)
+    run["follow_up"] = timing.follow_up(run["created_at"], run["pending_kind"]) if run["status"] == "pending" else None
     return run
 
 
@@ -234,6 +241,45 @@ def document(doc_id: str):
                         headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
 
 
+@app.get("/api/ela/{name}")
+def ela_picture(name: str):
+    if not re.fullmatch(r"[0-9a-f]{24}\.png", name):
+        raise HTTPException(404, "No such picture")
+    path = db.VAR / "ela" / name
+    if not path.exists():
+        raise HTTPException(404, "No such picture")
+    return FileResponse(path, media_type="image/png")
+
+
+@app.get("/api/models")
+def models():
+    runs = [db.loads(r[0]) for r in db.conn().execute(
+        "SELECT json_extract(result, '$.risk') FROM runs WHERE superseded_by IS NULL AND result IS NOT NULL").fetchall()]
+    live_risk = [r for r in runs if r]
+    out = []
+    order = ["scan_quality", "scan_forgery", "names", risk.CARD, risk.CHALLENGER_CARD, "follow_up_timing"]
+    for card in sorted(cards.all_cards(), key=lambda c: order.index(c.name) if c.name in order else len(order)):
+        entry = {k: v for k, v in asdict(card).items() if k != "params"}
+        entry["settings"] = {k: v for k, v in card.params.items()
+                             if k in ("threshold", "unreadable_chance_limit", "bands", "vendor_action", "internal_review")}
+        if card.name == risk.CARD:
+            entry["shadow"] = shadow.summary(risk.CARD)
+            entry["drift"] = _risk_drift(card, live_risk)
+        out.append(entry)
+    return out
+
+
+def _risk_drift(card, live: list[dict]) -> dict:
+    shares = card.params.get("train_shares", {})
+    by_group = {g: drift.psi_shares(shares.get(g, {}), [r["facts"][g] for r in live]) for g in shares}
+    worst = max((v for v in by_group.values() if v is not None), default=None)
+    score_psi = drift.psi(card.params.get("test_score_quantiles", []), [r["chance"] for r in live])
+    value = max([v for v in (worst, score_psi) if v is not None], default=None)
+    return {"rows": len(live), "psi": round(value, 3) if value is not None else None,
+            "label": drift.drift_label(value, len(live)),
+            "by_fact": {g: round(v, 3) for g, v in by_group.items() if v is not None}}
+
+
 @app.get("/api/vendors")
 def vendors():
     return [dict(r) for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
@@ -250,4 +296,6 @@ if DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "No such API route")
         return FileResponse(DIST / "index.html")

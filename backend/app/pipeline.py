@@ -16,11 +16,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app import checks as rules
-from app import db, decide, extract, registry
+from app import db, decide, extract, registry, risk
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
 
 METHOD_WORDS = {"llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
-                "rules_fallback": "read by the label reader", "none": "unreadable"}
+                "rules_fallback": "read by the label reader", "ocr_tesseract": "read from a scan by OCR",
+                "ocr_rapidocr": "read from a scan by OCR", "none": "unreadable"}
 
 
 def _plural(n: int, word: str) -> str:
@@ -174,12 +175,32 @@ def _execute(run_id: str) -> None:
         return f"{how}. {_summary(items).capitalize()}", {"extractions": extractions, "checks": items}
     _stage(run_id, "documents", documents)
 
-    for stage, fn in (("formats", rules.check_formats), ("cross_check", rules.check_cross), ("risk", rules.check_risk)):
+    for stage, fn in (("formats", rules.check_formats), ("cross_check", rules.check_cross)):
         def run_checks(fn=fn):
             items = fn(ctx)
             all_checks.extend(items)
             return _summary(items), {"checks": items}
         _stage(run_id, stage, run_checks)
+
+    risk_score = None
+
+    def risk_stage():
+        nonlocal risk_score
+        items = rules.check_risk(ctx)
+        risk_score = risk.score(sub, ctx.docs, run_id, ctx.today)
+        if risk_score and risk_score["band"] == "high":
+            items.append({"id": "risk_score", "stage": "risk", "title": "Risk score", "result": "warning",
+                          "severity": "info", "group": "risk_score", "request": None, "evidence": {},
+                          "reason": f"The risk model puts this vendor in the riskiest tenth ({risk_score['chance']:.0%} "
+                                    f"chance a reviewer finds a problem, against {risk_score['base_rate']:.0%} on "
+                                    f"average): {'; '.join(risk_score['reasons']).lower()}. It doesn't change the "
+                                    "decision; it says where to look harder."})
+        all_checks.extend(items)
+        summary = _summary(items)
+        if risk_score:
+            summary += f". Risk score {risk_score['chance']:.0%} ({risk_score['band']})"
+        return summary, {"checks": items, "risk": risk_score}
+    _stage(run_id, "risk", risk_stage)
 
     decision = decide.decide(all_checks)
     vendor_id = None
@@ -204,10 +225,11 @@ def _execute(run_id: str) -> None:
         return f"Email queued to {message['to']}: \"{message['subject']}\"", message
     message = _stage(run_id, "notify", notify)
 
-    result = {"decision": decision, "checks": all_checks, "message": message,
+    result = {"decision": decision, "checks": all_checks, "message": message, "risk": risk_score,
               "duration_ms": int((time.monotonic() - started) * 1000)}
-    c.execute("UPDATE runs SET status=?, pending_kind=?, finished_at=?, result=? WHERE id=?",
-              (decision["status"], decision["pending_kind"], db.now(), db.dumps(result), run_id))
+    c.execute("UPDATE runs SET status=?, pending_kind=?, finished_at=?, result=?, risk_chance=?, risk_band=? WHERE id=?",
+              (decision["status"], decision["pending_kind"], db.now(), db.dumps(result),
+               risk_score["chance"] if risk_score else None, risk_score["band"] if risk_score else None, run_id))
     db.audit(run_id, "decision", status=decision["status"], pending_kind=decision["pending_kind"],
              blockers=[b["id"] for b in decision["blockers"]])
     emit(run_id, "complete", "done", decision["status"])

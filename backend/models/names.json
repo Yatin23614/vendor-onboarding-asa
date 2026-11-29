@@ -1,0 +1,19 @@
+{
+ "name": "names",
+ "title": "Names across scripts",
+ "kind": "threshold",
+ "status": "live",
+ "purpose": "Decides whether two people's names are the same person, across spellings and Indian scripts (\"मीरा अय्यर\" and \"Meera Iyer\").",
+ "allowed_to": "Send a name written in another script to a reviewer when it could be the same person. A match across scripts never passes on its own, and is only called different below the lowest score any true pair got.",
+ "trained_on": "89 labelled name pairs (Latin, Devanagari, Tamil, Bengali, Gurmukhi, Gujarati), from udyam-digital",
+ "metrics": {
+  "f1": 0.959,
+  "pairs": 89,
+  "cross_script_accuracy": 0.912
+ },
+ "params": {
+  "threshold": 0.96,
+  "review_floor": 0.86
+ },
+ "trained_at": "2026-11-29"
+}

@@ -19,7 +19,7 @@ def wait(run_id: str) -> dict:
 
 def test_samples_are_listed_in_order():
     names = [s["name"] for s in client.get("/api/samples").json()]
-    assert names[0] == "01_happy_india" and len(names) == 7
+    assert names[0] == "01_happy_india" and len(names) == 9
 
 
 def test_sample_run_detail_list_and_stats():
@@ -42,7 +42,8 @@ def test_events_stream_ends_with_complete():
     assert payloads[-1]["stage"] == "complete" and payloads[-1]["summary"] == "rejected"
 
 
-def test_reviewer_can_approve_internal_review():
+def test_reviewer_can_settle_internal_review(monkeypatch):
+    monkeypatch.setenv("OCR_ENGINE", "off")  # the scan then can't be read, so it waits for a person
     run_id = client.post("/api/runs/sample/02_happy_germany_scanned").json()["run_id"]
     assert wait(run_id)["pending_kind"] == "internal_review"
     response = client.post(f"/api/runs/{run_id}/review",
@@ -72,6 +73,28 @@ def test_form_upload_with_corrected_fields():
                            data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})},
                            files={"tax_certificate": ("ust.pdf", pdf, "application/pdf")})
     assert wait(response.json()["run_id"])["status"] == "approved"
+
+
+def test_models_page_lists_every_card_with_shadow_and_drift():
+    wait(client.post("/api/runs/sample/01_happy_india").json()["run_id"])
+    models = {m["name"]: m for m in client.get("/api/models").json()}
+    assert {"scan_quality", "scan_forgery", "names", "vendor_risk", "follow_up_timing"} <= set(models)
+    assert all("params" not in m for m in models.values())  # weights stay on the server
+    risk = models["vendor_risk"]
+    assert risk["drift"]["label"] == "not enough data" and risk["drift"]["rows"] == 1
+    assert risk["shadow"]["runs"] == 1
+
+
+def test_run_list_has_risk_and_follow_up():
+    wait(client.post("/api/runs/sample/03_edge_personal_bank_account").json()["run_id"])
+    row = client.get("/api/runs").json()[0]
+    assert row["risk_band"] in ("low", "medium", "high") and 0 < row["risk_chance"] < 1
+    assert row["follow_up"]["days"] >= 1 and row["follow_up"]["overdue"] is False
+
+
+def test_ela_picture_name_is_validated():
+    assert client.get("/api/ela/..%2F..%2Fetc%2Fpasswd").status_code == 404
+    assert client.get("/api/ela/" + "0" * 24 + ".png").status_code == 404
 
 
 def test_upload_rejects_non_pdf_and_bad_json():

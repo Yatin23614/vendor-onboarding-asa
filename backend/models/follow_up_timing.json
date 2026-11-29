@@ -1,0 +1,18 @@
+{
+ "name": "follow_up_timing",
+ "title": "Follow-up timing",
+ "kind": "percentile",
+ "status": "live",
+ "purpose": "How long to wait before chasing: 9 in 10 vendors send what we asked within this many days, and 9 in 10 reviews finish within this many days.",
+ "allowed_to": "Set the follow-up date shown on pending vendors. Never changes a decision.",
+ "trained_on": "968 vendor replies and 352 reviews from past onboardings (synthetic)",
+ "metrics": {
+  "vendor_reply_median_days": 3.0,
+  "review_median_days": 0.8
+ },
+ "params": {
+  "vendor_action": 9,
+  "internal_review": 2
+ },
+ "trained_at": "2026-11-29"
+}

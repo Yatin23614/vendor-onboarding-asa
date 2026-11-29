@@ -24,6 +24,7 @@ NEW_COMPANY_DAYS = 180
 HIGH_SPEND_USD = 100_000
 INSURANCE_SPEND_USD = 250_000
 INSURANCE_CATEGORIES = {"logistics", "facilities"}
+OCR_MIN_CONFIDENCE = 0.75
 
 FIELD_LABELS = {
     "company.legal_name": "Legal company name",
@@ -189,6 +190,11 @@ def check_documents(ctx: Ctx) -> list[dict]:
     for doc_type, doc in ctx.docs.items():
         ext = doc["extraction"]
         label = DOC_LABELS.get(doc_type, doc_type)
+        if _too_poor_to_read(ext):
+            # Nothing usable came out of a scan the quality model calls unreadable: what it "is" is a guess,
+            # so the only fair ask is a clearer copy (added by _check_scan).
+            _check_scan(c, doc_type, doc, ext)
+            continue
         if not ext["readable"]:
             c.review(f"readable:{doc_type}", f"{label} could be read",
                      f"'{doc['filename']}' is a scan we could not read automatically. A reviewer must read it "
@@ -203,7 +209,60 @@ def check_documents(ctx: Ctx) -> list[dict]:
                   f"Please upload your {label.lower()} instead.", detected=detected)
         else:
             c.ok(f"doc_type:{doc_type}", f"{label} is the right document", method=ext["method"])
+        if ext.get("scan"):
+            _check_scan(c, doc_type, doc, ext)
     return c.items
+
+
+def _too_poor_to_read(ext: dict) -> bool:
+    from app import scan
+
+    chance = (ext.get("scan") or {}).get("unreadable_chance")
+    return chance is not None and chance >= scan.unreadable_limit() and (not ext["readable"] or not ext["fields"])
+
+
+def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict):
+    """The learned image checks. They can ask for a clearer copy or for a person; never pass or fail a vendor."""
+    from app import scan
+
+    label = DOC_LABELS.get(doc_type, doc_type)
+    image = ext["scan"]
+    chance = image.get("unreadable_chance")
+    if chance is not None:
+        title = f"{label}: scan is clear enough"
+        problems = " and ".join(image.get("problems") or []) or "poor"
+        if chance < scan.unreadable_limit():
+            c.ok(f"scan_quality:{doc_type}", title, unreadable_chance=chance)
+        elif not ext["readable"] or not ext["fields"]:
+            c.fix(f"scan_quality:{doc_type}", title,
+                  f"The scan model gives '{doc['filename']}' a {chance:.0%} chance of being unreadable ({problems}), "
+                  "and nothing could be read from it.",
+                  f"The copy of your {label.lower()} ('{doc['filename']}') is too hard to read ({problems}). "
+                  "Please upload a clear scan or a PDF from your bank or the issuing authority.",
+                  unreadable_chance=chance)
+        else:
+            c.review(f"scan_quality:{doc_type}", title,
+                     f"The scan model gives '{doc['filename']}' a {chance:.0%} chance of being unreadable ({problems}). "
+                     "Fields were read from it, but a reviewer should check them against the image.",
+                     unreadable_chance=chance)
+
+    confidence = ext.get("ocr_confidence")
+    if confidence is not None and confidence < OCR_MIN_CONFIDENCE:
+        c.review(f"ocr_confidence:{doc_type}", f"{label}: OCR is sure of what it read",
+                 f"OCR read this scan with only {confidence:.0%} average confidence. Check the values against "
+                 "the image.", ocr_confidence=confidence)
+
+    if image.get("forgery_status") == "live" and image.get("edited") is not None:
+        title = f"{label}: no signs of editing"
+        if image["edited"]:
+            c.review(f"scan_edited:{doc_type}", title,
+                     f"Part of '{doc['filename']}' was compressed differently from the rest of the image (it "
+                     f"stands out {image['ela_score']:.1f}x above the page's normal level), the usual trace of "
+                     "something pasted in after scanning. See the highlighted area, and confirm the details with "
+                     "the issuer, on a phone number you find yourself, before paying.",
+                     ela_score=image["ela_score"], ela_map=image.get("ela_map"))
+        else:
+            c.ok(f"scan_edited:{doc_type}", title, ela_score=image["ela_score"])
 
 
 # ---------------------------------------------------------------- formats

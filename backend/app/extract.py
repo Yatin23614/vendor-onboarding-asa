@@ -2,8 +2,11 @@
 
 1. Text PDFs: the text goes to the LLM, which says what the document really is and pulls out fields.
 2. Scanned PDFs (no text layer): page images go to the LLM's vision input.
-3. LLM down or unusable answer: a label-based reader handles text PDFs; a scan can't be read and
-   goes to a person.
+3. LLM down or unusable answer: a label-based reader handles text PDFs; scans are read by local
+   OCR (Tesseract or RapidOCR) first. Only when nothing can read a scan does it go to a person.
+
+Scans are also looked at as images (scan.py): how readable they are and whether part of the image
+looks pasted in.
 
 Answers are cached by file hash, so a demo run gives the same result every time.
 """
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import pdfplumber
 
-from app import db, llm
+from app import db, llm, scan
 
 FIELDS = {
     "tax_certificate": ["tax_id", "legal_name", "trade_name", "address", "registration_status", "issue_date"],
@@ -139,7 +142,10 @@ def read_labels(text: str, doc_type: str) -> dict:
         if ":" not in line:
             continue
         label, _, value = line.partition(":")
-        lines.setdefault(label.strip().lower(), value.strip())
+        label = label.strip().lower()
+        lines.setdefault(label, value.strip())
+        for part in label.split("/"):  # bilingual labels: "Kontoinhaber / Account Holder"
+            lines.setdefault(part.strip(), value.strip())
     raw = {}
     for field in FIELDS.get(doc_type, []):
         for alias in LABELS.get(field, []):
@@ -171,7 +177,22 @@ def _cache_put(key: str, value: dict) -> None:
 
 
 def extract(path: Path, declared_type: str) -> dict:
-    """{detected_type, fields, method, readable, notes}."""
+    """{detected_type, fields, method, readable, notes, scan}. `scan` is the image analysis
+    (quality, signs of editing) for documents with no text layer, else None."""
+    text = pdf_text(path)
+    image = scan.analyse(path, db.VAR / "ela") if not text else None
+    result = {**_read(path, declared_type, text), "scan": image}
+    chance = (image or {}).get("unreadable_chance")
+    if chance is not None and chance >= scan.unreadable_limit() and result["fields"]:
+        # An LLM asked to read an unreadable image invents plausible values (seen in testing: a made-up
+        # company and IBAN from a blurred cheque). Keep them visible, never use them.
+        result = {**result, "fields": {}, "discarded_fields": result["fields"],
+                  "notes": f"The scan-quality model gives this image a {chance:.0%} chance of being unreadable, so "
+                           f"the values read from it were set aside, not used. {result['notes']}".strip()}
+    return result
+
+
+def _read(path: Path, declared_type: str, text: str) -> dict:
     digest = sha256(path)
     client = llm.client_from_env()
     cache_key = f"{digest}:{client.model if client else 'rules'}"
@@ -179,7 +200,6 @@ def extract(path: Path, declared_type: str) -> dict:
     if cached:
         return {**cached, "cached": True}
 
-    text = pdf_text(path)
     result = None
     if client is not None:
         if text:
@@ -202,6 +222,20 @@ def extract(path: Path, declared_type: str) -> dict:
         result = {"detected_type": doc_type, "fields": read_labels(text, doc_type), "method": "rules_fallback",
                   "readable": True, "notes": f"{why}: read with the label reader instead."}
     else:
-        result = {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
-                  "notes": f"Scanned document with no text layer, and {why}."}
+        result = _ocr_fallback(path, why)
     return {**result, "cached": False}
+
+
+def _ocr_fallback(path: Path, why: str) -> dict:
+    """A scan and no LLM: read the image with local OCR, then the label reader."""
+    engine = scan.ocr_engine()
+    read = scan.ocr(scan.page_image(path, scan.embedded_jpeg(path))) if engine else None
+    if not read or not read[0].strip():
+        return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
+                "notes": f"Scanned document with no text layer, {why}, and no OCR engine could read it."}
+    text, confidence = read
+    doc_type = classify_by_text(text)
+    return {"detected_type": doc_type, "fields": read_labels(text, doc_type), "method": f"ocr_{engine}",
+            "readable": True, "ocr_confidence": round(confidence, 3),
+            "notes": f"{why}: read from the image by {engine.capitalize()} OCR "
+                     f"(average confidence {confidence:.0%}), then the label reader."}

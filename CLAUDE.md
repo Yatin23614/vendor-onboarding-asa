@@ -6,6 +6,8 @@ Take-home case study for the AI Solutions Analyst role: an automated vendor onbo
 
 The LLM only reads documents into fields (and says what type a document really is). Every decision comes from the deterministic rules in `backend/app/checks.py` and `decide.py`. Never let model output pass or fail a check directly. When the LLM is unavailable, text PDFs use the label reader in `extract.py`; unreadable scans go to human review, never a guess.
 
+The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, cards in `backend/models/`) may flag, rank or send to a person; they never approve or reject. A model goes live only if it clears the bar in `scripts/train_models.py`. After changing sample data, retrain with `python -m scripts.train_models`.
+
 ## Working on it
 
 - Backend: Python, FastAPI, SQLite (`backend/`). Tests: `cd backend && ../.venv/bin/python -m pytest -q` (runs with `VO_LLM=off`).

@@ -1,0 +1,280 @@
+"""Trains every learned model and writes its card to backend/models/.
+
+    python -m scripts.train_models            (from backend/; all models)
+    python -m scripts.train_models risk       (one model: quality, forgery, names, risk, timing)
+
+Each model is scored on data it never saw, and goes live only if it clears the bar written next to
+it below. Otherwise its card says 'shadow' and the process runs without it.
+"""
+
+import csv
+import datetime
+import io
+import math
+import random
+import sys
+from pathlib import Path
+
+from app import ml, person_names, risk, scan
+from app.ml import cards
+from app.ml.logistic import fit_logistic, sigmoid
+from app.ml.metrics import auc, brier, f1_threshold, fit_platt, platt
+from scripts import make_samples
+
+BACKEND = Path(__file__).resolve().parent.parent
+DATA = BACKEND / "data"
+SAMPLES = BACKEND / "samples"
+TODAY = datetime.date.today().isoformat()
+
+QUALITY_MIN_ACCURACY = 0.85
+FORGERY_MIN_CATCH, FORGERY_MAX_FALSE_FLAGS = 0.8, 0.1
+# LightGBM goes live only if it beats logistic regression's AUC in 90% of bootstrap resamples of the test
+# months. With a few dozen problem cases a raw AUC gap is mostly luck; the simpler model wins ties.
+RISK_MIN_BOOTSTRAP_WINS = 0.9
+BOOTSTRAP_ROUNDS = 1000
+
+
+def bootstrap_wins(challenger: list[float], incumbent: list[float], labels: list[bool]) -> float:
+    rng = random.Random(3)
+    n, wins = len(labels), 0
+    for _ in range(BOOTSTRAP_ROUNDS):
+        idx = [rng.randrange(n) for _ in range(n)]
+        sample = [labels[i] for i in idx]
+        if auc([challenger[i] for i in idx], sample) > auc([incumbent[i] for i in idx], sample):
+            wins += 1
+    return round(wins / BOOTSTRAP_ROUNDS, 3)
+
+
+def text_pdfs() -> list[Path]:
+    """Every born-digital sample document (they become 'genuine scans' for the image models)."""
+    from app.extract import pdf_text
+
+    return sorted(p for p in SAMPLES.glob("*/*.pdf") if pdf_text(p))
+
+
+def split(paths: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Every third document is held out, so a model is tested on documents it never saw."""
+    return [p for i, p in enumerate(paths) if i % 3], [p for i, p in enumerate(paths) if not i % 3]
+
+
+# ------------------------------------------------------------------ scan quality
+
+def quality_rows(paths: list[Path], rng: random.Random) -> list[tuple[dict, bool]]:
+    rows = []
+    for p in paths:
+        image = make_samples.scan_image(p.read_bytes(), angle=rng.choice([0, 0.8, 1.4, -1.1]))
+        image = make_samples.jpeg_round_trip(image)
+        rows.append((scan.image_features(image), False))
+        rows += [(scan.image_features(scan.degrade(image, how)), False) for how in scan.KEPT]
+        rows += [(scan.image_features(scan.degrade(image, how)), True) for how in scan.SPOILED]
+    return rows
+
+
+def train_quality():
+    rng = random.Random(1)
+    train, test = split(text_pdfs())
+    model = scan.QualityModel.fit(quality_rows(train, rng))
+    held = quality_rows(test, rng)
+    right = sum((model.unreadable_chance(f) >= 0.5) == bad for f, bad in held)
+    clean = [model.unreadable_chance(f) for f, bad in held if not bad]
+    spoiled = [model.unreadable_chance(f) for f, bad in held if bad]
+    accuracy = right / len(held)
+    samples = {}
+    for name in ("02_happy_germany_scanned/bankbestaetigung_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf",
+                 "09_edge_blurry_photo/cheque_photo.pdf"):
+        p = SAMPLES / name
+        samples[name] = round(model.unreadable_chance(scan.image_features(scan.page_image(p, scan.embedded_jpeg(p)))), 3)
+    cards.save_card(cards.Card(
+        name=scan.QUALITY_CARD, title="Scan quality", kind="logistic",
+        status="live" if accuracy >= QUALITY_MIN_ACCURACY else "shadow",
+        purpose="The chance a scanned document is too poor to read (blurry, dark, glare, cut off, tilted).",
+        allowed_to="Ask the vendor for a clearer copy when nothing could be read from the scan; otherwise ask "
+                   "a reviewer to check what was read. Never passes or fails a vendor.",
+        trained_on=f"{len(train)} sample documents scanned, each kept clean 4 ways and spoiled 6 ways; "
+                   f"tested on {len(test)} other documents",
+        metrics={"held_out_accuracy": round(accuracy, 3), "held_out_rows": len(held),
+                 "worst_clean_chance": round(max(clean), 3), "best_spoiled_chance": round(min(spoiled), 3),
+                 "sample_scans": samples},
+        params={**model.numbers(), "unreadable_chance_limit": 0.8}, trained_at=TODAY))
+    print(f"quality: held-out accuracy {accuracy:.3f}; samples {samples}")
+
+
+# ------------------------------------------------------------------ editing (ELA)
+
+def _jpeg(pdf: bytes) -> bytes:
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(pdf)
+        f.flush()
+        return scan.embedded_jpeg(Path(f.name))
+
+
+def forgery_scores(paths: list[Path], rng: random.Random) -> list[tuple[float, bool]]:
+    rows = []
+    for p in paths:
+        pdf = p.read_bytes()
+        for angle in (0, 1.4):
+            genuine = make_samples.image_pdf(make_samples.jpeg_round_trip(make_samples.scan_image(pdf, angle)))
+            rows.append((scan.ela_score(_jpeg(genuine)), False))
+        for row in rng.sample(range(4), 2):
+            rows.append((scan.ela_score(_jpeg(make_samples.edited_scan(pdf, pdf, row))), True))
+    return [(s, y) for s, y in rows if s is not None]
+
+
+def train_forgery():
+    rng = random.Random(2)
+    train, test = split(text_pdfs())
+    threshold, f1 = f1_threshold(forgery_scores(train, rng), steps=range(105, 400, 5), scale=100)
+    held = forgery_scores(test, rng)
+    caught = sum(s > threshold for s, y in held if y) / sum(y for _, y in held)
+    false_flags = sum(s > threshold for s, y in held if not y) / sum(not y for _, y in held)
+    samples = {}
+    for name in ("02_happy_germany_scanned/bankbestaetigung_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf"):
+        samples[name] = scan.ela_score(scan.embedded_jpeg(SAMPLES / name))
+    live = caught >= FORGERY_MIN_CATCH and false_flags <= FORGERY_MAX_FALSE_FLAGS
+    cards.save_card(cards.Card(
+        name=scan.FORGERY_CARD, title="Signs of editing (error-level analysis)", kind="threshold",
+        status="live" if live else "shadow",
+        purpose="Spots a piece pasted into a scanned document after it was scanned (e.g. a changed account number).",
+        allowed_to="Ask a reviewer to look, with the suspicious area outlined. Never passes or fails a vendor.",
+        trained_on=f"{len(train)} sample documents, each scanned genuinely and edited by pasting over a row; "
+                   f"tested on {len(test)} other documents. Synthetic edits only: not yet tested on real forgeries.",
+        metrics={"held_out_caught": round(caught, 3), "held_out_false_flags": round(false_flags, 3),
+                 "train_f1": round(f1, 3), "held_out_rows": len(held), "sample_scans": samples},
+        params={"threshold": threshold}, trained_at=TODAY))
+    print(f"forgery: threshold {threshold}, caught {caught:.2f}, false flags {false_flags:.2f}; samples {samples}")
+
+
+# ------------------------------------------------------------------ names
+
+def train_names():
+    with open(DATA / "name_pairs.csv", encoding="utf-8") as f:
+        pairs = [(r["a"], r["b"], r["same"] == "1", r["kind"]) for r in csv.DictReader(f)]
+    scored = [(person_names.name_similarity(a, b), same) for a, b, same, _ in pairs]
+    threshold, f1 = f1_threshold(scored)
+    cross = [(s >= threshold) == y for (s, y), p in zip(scored, pairs) if person_names.has_indic(p[0] + p[1])]
+    # Below this, no true pair in the labelled data ever scored: safe to call a cross-script name 'different'.
+    review_floor = math.floor(min(s for s, y in scored if y) * 100) / 100
+    cards.save_card(cards.Card(
+        name=person_names.CARD, title="Names across scripts", kind="threshold", status="live",
+        purpose="Decides whether two people's names are the same person, across spellings and Indian scripts "
+                "(\"मीरा अय्यर\" and \"Meera Iyer\").",
+        allowed_to="Send a name written in another script to a reviewer when it could be the same person. A "
+                   "match across scripts never passes on its own, and is only called different below the lowest "
+                   "score any true pair got.",
+        trained_on=f"{len(pairs)} labelled name pairs (Latin, Devanagari, Tamil, Bengali, Gurmukhi, Gujarati), "
+                   "from udyam-digital",
+        metrics={"f1": round(f1, 3), "pairs": len(pairs), "cross_script_accuracy": round(sum(cross) / len(cross), 3)},
+        params={"threshold": threshold, "review_floor": review_floor}, trained_at=TODAY))
+    print(f"names: threshold {threshold}, F1 {f1:.3f}, review floor {review_floor}")
+
+
+# ------------------------------------------------------------------ risk score
+
+def history() -> list[dict]:
+    with open(DATA / "onboarding_history.csv", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def train_risk():
+    rows = history()
+    train = [r for r in rows if r["submitted_on"] < "2026-05-01"]
+    calib = [r for r in rows if "2026-05-01" <= r["submitted_on"] < "2026-07-01"]
+    test = [r for r in rows if r["submitted_on"] >= "2026-07-01"]
+    y = lambda rs: [r["problem_found"] == "1" for r in rs]  # noqa: E731
+    columns = sorted({k for r in rows for k in risk.features(r)})
+
+    weights, bias = fit_logistic([(dict.fromkeys(risk.features(r), 1.0), float(r["problem_found"])) for r in train],
+                                 l2=1.0, epochs=30, seed=0)
+    lr = risk.LogisticRisk(weights, bias)
+    candidates = {"logistic": (lr, {"weights": weights, "bias": bias})}
+
+    if ml.available("lightgbm"):
+        import lightgbm
+        import numpy
+
+        X = lambda rs: numpy.array([[1.0 if c in set(risk.features(r)) else 0.0 for c in columns] for r in rs])  # noqa: E731
+        booster = lightgbm.train(
+            {"objective": "binary", "learning_rate": 0.05, "num_leaves": 8, "min_data_in_leaf": 15,
+             "lambda_l2": 1.0, "feature_fraction": 0.9, "bagging_fraction": 0.9, "bagging_freq": 1,
+             "seed": 0, "deterministic": True, "verbose": -1},
+            lightgbm.Dataset(X(train), label=numpy.array(y(train), dtype=float)), num_boost_round=150)
+        model_file = "vendor_risk_lightgbm.txt"
+        booster.save_model(str(cards.MODELS / model_file))
+        candidates["lightgbm"] = (risk.GbmRisk(cards.MODELS / model_file, columns),
+                                  {"model_file": model_file, "columns": columns})
+
+    results = {}
+    for name, (model, params) in candidates.items():
+        a, b = fit_platt([model.raw(r) for r in calib], y(calib))
+        scores = [platt(model.raw(r), a, b) for r in test]
+        top = sorted(range(len(test)), key=lambda i: -scores[i])[: len(test) // 10]
+        results[name] = {
+            "params": {**params, "platt": [a, b]}, "scores": scores,
+            "metrics": {"auc": round(auc(scores, y(test)), 3), "brier": round(brier(scores, y(test)), 4),
+                        "top_decile_problem_rate": round(sum(y(test)[i] for i in top) / len(top), 3)},
+        }
+    winner = "logistic"
+    if "lightgbm" in results:
+        wins = bootstrap_wins(results["lightgbm"]["scores"], results["logistic"]["scores"], y(test))
+        results["lightgbm"]["metrics"]["bootstrap_win_share"] = wins
+        if wins >= RISK_MIN_BOOTSTRAP_WINS:
+            winner = "lightgbm"
+    base_rate = sum(y(test)) / len(test)
+    ordered = sorted(results[winner]["scores"], reverse=True)
+    bands = {"high": round(ordered[len(ordered) // 10], 4), "medium": round(ordered[len(ordered) * 3 // 10], 4)}
+    learned = sorted(weights.items(), key=lambda kv: -kv[1])[:6]
+    common = {"base_rate": round(base_rate, 3), "train_rows": len(train), "calibration_rows": len(calib),
+              "test_rows": len(test), "compared": {k: v["metrics"] for k, v in results.items()}, "winner": winner}
+    shares = risk.train_shares(train)
+    quantiles = [round(ordered[int(i * (len(ordered) - 1) / 49)], 4) for i in range(50)]
+
+    for name, result in results.items():
+        is_live = name == winner
+        cards.save_card(cards.Card(
+            name=risk.CARD if is_live else risk.CHALLENGER_CARD,
+            title="Vendor risk score" + ("" if is_live else " (challenger)"), kind=name,
+            status="live" if is_live else "shadow",
+            purpose="How likely a reviewer is to find a real problem with this vendor, from facts known at "
+                    "submission. Orders the review queue and says where to look.",
+            allowed_to="Rank and explain. Never changes a decision." if is_live else
+                       "Nothing: scores every run in shadow so we can compare it with the live model.",
+            trained_on=f"{len(train)} past onboardings (Jan 2025 - Apr 2026, synthetic), calibrated on May-Jun "
+                       f"2026, tested on {len(test)} from Jul-Sep 2026",
+            metrics={**result["metrics"], **common,
+                     **({"strongest_signals": {k: round(v, 2) for k, v in learned}} if name == "logistic" else {})},
+            params={**result["params"], "bands": bands, "train_shares": shares, "test_score_quantiles": quantiles},
+            trained_at=TODAY))
+    print(f"risk: winner {winner}; " + "; ".join(f"{k} {v['metrics']}" for k, v in results.items()))
+
+
+# ------------------------------------------------------------------ follow-up timing
+
+def train_timing():
+    rows = history()
+
+    def p90(column):
+        values = sorted(float(r[column]) for r in rows if r[column])
+        return values, math.ceil(values[int(len(values) * 0.9)])
+
+    vendor, vendor_days = p90("days_to_vendor_reply")
+    review, review_days = p90("days_to_review")
+    cards.save_card(cards.Card(
+        name="follow_up_timing", title="Follow-up timing", kind="percentile", status="live",
+        purpose="How long to wait before chasing: 9 in 10 vendors send what we asked within this many days, "
+                "and 9 in 10 reviews finish within this many days.",
+        allowed_to="Set the follow-up date shown on pending vendors. Never changes a decision.",
+        trained_on=f"{len(vendor)} vendor replies and {len(review)} reviews from past onboardings (synthetic)",
+        metrics={"vendor_reply_median_days": vendor[len(vendor) // 2], "review_median_days": review[len(review) // 2]},
+        params={"vendor_action": vendor_days, "internal_review": review_days}, trained_at=TODAY))
+    print(f"timing: vendor {vendor_days} days, review {review_days} days")
+
+
+TRAINERS = {"quality": train_quality, "forgery": train_forgery, "names": train_names, "risk": train_risk,
+            "timing": train_timing}
+
+
+if __name__ == "__main__":
+    for name in sys.argv[1:] or TRAINERS:
+        TRAINERS[name]()

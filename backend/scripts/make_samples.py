@@ -97,18 +97,64 @@ def draw_doc(title: str, issuer: str, rows: list[tuple[str, str]], footer: str, 
     return buf.getvalue()
 
 
-def scanned(pdf_bytes: bytes, angle: float = 1.4) -> bytes:
-    """Render a PDF page to an image, tilt it, add grain, and save as an image-only PDF."""
+SCAN_SCALE = 1.6
+SCAN_QUALITY = 80
+
+
+def scan_image(pdf_bytes: bytes, angle: float = 1.4) -> Image.Image:
+    """What a scanner makes of a page: rendered, tilted, grainy, slightly soft."""
     import pypdfium2
 
     page = pypdfium2.PdfDocument(pdf_bytes)[0]
-    image = page.render(scale=1.6).to_pil().convert("L")
-    image = image.rotate(angle, expand=True, fillcolor=245, resample=Image.BICUBIC)
+    image = page.render(scale=SCAN_SCALE).to_pil().convert("L")
+    if angle:
+        image = image.rotate(angle, expand=True, fillcolor=245, resample=Image.BICUBIC)
     noise = Image.effect_noise(image.size, 18).convert("L")
-    image = Image.blend(image, noise, 0.08).filter(ImageFilter.GaussianBlur(0.4))
+    return Image.blend(image, noise, 0.08).filter(ImageFilter.GaussianBlur(0.4)).convert("RGB")
+
+
+def image_pdf(image: Image.Image) -> bytes:
+    """Save an image as an image-only PDF (JPEG inside, like a scanner's)."""
     out = io.BytesIO()
-    image.convert("RGB").save(out, format="PDF", resolution=150)
+    image.save(out, format="PDF", resolution=150, quality=SCAN_QUALITY)
     return out.getvalue()
+
+
+def jpeg_round_trip(image: Image.Image) -> Image.Image:
+    buf = io.BytesIO()
+    image.save(buf, "JPEG", quality=SCAN_QUALITY)
+    return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+
+
+def scanned(pdf_bytes: bytes, angle: float = 1.4) -> bytes:
+    return image_pdf(scan_image(pdf_bytes, angle))
+
+
+def row_box(row: int, subtitle: bool = False) -> tuple[int, int, int, int]:
+    """Pixel box (at scan scale, no tilt) around the value of row `row` in a draw_doc page."""
+    height = A4[1]
+    y = height - 142 - (18 if subtitle else 0) - 22 * row
+    s = SCAN_SCALE
+    return int(225 * s), int((height - y - 13) * s), int(545 * s), int((height - y + 5) * s)
+
+
+def edited_scan(genuine: bytes, altered: bytes, row: int) -> bytes:
+    """A forger's edit: take the genuine scan (already a JPEG), paste in a crisp piece rendered from an
+    altered page over one row, and save it as a JPEG again."""
+    import pypdfium2
+
+    scan = jpeg_round_trip(scan_image(genuine, angle=0))
+    clean = pypdfium2.PdfDocument(altered)[0].render(scale=SCAN_SCALE).to_pil().convert("RGB")
+    box = row_box(row)
+    scan.paste(clean.crop(box), box[:2])
+    return image_pdf(scan)
+
+
+def photo_of(pdf_bytes: bytes) -> bytes:
+    """A dark, blurry phone photo of a page."""
+    image = scan_image(pdf_bytes, angle=4)
+    image = image.filter(ImageFilter.GaussianBlur(6)).point(lambda v: int(v * 0.32))
+    return image_pdf(image.resize((image.width * 2 // 3, image.height * 2 // 3)))
 
 
 # ------------------------------------------------------------------ document templates
@@ -143,6 +189,60 @@ def insurance(insured, policy, insurer, limit, expiry, start):
         ("Type", "Commercial General Liability"), ("Each Occurrence Limit", limit), ("Policy Start", start),
         ("Expiry Date", expiry),
     ], "This certificate is issued as a matter of information only. Synthetic specimen.", accent="#38761d")
+
+
+# ------------------------------------------------------------------ history (for the learned models)
+
+# The planted truth: how much each fact raises the chance a reviewer finds a real problem.
+# The risk model is not told these; train_models.py checks it finds them on months it never saw.
+PLANTED = {
+    "age=<6m": 1.3, "age=6-24m": 0.4, "age=unknown": 0.6, "bank_abroad=yes": 1.7, "email=free": 0.7,
+    "website=no": 0.6, "spend=250k+": 0.5, "spend=100-250k": 0.2, "scanned=yes": 0.4,
+    "entity=sole_proprietor": 0.3, "category=facilities": 0.2, "category=logistics": 0.2,
+}
+PLANTED_NEW_AND_BIG = 1.1  # new company AND big contract: an interaction only a tree model can see directly
+PLANTED_BASE = -3.6
+
+
+def build_history(n: int = 3000):
+    """Past onboardings, Jan 2025 - Sep 2026: facts known at submission, what happened, how long it took."""
+    import datetime
+    import math
+
+    hist = random.Random(7)
+    start = datetime.date(2025, 1, 1)
+    rows = []
+    for i in range(n):
+        f = {
+            "country": hist.choices(["IN", "US", "GB", "DE"], [45, 25, 18, 12])[0],
+            "category": hist.choices(["software", "professional_services", "goods", "logistics", "facilities"],
+                                     [20, 25, 30, 15, 10])[0],
+            "entity": hist.choices(["company", "llp", "partnership", "sole_proprietor"], [65, 8, 9, 18])[0],
+            "spend": hist.choices(["<25k", "25-100k", "100-250k", "250k+"], [40, 35, 17, 8])[0],
+            "age": hist.choices(["<6m", "6-24m", "2y+", "unknown"], [8, 17, 65, 10])[0],
+            "email": hist.choices(["company", "free"], [80, 20])[0],
+            "bank_abroad": hist.choices(["no", "yes"], [94, 6])[0],
+            "scanned": hist.choices(["no", "yes"], [70, 30])[0],
+            "website": hist.choices(["yes", "no"], [78, 22])[0],
+        }
+        if f["entity"] == "sole_proprietor":
+            f["age"] = "unknown" if hist.random() < 0.6 else f["age"]
+        z = PLANTED_BASE + sum(PLANTED.get(f"{g}={v}", 0.0) for g, v in f.items())
+        if f["age"] == "<6m" and f["spend"] in ("100-250k", "250k+"):
+            z += PLANTED_NEW_AND_BIG
+        problem = hist.random() < 1 / (1 + math.exp(-z))
+        submitted = start + datetime.timedelta(days=int(i * 638 / n))
+        first = ("rejected" if problem and hist.random() < 0.55 else
+                 hist.choices(["approved", "pending_vendor", "pending_review"], [55, 33, 12])[0])
+        vendor_days = round(hist.lognormvariate(math.log(3), 0.75), 1) if first == "pending_vendor" else ""
+        review_days = round(hist.lognormvariate(math.log(0.8), 0.6), 1) if first == "pending_review" else ""
+        rows.append({"submission_id": f"H-{i + 1:05d}", "submitted_on": submitted.isoformat(), **f,
+                     "first_status": first, "days_to_vendor_reply": vendor_days, "days_to_review": review_days,
+                     "problem_found": int(problem)})
+    with open(DATA / "onboarding_history.csv", "w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 # ------------------------------------------------------------------ scenarios
@@ -437,6 +537,83 @@ def build():
         ], "Thank you for your business.", accent="#b4005a"),
         "cancelled_cheque.pdf": cheque_letter("Canara Bank", "MEERA IYER", acct7, ifsc7, "2026-11-25", "T. Nagar Branch"),
     }, resubmission={"documents": {"bank_letter": "cancelled_cheque.pdf"}})
+
+    # 8. Edge: bank letter edited after scanning ------------------------------------
+    vat8 = gb_vat("4471820")
+    sort8, genuine8, fraud8 = "30-96-26", "20417763", "55102938"
+    registry_rows.append({"tax_id": vat8, "legal_name": "Copperfield Print & Packaging Ltd", "trade_name": "",
+                          "status": "Active", "status_date": "2015-05-01", "country": "GB", "state": "West Midlands"})
+
+    def lloyds_letter(account):
+        return draw_doc("Bank Account Confirmation", "Lloyds Bank plc · Birmingham Colmore Row", [
+            ("Account Name", "Copperfield Print & Packaging Ltd"), ("Sort Code", sort8), ("Account Number", account),
+            ("Bank Name", "Lloyds Bank plc"), ("Date", "2026-11-18"),
+        ], "Synthetic specimen.", accent="#006a4d", extra=["Business current account."])
+
+    scenario("08_edge_edited_scan", {
+        "order": 8, "title": "Copperfield Print & Packaging (UK): edited bank letter", "kind": "edge",
+        "expected": "pending (review)",
+        "description": "Everything matches: the form, the bank letter, the registry. That is the point: the scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis spots the pasted-in number and shows the reviewer where.",
+    }, {
+        "company": {"legal_name": "Copperfield Print & Packaging Ltd", "entity_type": "company", "country": "GB",
+                    "registration_number": "09518832",
+                    "address": {"line1": "Unit 6, Hockley Works, Vyse Street", "city": "Birmingham",
+                                "state": "West Midlands", "postal_code": "B18 6LT", "country": "GB"},
+                    "website": "copperfield-pack.example"},
+        "tax": {"tax_id": vat8},
+        "bank": {"account_holder": "Copperfield Print & Packaging Ltd", "bank_name": "Lloyds Bank plc", "bank_country": "GB",
+                 "account_number": fraud8, "sort_code": sort8},
+        "contact": {"name": "Gareth Mills", "email": "accounts@copperfield-pack.example", "phone": "+44 121 496 0377"},
+        "category": "goods", "annual_spend_usd": 60000,
+        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "companies_house.pdf",
+                      "bank_letter": "bank_letter_scan.pdf"},
+    }, {
+        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
+            ("VAT Registration Number", vat8), ("Legal Name", "Copperfield Print & Packaging Ltd"),
+            ("Address", "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT"), ("Effective Date", "2015-05-01"),
+        ], "Synthetic specimen.", accent="#005a30"),
+        "companies_house.pdf": draw_doc("Certificate of Incorporation of a Private Limited Company", "Companies House", [
+            ("Company Name", "COPPERFIELD PRINT & PACKAGING LIMITED"), ("Company Number", "09518832"),
+            ("Date of Incorporation", "2015-04-14"), ("Jurisdiction", "England and Wales"),
+        ], "Synthetic specimen.", accent="#1d3557"),
+        "bank_letter_scan.pdf": edited_scan(lloyds_letter(genuine8), lloyds_letter(fraud8), row=2),
+    })
+
+    # 9. Edge: unreadable phone photo -------------------------------------------------
+    pan9 = "AAKCK3390R"
+    g9 = gstin("29", pan9)
+    acct9, ifsc9 = "6512783390", "KKBK0008021"
+    registry_rows.append({"tax_id": g9, "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED", "trade_name": "Kaveri Fresh",
+                          "status": "Active", "status_date": "2021-08-09", "country": "IN", "state": "Karnataka"})
+    cheque9 = cheque_letter("Kotak Mahindra Bank", "KAVERI FRESH FOODS PRIVATE LIMITED", acct9, ifsc9, "2026-11-20",
+                            "Jayanagar Branch")
+    scenario("09_edge_blurry_photo", {
+        "order": 9, "title": "Kaveri Fresh Foods (India): unreadable photo", "kind": "edge",
+        "expected": "pending (vendor action), then approved after resubmission",
+        "description": "The cancelled cheque is a dark, blurry phone photo. The scan-quality model says it is almost certainly unreadable, and nothing could be read from it, so instead of guessing (or saying 'wrong document') the vendor is asked for a clearer copy.",
+    }, {
+        "company": {"legal_name": "Kaveri Fresh Foods Private Limited", "entity_type": "company", "country": "IN",
+                    "registration_number": "U15400KA2021PTC149022",
+                    "address": {"line1": "No. 41, 9th Main, Jayanagar 4th Block", "city": "Bengaluru", "state": "Karnataka",
+                                "postal_code": "560011", "country": "IN"}, "website": "kaverifresh.example"},
+        "tax": {"tax_id": g9, "pan": pan9},
+        "bank": {"account_holder": "Kaveri Fresh Foods Private Limited", "bank_name": "Kotak Mahindra Bank",
+                 "bank_country": "IN", "account_number": acct9, "ifsc": ifsc9},
+        "contact": {"name": "Shruti Rao", "email": "finance@kaverifresh.example", "phone": "+91 98450 22714"},
+        "category": "goods", "annual_spend_usd": 40000,
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
+                      "bank_letter": "cheque_photo.pdf"},
+    }, {
+        "gst_certificate.pdf": gst_certificate(g9, "KAVERI FRESH FOODS PRIVATE LIMITED", "Kaveri Fresh",
+                                               "No. 41, 9th Main, Jayanagar 4th Block, Bengaluru 560011", "Karnataka",
+                                               "2021-08-09"),
+        "certificate_of_incorporation.pdf": mca_certificate("KAVERI FRESH FOODS PRIVATE LIMITED", "U15400KA2021PTC149022",
+                                                            "2021-07-26", "Bengaluru"),
+        "cheque_photo.pdf": photo_of(cheque9),
+        "cancelled_cheque.pdf": cheque9,
+    }, resubmission={"documents": {"bank_letter": "cancelled_cheque.pdf"}})
+
+    build_history()
 
     # Reference data ---------------------------------------------------------------
     filler_names = ["Orion Tooling", "Bluewave Analytics", "Greenfield Packaging", "Meridian Freight", "Cobalt Systems",

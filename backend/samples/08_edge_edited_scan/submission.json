@@ -1,0 +1,38 @@
+{
+  "company": {
+    "legal_name": "Copperfield Print & Packaging Ltd",
+    "entity_type": "company",
+    "country": "GB",
+    "registration_number": "09518832",
+    "address": {
+      "line1": "Unit 6, Hockley Works, Vyse Street",
+      "city": "Birmingham",
+      "state": "West Midlands",
+      "postal_code": "B18 6LT",
+      "country": "GB"
+    },
+    "website": "copperfield-pack.example"
+  },
+  "tax": {
+    "tax_id": "GB447182049"
+  },
+  "bank": {
+    "account_holder": "Copperfield Print & Packaging Ltd",
+    "bank_name": "Lloyds Bank plc",
+    "bank_country": "GB",
+    "account_number": "55102938",
+    "sort_code": "30-96-26"
+  },
+  "contact": {
+    "name": "Gareth Mills",
+    "email": "accounts@copperfield-pack.example",
+    "phone": "+44 121 496 0377"
+  },
+  "category": "goods",
+  "annual_spend_usd": 60000,
+  "documents": {
+    "tax_certificate": "vat_certificate.pdf",
+    "incorporation_certificate": "companies_house.pdf",
+    "bank_letter": "bank_letter_scan.pdf"
+  }
+}

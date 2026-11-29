@@ -8,6 +8,8 @@ calls are never passed silently: they come back as "almost" and a person looks.
 import difflib
 import re
 
+from app import person_names
+
 SUFFIXES = [
     (r"\bprivate limited\b|\bpvt\.? ?ltd\.?|\bpvt\.? limited\b|\bprivate ltd\.?", "private limited"),
     (r"\bpublic limited company\b|\bplc\b", "plc"),
@@ -45,6 +47,11 @@ def compare(a: str | None, b: str | None) -> str:
     """'same', 'almost' (a person should look) or 'different'."""
     if not a or not b:
         return "different"
+    if person_names.has_indic(a) or person_names.has_indic(b):
+        # "मीरा अय्यर" vs "Meera Iyer": transliterate and compare word by word. A match across scripts
+        # is only ever "almost", so a person confirms it; "different" only below any true pair's score.
+        similar = person_names.name_similarity(a, b) >= person_names.review_floor()
+        return "almost" if similar else "different"
     ca, cb = canonical(a), canonical(b)
     if ca == cb:
         return "same"
@@ -62,6 +69,8 @@ def compare(a: str | None, b: str | None) -> str:
 
 def looks_like_person(name: str | None) -> bool:
     """A bank account holder with no legal form and 2-3 short words reads as an individual."""
+    if person_names.has_indic(name or ""):
+        name = person_names.to_latin(name)
     core, form = split_form(name)
     words = core.split()
     return form is None and 1 < len(words) <= 3 and all(len(w) <= 12 for w in words)

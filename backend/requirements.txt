@@ -8,3 +8,4 @@ pypdfium2==5.14.0
 reportlab==5.0.1
 pillow==13.0.0
 pytest==9.2.0
+indic_transliteration==2.3.82

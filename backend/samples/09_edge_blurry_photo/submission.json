@@ -1,0 +1,39 @@
+{
+  "company": {
+    "legal_name": "Kaveri Fresh Foods Private Limited",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U15400KA2021PTC149022",
+    "address": {
+      "line1": "No. 41, 9th Main, Jayanagar 4th Block",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "postal_code": "560011",
+      "country": "IN"
+    },
+    "website": "kaverifresh.example"
+  },
+  "tax": {
+    "tax_id": "29AAKCK3390R1ZK",
+    "pan": "AAKCK3390R"
+  },
+  "bank": {
+    "account_holder": "Kaveri Fresh Foods Private Limited",
+    "bank_name": "Kotak Mahindra Bank",
+    "bank_country": "IN",
+    "account_number": "6512783390",
+    "ifsc": "KKBK0008021"
+  },
+  "contact": {
+    "name": "Shruti Rao",
+    "email": "finance@kaverifresh.example",
+    "phone": "+91 98450 22714"
+  },
+  "category": "goods",
+  "annual_spend_usd": 40000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "cheque_photo.pdf"
+  }
+}

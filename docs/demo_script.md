@@ -41,6 +41,10 @@ Back to the dashboard: status mix, history, most common problems. "Things the ve
 
 ## Backup runs for the live interview
 
+- Copperfield: everything matches because the bank letter was edited to match. Open Read documents: the pasted account number is outlined. "The models never decide; this one asks a person to call the bank."
+- Kaveri: the blurry cheque photo. Open Read documents: the values the LLM invented are struck through. "The LLM made up a company and an IBAN; the scan-quality model refused to trust them."
+- Dashboard, Riskiest: the risk score orders the queue; open the Models page to show each model's card, shadow challenger and drift.
+
 - Alpenblick: German company with a UK VAT number (valid format, wrong country). Then send corrections.
 - Lotus Print Works: an invoice uploaded as bank proof.
 - Nordwerk: a scanned bank letter read from the image.

@@ -32,7 +32,15 @@ Before a demo, read every sample document once so live runs come from the cache 
 cd backend && ../.venv/bin/python -m scripts.warm_cache
 ```
 
-Tests (78, run without the LLM so they always give the same answer):
+Optional extras: Tesseract OCR (`apt-get install tesseract-ocr`) reads scans when the LLM is down, and `pip install -r backend/requirements-ml.txt` adds LightGBM and RapidOCR. Without them the process still runs; scans then go to a reviewer.
+
+The trained models are committed in `backend/models/`. To rebuild the sample data and retrain everything (about a minute):
+
+```bash
+cd backend && ../.venv/bin/python -m scripts.make_samples && ../.venv/bin/python -m scripts.train_models
+```
+
+Tests (103, run without the LLM so they always give the same answer):
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q
@@ -46,13 +54,15 @@ cd backend && ../.venv/bin/python -m pytest -q
  1 Receive submission ─ store files, start the audit trail
  2 Check completeness ─ required fields and documents for this country, business type and risk
  3 Read documents ───── LLM reads each PDF (text, or the image of a scan) into fields,
-                         and says what the document really is
+                         and says what the document really is; OCR if the LLM is down.
+                         Scans are also checked as images: readable? edited after scanning?
  4 Validate formats ─── tax ID and bank codes, with real check digits (GSTIN, PAN, EIN,
                          UK VAT, German VAT, IBAN, IFSC, ABA routing, sort code)
  5 Cross-check ──────── form vs certificates vs bank letter: names, tax IDs, account numbers,
                          PAN inside the GSTIN, GST state vs address, bank country
  6 Registry and risk ── tax registry status and owner, sanctions list, duplicate vendor,
-                         bank account already used by another vendor, document dates
+                         bank account already used by another vendor, document dates;
+                         risk score (ranks the review queue, never decides)
  7 Decide ───────────── fixed rules (below)
  8 Notify vendor ────── email with exactly what to send; or approval with vendor ID
         │
@@ -78,7 +88,7 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 
 **The LLM reads; rules decide.** The LLM does the one thing rules are bad at: reading messy documents in any layout, including scans, and noticing when a "bank letter" is really an invoice. It never decides. Every value it returns is tested by deterministic rules, so the same submission always gets the same answer, and every reason can be traced to a rule. (I used the same split in my previous project, Udyam Digital, for KYC.)
 
-**It never guesses.** If the LLM is down, text PDFs are read by a label-based fallback reader and the run continues. A scan can't be read that way, so it goes to a person instead of being guessed. A name that is close but not exact ("Alpenblick Consulting Ltd" vs "GmbH") goes to a person too, because close names are exactly how fraud looks.
+**It never guesses.** If the LLM is down, text PDFs are read by a label-based fallback reader and scans by local OCR, and the run continues. If nothing can read a scan, it goes to a person instead of being guessed. A name that is close but not exact ("Alpenblick Consulting Ltd" vs "GmbH") goes to a person too, because close names are exactly how fraud looks.
 
 **Same company, different spelling, still passes.** "Brightline Logistics Pvt. Ltd." on the form and "BRIGHTLINE LOGISTICS PRIVATE LIMITED" on the certificate are the same company. Legal suffixes are normalised before comparing, so clean vendors aren't sent to review for nothing.
 
@@ -99,11 +109,40 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 | **Sahyadri Components** (India) | GSTIN valid, check digit right, certificate shows the vendor's own name | The PAN inside the GSTIN isn't the vendor's PAN, and the tax registry says the GSTIN belongs to "Sahyadri Castings". The certificate was edited | Rejected |
 | **Apex Office Supplies** (US) | All documents consistent | The bank account already belongs to an existing vendor, Summit Stationery (V-1017): a fake-vendor signal | Rejected, vendor not told why |
 
+Two more that the learned image checks handle:
+
+| Scenario | What looks fine | What the process catches | Result |
+|---|---|---|---|
+| **Copperfield Print & Packaging** (UK) | Everything: form, bank letter and registry all agree | The scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis finds the pasted-in number and outlines it for the reviewer | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
+| **Kaveri Fresh Foods** (India) | A cheque was attached | It's a dark, blurry phone photo. The LLM "read" an invented company and IBAN from it; the scan-quality model sets those aside and asks for a clearer copy | Pending: asks for a clear copy. Approved after resubmission |
+
 Also prepared:
 
 - **Lotus Print Works**, a sole proprietor: the "bank proof" is actually an invoice. Paying into the owner's own name is allowed for a sole proprietor, so that passes. Approved after resubmission.
-- **Nordwerk Software**: the bank letter is a tilted, grainy scan with no text. Read from the image by the LLM; goes to a reviewer if the LLM is off.
+- **Nordwerk Software**: the bank letter is a tilted, grainy scan with no text. Read from the image by the LLM, or by Tesseract OCR if the LLM is off.
 - **Brightline Logistics**: the clean happy path, including the "Pvt. Ltd." vs "PRIVATE LIMITED" spelling and the insurance that logistics vendors must have.
+
+## The learned parts
+
+Ported from my earlier project, Udyam Digital, and retrained on this project's data. One rule for all of them: **a model can flag, rank or ask a person to look; it never approves or rejects a vendor.** Each has a card in `backend/models/` (and on the Models page) saying what it may do, what it learned from and how it scored on data it never saw. A model goes live only if it clears a bar set before training; otherwise it runs in shadow.
+
+| Model | What it does | Scored on unseen data |
+|---|---|---|
+| **Scan quality** (logistic regression on sharpness, brightness, contrast, ink, tilt, glare) | Chance a scan is unreadable. If it is, anything read from the image is set aside and the vendor is asked for a clearer copy | 100% right on held-out documents (synthetic spoilage, so an easy test) |
+| **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 95% of edits, 0% genuine scans flagged |
+| **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Read the tilted German scan at 94% confidence |
+| **Names across scripts** (transliteration + Jaro-Winkler) | "मीरा अय्यर" vs "Meera Iyer": sends possible matches to a reviewer, never passes them alone | F1 0.96 on 89 labelled pairs |
+| **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.69 on later months; its riskiest tenth has 3.7x the average problem rate |
+| **Follow-up timing** (90th percentile) | When to chase a vendor (9 days) or a review (2 days) | Learned from 968 replies and 352 reviews |
+
+Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (PSI between live submissions and the training data, shown once there are 30 runs) and calibration (Platt scaling, so "26%" means 26%).
+
+Two things testing taught me:
+
+- **The LLM invents values from unreadable images.** From the blurred cheque, Gemini returned a company name and an IBAN that aren't there. That's why the scan-quality model can veto what was read from an image.
+- **A small AUC win isn't a win.** LightGBM scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (a bank account abroad). It now goes live only if it wins in 90% of bootstrap resamples. It won 83%, so the simpler model is live and LightGBM stays in shadow.
+
+The risk history (3,000 past onboardings) is synthetic, with a known pattern planted in it; a test checks the model finds the strongest one. The forgery check is tested on synthetic edits only, not real forgeries. In Udyam Digital, the page-wide version of this check couldn't separate edited photos from genuine ones; comparing blocks of the same page is what made it work here.
 
 ## Assumptions
 
@@ -131,14 +170,20 @@ backend/
     pipeline.py   the stages, events and decision flow
     checks.py     every rule (one row per check, with reason and request)
     decide.py     rules to decision; the vendor email
-    extract.py    PDF reading: LLM, vision for scans, fallback reader, cache
+    extract.py    PDF reading: LLM, vision for scans, OCR and label fallbacks, cache
+    scan.py       scans as images: quality model, editing check (ELA), OCR
+    risk.py       vendor risk score;  timing.py  follow-up dates
+    person_names.py  names across Indian scripts
+    ml/           model cards, logistic regression, metrics, shadow runs, drift
     ids.py        tax ID and bank code formats and check digits
     names.py      company-name comparison
     registry.py   tax registry, sanctions list, vendor master
     main.py       the API, and serves the built frontend
   data/           synthetic registry, sanctions list, vendor master
   samples/        the demo vendors (form + PDFs)
-  scripts/        make_samples.py builds the data; warm_cache.py fills the LLM cache
+  models/         trained model cards (JSON) and the LightGBM model
+  scripts/        make_samples.py builds the data; train_models.py trains every model;
+                  warm_cache.py fills the LLM cache
   tests/
 frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step

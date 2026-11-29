@@ -14,6 +14,7 @@ export default function Dashboard() {
   const [runs, setRuns] = useState(null)
   const [stats, setStats] = useState(null)
   const [filter, setFilter] = useState('all')
+  const [order, setOrder] = useState('newest')
   const [error, setError] = useState(null)
   const navigate = useNavigate()
 
@@ -41,6 +42,7 @@ export default function Dashboard() {
     if (filter === 'pending_review') return r.status === 'pending' && r.pending_kind === 'internal_review'
     return r.status === filter
   })
+  if (order === 'riskiest') shown.sort((a, b) => (b.risk_chance ?? -1) - (a.risk_chance ?? -1))
   const decided = SEGMENTS.reduce((n, s) => n + stats.by_status[s.key], 0)
 
   return (
@@ -80,6 +82,15 @@ export default function Dashboard() {
 
       <div className="dash-grid">
         <section className="runs">
+          <div className="runs-bar">
+            <span className="muted small">
+              {order === 'riskiest' ? 'Riskiest first: review these before the others.' : 'Newest first.'}
+            </span>
+            <div className="segmented" role="group" aria-label="Order">
+              <button className={order === 'newest' ? 'on' : ''} onClick={() => setOrder('newest')}>Newest</button>
+              <button className={order === 'riskiest' ? 'on' : ''} onClick={() => setOrder('riskiest')}>Riskiest</button>
+            </div>
+          </div>
           {shown.length === 0 ? (
             <p className="empty">Nothing here. {filter !== 'all' && 'Try another filter.'}</p>
           ) : (
@@ -105,8 +116,21 @@ export default function Dashboard() {
                         {r.attempt > 1 && `, attempt ${r.attempt}`}
                         {r.vendor_id && `, ${r.vendor_id}`}
                       </span>
+                      {r.risk_band && (
+                        <span className={`band band-${r.risk_band}`} title={`Risk score ${Math.round(r.risk_chance * 100)}%`}>
+                          {r.risk_band} risk
+                        </span>
+                      )}
                     </td>
-                    <td><StatusChip status={r.status} pendingKind={r.pending_kind} /></td>
+                    <td>
+                      <StatusChip status={r.status} pendingKind={r.pending_kind} />
+                      {r.follow_up && (
+                        <span className={r.follow_up.overdue ? 'sub overdue-text' : 'sub'}>
+                          {r.follow_up.overdue ? 'Overdue since' : 'Follow up'}{' '}
+                          {new Date(r.follow_up.due).toLocaleDateString([], { day: 'numeric', month: 'short' })}
+                        </span>
+                      )}
+                    </td>
                     <td className="why hide-sm">{r.headline || (r.status === 'running' ? 'Checking now…' : '')}</td>
                     <td className="num">{when(r.created_at)}</td>
                   </tr>
