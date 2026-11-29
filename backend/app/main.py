@@ -1,0 +1,253 @@
+import asyncio
+import json
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError
+from starlette.datastructures import UploadFile
+
+from app import db, pipeline, samples
+from app.schema import DOC_LABELS, Submission
+
+app = FastAPI(title="Vendor onboarding")
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+def _run_row(row) -> dict:
+    out = dict(row)
+    out["submission"] = db.loads(out["submission"])
+    out["result"] = db.loads(out["result"])
+    return out
+
+
+def _get_run(run_id: str) -> dict:
+    row = db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such run")
+    return _run_row(row)
+
+
+def _merge(base: dict, patch: dict) -> dict:
+    out = dict(base)
+    for key, value in patch.items():
+        out[key] = _merge(out.get(key) or {}, value) if isinstance(value, dict) else value
+    return out
+
+
+async def _read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
+    form = await request.form()
+    raw = form.get("submission") or "{}"
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(422, "submission must be JSON")
+    files = {}
+    for doc_type in DOC_LABELS:
+        upload = form.get(doc_type)
+        if isinstance(upload, UploadFile) and upload.filename:
+            content = await upload.read()
+            if len(content) > MAX_FILE_BYTES:
+                raise HTTPException(413, f"{upload.filename} is larger than 10 MB")
+            if not content.startswith(b"%PDF"):
+                raise HTTPException(422, f"{upload.filename} is not a PDF")
+            files[doc_type] = (upload.filename, content)
+    return data, files
+
+
+def _submission(data: dict) -> Submission:
+    data = {k: v for k, v in data.items() if k != "documents"}
+    try:
+        return Submission.model_validate(data)
+    except ValidationError as error:
+        raise HTTPException(422, json.loads(error.json(include_url=False)))
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/api/samples")
+def list_samples():
+    return samples.list_samples()
+
+
+@app.post("/api/runs/sample/{name}")
+def run_sample(name: str):
+    try:
+        data, files = samples.load(name)
+    except LookupError:
+        raise HTTPException(404, "No such sample")
+    return {"run_id": pipeline.create_run(_submission(data), files, source=f"sample:{name}")}
+
+
+@app.post("/api/runs")
+async def create_run(request: Request):
+    data, files = await _read_files(request)
+    return {"run_id": pipeline.create_run(_submission(data), files, source="form")}
+
+
+@app.post("/api/runs/{run_id}/resubmit")
+async def resubmit(run_id: str, request: Request):
+    parent = _get_run(run_id)
+    if parent["status"] != "pending" or parent["superseded_by"]:
+        raise HTTPException(409, "Only the latest pending run can be resubmitted")
+    patch, files = await _read_files(request)
+    merged = _merge(parent["submission"], {k: v for k, v in patch.items() if k != "documents"})
+    new_id = pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent)
+    return {"run_id": new_id}
+
+
+@app.post("/api/runs/{run_id}/resubmit-sample")
+def resubmit_sample(run_id: str):
+    """Demo helper: send the corrections a sample vendor would send."""
+    parent = _get_run(run_id)
+    root = _history(parent)[0]
+    source = db.conn().execute("SELECT source FROM runs WHERE id = ?", (root["id"],)).fetchone()[0] or ""
+    name = source.removeprefix("sample:") if source.startswith("sample:") else None
+    loaded = samples.load_patch(name) if name else None
+    if loaded is None:
+        raise HTTPException(404, "This run has no prepared resubmission")
+    if parent["status"] != "pending" or parent["superseded_by"]:
+        raise HTTPException(409, "Only the latest pending run can be resubmitted")
+    patch, files = loaded
+    merged = _merge(parent["submission"], patch)
+    return {"run_id": pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent)}
+
+
+class ReviewIn(BaseModel):
+    action: Literal["approve", "reject"]
+    reviewer: str = Field(min_length=1, max_length=80)
+    note: str = Field(min_length=3, max_length=1000)
+
+
+@app.post("/api/runs/{run_id}/review")
+def review(run_id: str, body: ReviewIn):
+    try:
+        pipeline.review(run_id, body.action, body.reviewer, body.note)
+    except LookupError:
+        raise HTTPException(404, "No such run")
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+    return _get_run(run_id)
+
+
+@app.get("/api/runs")
+def list_runs(status: str | None = None, limit: int = 200):
+    sql = ("SELECT id, created_at, finished_at, status, pending_kind, vendor_name, country, source, parent_id, "
+           "superseded_by, attempt, json_extract(result, '$.decision.headline') AS headline, "
+           "json_extract(result, '$.decision.vendor_id') AS vendor_id, "
+           "json_extract(result, '$.duration_ms') AS duration_ms FROM runs")
+    params: list = []
+    if status:
+        sql += " WHERE status = ?"
+        params.append(status)
+    sql += " ORDER BY created_at DESC LIMIT ?"
+    params.append(min(limit, 500))
+    return [dict(r) for r in db.conn().execute(sql, params).fetchall()]
+
+
+@app.get("/api/stats")
+def stats():
+    c = db.conn()
+    rows = c.execute("SELECT status, pending_kind, COUNT(*) n FROM runs WHERE superseded_by IS NULL "
+                     "GROUP BY status, pending_kind").fetchall()
+    by = {"approved": 0, "rejected": 0, "pending_vendor": 0, "pending_review": 0, "running": 0, "error": 0}
+    for r in rows:
+        key = r["status"] if r["status"] != "pending" else (
+            "pending_vendor" if r["pending_kind"] == "vendor_action" else "pending_review")
+        by[key] = by.get(key, 0) + r["n"]
+    avg = c.execute("SELECT AVG(json_extract(result, '$.duration_ms')) FROM runs WHERE result IS NOT NULL").fetchone()[0]
+    checks = c.execute("SELECT result FROM runs WHERE result IS NOT NULL").fetchall()
+    reasons: dict[str, int] = {}
+    for row in checks:
+        for check in json.loads(row[0])["checks"]:
+            if check["result"] in ("failed", "review"):
+                reasons[check["title"]] = reasons.get(check["title"], 0) + 1
+    top = sorted(reasons.items(), key=lambda kv: -kv[1])[:6]
+    return {"by_status": by, "total": sum(by.values()), "avg_duration_ms": int(avg or 0),
+            "top_issues": [{"title": t, "count": n} for t, n in top],
+            "vendors": c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]}
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str):
+    run = _get_run(run_id)
+    c = db.conn()
+    run["events"] = [dict(r, data=db.loads(r["data"])) for r in
+                     c.execute("SELECT * FROM events WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()]
+    run["audit"] = [dict(r, detail=db.loads(r["detail"])) for r in
+                    c.execute("SELECT * FROM audit WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()]
+    run["outbox"] = [dict(r) for r in c.execute("SELECT * FROM outbox WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()]
+    run["stages"] = [{"id": s, "label": label} for s, label in pipeline.STAGES]
+    run["history"] = _history(run)
+    return run
+
+
+def _history(run: dict) -> list[dict]:
+    """Every attempt for this vendor, oldest first."""
+    c = db.conn()
+    first = run
+    while first["parent_id"]:
+        first = _run_row(c.execute("SELECT * FROM runs WHERE id = ?", (first["parent_id"],)).fetchone())
+    chain, current = [], first
+    while current:
+        chain.append({"id": current["id"], "attempt": current["attempt"], "status": current["status"],
+                      "created_at": current["created_at"]})
+        nxt = current["superseded_by"]
+        current = _run_row(c.execute("SELECT * FROM runs WHERE id = ?", (nxt,)).fetchone()) if nxt else None
+    return chain
+
+
+@app.get("/api/runs/{run_id}/events")
+async def stream_events(run_id: str, after: int = 0):
+    _get_run(run_id)
+
+    async def gen():
+        last = after
+        idle = 0
+        while idle < 600:
+            rows = db.conn().execute("SELECT * FROM events WHERE run_id = ? AND id > ? ORDER BY id",
+                                     (run_id, last)).fetchall()
+            for r in rows:
+                last = r["id"]
+                payload = dict(r, data=db.loads(r["data"]))
+                yield f"id: {r['id']}\ndata: {json.dumps(payload, default=str)}\n\n"
+                if r["stage"] in ("complete", "error"):
+                    return
+            idle = 0 if rows else idle + 1
+            await asyncio.sleep(0.15)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/documents/{doc_id}")
+def document(doc_id: str):
+    row = db.conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such document")
+    return FileResponse(row["path"], media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
+
+
+@app.get("/api/vendors")
+def vendors():
+    return [dict(r) for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
+
+
+@app.get("/api/outbox")
+def outbox():
+    return [dict(r) for r in db.conn().execute("SELECT * FROM outbox ORDER BY id DESC LIMIT 100").fetchall()]
+
+
+DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+if DIST.exists():
+    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        return FileResponse(DIST / "index.html")

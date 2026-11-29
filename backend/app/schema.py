@@ -1,0 +1,74 @@
+"""What a vendor submission looks like.
+
+Almost every field is optional on purpose: real vendors send incomplete forms, and the process
+should answer "here is what's missing", not fail with a validation error.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Country = Literal["IN", "US", "GB", "DE"]
+EntityType = Literal["company", "llp", "partnership", "sole_proprietor"]
+Category = Literal["software", "professional_services", "goods", "logistics", "facilities"]
+DocType = Literal["tax_certificate", "incorporation_certificate", "bank_letter", "insurance_certificate"]
+
+COUNTRY_NAMES = {"IN": "India", "US": "United States", "GB": "United Kingdom", "DE": "Germany"}
+DOC_LABELS = {
+    "tax_certificate": "Tax registration certificate",
+    "incorporation_certificate": "Certificate of incorporation",
+    "bank_letter": "Bank letter or cancelled cheque",
+    "insurance_certificate": "Liability insurance certificate",
+}
+
+
+class Address(BaseModel):
+    line1: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
+    country: str | None = None
+
+
+class Company(BaseModel):
+    legal_name: str | None = None
+    trade_name: str | None = None
+    entity_type: EntityType | None = None
+    country: Country | None = None
+    registration_number: str | None = None
+    address: Address = Field(default_factory=Address)
+    website: str | None = None
+
+
+class Tax(BaseModel):
+    tax_id: str | None = None
+    pan: str | None = None  # India only: the PAN is also embedded inside the GSTIN
+
+
+class Bank(BaseModel):
+    account_holder: str | None = None
+    bank_name: str | None = None
+    bank_country: str | None = None
+    account_number: str | None = None
+    iban: str | None = None
+    ifsc: str | None = None
+    routing_number: str | None = None
+    sort_code: str | None = None
+    swift: str | None = None
+
+
+class Contact(BaseModel):
+    name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+
+
+class Submission(BaseModel):
+    company: Company = Field(default_factory=Company)
+    tax: Tax = Field(default_factory=Tax)
+    bank: Bank = Field(default_factory=Bank)
+    contact: Contact = Field(default_factory=Contact)
+    category: Category | None = None
+    annual_spend_usd: float | None = None
+    # Filled by the server: declared document type -> stored document id.
+    documents: dict[str, str] = Field(default_factory=dict)

@@ -1,0 +1,16 @@
+{
+  "bank": {
+    "account_holder": "Kestrel Facility Services Ltd",
+    "bank_name": "HSBC UK Bank plc",
+    "account_number": "83310457",
+    "sort_code": "40-47-84",
+    "iban": "GB17 HBUK 4047 8483 3104 57"
+  },
+  "contact": {
+    "name": "Jason Patel",
+    "email": "jason@kestrel-fs.example"
+  },
+  "documents": {
+    "bank_letter": "bank_letter_company.pdf"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "order": 3,
+  "title": "Kestrel Facility Services (UK): bank account in a person's name",
+  "kind": "edge",
+  "expected": "pending (vendor action), then approved after resubmission",
+  "description": "Every document is genuine, but the account to be paid belongs to 'Jason Patel', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass."
+}

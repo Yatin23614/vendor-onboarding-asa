@@ -1,0 +1,571 @@
+"""The rules engine. Every check adds one row:
+
+    result    passed | failed | review | warning | skipped
+    severity  blocker  (a hard stop: the vendor is rejected)
+              fixable  (the vendor can fix it: pending, we ask them)
+              review   (a person must look: pending, procurement reviewer)
+              info     (shown, never changes the decision)
+    reason    what the procurement team reads
+    request   what we ask the vendor for (fixable only)
+
+The LLM never adds rows. It only turned documents into fields, which these rules then test.
+"""
+
+import datetime
+import os
+from dataclasses import dataclass, field
+
+from app import ids, names, registry
+from app.schema import COUNTRY_NAMES, DOC_LABELS
+
+FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "rediffmail.com", "icloud.com", "proton.me"}
+BANK_LETTER_MAX_AGE_DAYS = 365
+NEW_COMPANY_DAYS = 180
+HIGH_SPEND_USD = 100_000
+INSURANCE_SPEND_USD = 250_000
+INSURANCE_CATEGORIES = {"logistics", "facilities"}
+
+FIELD_LABELS = {
+    "company.legal_name": "Legal company name",
+    "company.entity_type": "Type of business (company, LLP, partnership, sole proprietor)",
+    "company.country": "Country of registration",
+    "company.address.line1": "Registered address",
+    "company.address.city": "City",
+    "company.address.postal_code": "Postal code",
+    "tax.tax_id": "Tax ID",
+    "tax.pan": "PAN",
+    "bank.account_holder": "Bank account holder name",
+    "bank.account_number": "Bank account number",
+    "bank.ifsc": "IFSC code",
+    "bank.routing_number": "ABA routing number",
+    "bank.sort_code": "Sort code",
+    "bank.iban": "IBAN",
+    "contact.name": "Contact person",
+    "contact.email": "Contact email",
+    "category": "What you will supply (category)",
+}
+TAX_LABEL = {"IN": "GSTIN", "US": "EIN", "GB": "UK VAT number", "DE": "German VAT ID (USt-IdNr.)"}
+TAX_PROBLEMS = {
+    "length": "has the wrong number of characters",
+    "pattern": "is not in the right format",
+    "state_code": "starts with a state code that doesn't exist",
+    "pan_type": "contains a PAN that isn't valid",
+    "checksum": "has a typing mistake (its check digit doesn't match)",
+    "prefix": "doesn't start the way it should",
+}
+
+
+def today() -> datetime.date:
+    override = os.environ.get("VO_TODAY")
+    return datetime.date.fromisoformat(override) if override else datetime.date.today()
+
+
+def get(data: dict, path: str):
+    value = data
+    for part in path.split("."):
+        value = (value or {}).get(part) if isinstance(value, dict) else None
+    return value.strip() if isinstance(value, str) else value
+
+
+def _date(value) -> datetime.date | None:
+    try:
+        return datetime.date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+@dataclass
+class Ctx:
+    sub: dict
+    docs: dict  # declared doc type -> {"id", "filename", "extraction"}
+    conn: object
+    today: datetime.date = field(default_factory=today)
+
+    @property
+    def country(self) -> str | None:
+        return get(self.sub, "company.country")
+
+    @property
+    def legal_name(self) -> str | None:
+        return get(self.sub, "company.legal_name")
+
+    def fields(self, doc_type: str) -> dict:
+        doc = self.docs.get(doc_type)
+        if not doc or doc["extraction"]["detected_type"] != doc_type:
+            return {}
+        return doc["extraction"]["fields"]
+
+
+class Checks:
+    def __init__(self, stage: str):
+        self.stage = stage
+        self.items: list[dict] = []
+
+    def _add(self, check_id, title, result, severity, reason=None, request=None, **evidence):
+        self.items.append({"id": check_id, "stage": self.stage, "title": title, "result": result,
+                           "severity": severity, "reason": reason, "request": request, "evidence": evidence})
+
+    def ok(self, check_id, title, reason=None, **evidence):
+        self._add(check_id, title, "passed", "info", reason, **evidence)
+
+    def fix(self, check_id, title, reason, request, **evidence):
+        self._add(check_id, title, "failed", "fixable", reason, request, **evidence)
+
+    def block(self, check_id, title, reason, **evidence):
+        self._add(check_id, title, "failed", "blocker", reason, **evidence)
+
+    def review(self, check_id, title, reason, **evidence):
+        self._add(check_id, title, "review", "review", reason, **evidence)
+
+    def warn(self, check_id, title, reason, **evidence):
+        self._add(check_id, title, "warning", "info", reason, **evidence)
+
+    def skip(self, check_id, title, reason):
+        self._add(check_id, title, "skipped", "info", reason)
+
+
+# ---------------------------------------------------------------- completeness
+
+def required_fields(sub: dict) -> list[str]:
+    country = get(sub, "company.country")
+    needed = ["company.legal_name", "company.entity_type", "company.country", "company.address.line1",
+              "company.address.city", "company.address.postal_code", "tax.tax_id", "bank.account_holder",
+              "contact.name", "contact.email", "category"]
+    if country == "IN":
+        needed += ["tax.pan", "bank.account_number", "bank.ifsc"]
+    elif country == "US":
+        needed += ["bank.account_number", "bank.routing_number"]
+    elif country == "GB":
+        needed += ["bank.iban"] if get(sub, "bank.iban") else ["bank.account_number", "bank.sort_code"]
+    elif country == "DE":
+        needed += ["bank.iban"]
+    return needed
+
+
+def required_documents(sub: dict) -> list[str]:
+    docs = ["tax_certificate", "bank_letter"]
+    if get(sub, "company.entity_type") in {"company", "llp"}:
+        docs.insert(1, "incorporation_certificate")
+    spend = get(sub, "annual_spend_usd") or 0
+    if get(sub, "category") in INSURANCE_CATEGORIES or spend >= INSURANCE_SPEND_USD:
+        docs.append("insurance_certificate")
+    return docs
+
+
+def insurance_reason(sub: dict) -> str:
+    if get(sub, "category") in INSURANCE_CATEGORIES:
+        return f"{get(sub, 'category')} vendors work on our sites or carry our goods"
+    return f"expected spend is over ${INSURANCE_SPEND_USD:,}"
+
+
+def check_completeness(ctx: Ctx) -> list[dict]:
+    c = Checks("completeness")
+    missing = [p for p in required_fields(ctx.sub) if not get(ctx.sub, p)]
+    if missing:
+        labels = [FIELD_LABELS.get(p, p) for p in missing]
+        c.fix("required_fields", "All required fields filled in",
+              f"{len(missing)} required field(s) are empty: {', '.join(labels)}.",
+              "Please fill in: " + ", ".join(labels) + ".", missing=missing)
+    else:
+        c.ok("required_fields", "All required fields filled in")
+
+    for doc_type in required_documents(ctx.sub):
+        title = f"{DOC_LABELS[doc_type]} attached"
+        if doc_type in ctx.docs:
+            c.ok(f"doc_present:{doc_type}", title, filename=ctx.docs[doc_type]["filename"])
+        else:
+            why = f" (needed because {insurance_reason(ctx.sub)})" if doc_type == "insurance_certificate" else ""
+            c.fix(f"doc_present:{doc_type}", title, f"No {DOC_LABELS[doc_type].lower()} was attached{why}.",
+                  f"Please upload your {DOC_LABELS[doc_type].lower()}{why}.")
+    return c.items
+
+
+# ---------------------------------------------------------------- documents
+
+def check_documents(ctx: Ctx) -> list[dict]:
+    c = Checks("documents")
+    for doc_type, doc in ctx.docs.items():
+        ext = doc["extraction"]
+        label = DOC_LABELS.get(doc_type, doc_type)
+        if not ext["readable"]:
+            c.review(f"readable:{doc_type}", f"{label} could be read",
+                     f"'{doc['filename']}' is a scan we could not read automatically. A reviewer must read it "
+                     "and type in the details.")
+            continue
+        detected = ext["detected_type"]
+        if detected != doc_type:
+            what = DOC_LABELS.get(detected, "an " + detected if detected == "invoice" else "a different document")
+            c.fix(f"doc_type:{doc_type}", f"{label} is the right document",
+                  f"'{doc['filename']}' was uploaded as a {label.lower()} but is {what.lower()}.",
+                  f"The file '{doc['filename']}' you sent as your {label.lower()} looks like {what.lower()}. "
+                  f"Please upload your {label.lower()} instead.", detected=detected)
+        else:
+            c.ok(f"doc_type:{doc_type}", f"{label} is the right document", method=ext["method"])
+    return c.items
+
+
+# ---------------------------------------------------------------- formats
+
+def check_formats(ctx: Ctx) -> list[dict]:
+    c = Checks("formats")
+    country = ctx.country
+    if country not in ids.TAX_VALIDATORS:
+        c.skip("tax_id_format", "Tax ID format", "Country not given, so the tax ID format can't be checked.")
+        return c.items
+
+    tax_id = get(ctx.sub, "tax.tax_id")
+    label = TAX_LABEL[country]
+    if tax_id:
+        value, problem = ids.validate_tax_id(tax_id, country)
+        other = ids.detect_tax_country(tax_id) if problem else None
+        if problem is None:
+            c.ok("tax_id_format", f"{label} format and check digit", value=value)
+        elif other and other != country:
+            c.fix("tax_id_format", f"{label} format and check digit",
+                  f"Vendor says it is registered in {COUNTRY_NAMES[country]}, but '{tax_id}' is a valid "
+                  f"{ids.TAX_VALIDATORS[other][0]} ({COUNTRY_NAMES[other]}), not a {label}.",
+                  f"The tax ID you gave ({tax_id}) is a {COUNTRY_NAMES[other]} number. As a company registered "
+                  f"in {COUNTRY_NAMES[country]}, please give your {label}, e.g. {ids.TAX_EXAMPLES[country]}. "
+                  f"If you are actually registered in {COUNTRY_NAMES[other]}, please correct your country.",
+                  detected_country=other)
+        else:
+            c.fix("tax_id_format", f"{label} format and check digit",
+                  f"'{tax_id}' {TAX_PROBLEMS.get(problem, 'is not valid')} for a {label}.",
+                  f"Please check your {label} ({tax_id}): it {TAX_PROBLEMS.get(problem, 'is not valid')}. "
+                  f"It should look like {ids.TAX_EXAMPLES[country]}.", problem=problem)
+
+    if country == "IN" and get(ctx.sub, "tax.pan"):
+        pan, problem = ids.validate_pan(get(ctx.sub, "tax.pan"))
+        entity = get(ctx.sub, "company.entity_type")
+        if problem:
+            c.fix("pan_format", "PAN format", f"PAN '{pan}' is not in the right format.",
+                  "Please check your PAN. It is 10 characters, like AAPCB1234F.")
+        else:
+            holder = ids.PAN_HOLDER[pan[3]]
+            expected = {"company": "company", "llp": "partnership", "partnership": "partnership",
+                        "sole_proprietor": "individual"}.get(entity)
+            if expected and holder != expected:
+                c.review("pan_format", "PAN format and holder type",
+                         f"The PAN's 4th letter '{pan[3]}' means it belongs to a(n) {holder}, but the vendor "
+                         f"says it is a {entity.replace('_', ' ')}. The PAN may be the owner's, not the business's.",
+                         pan=pan)
+            else:
+                c.ok("pan_format", "PAN format and holder type", pan=pan)
+
+    _check_bank_formats(c, ctx.sub, country)
+
+    email = get(ctx.sub, "contact.email") or ""
+    domain = email.rpartition("@")[2].lower()
+    if email and "@" not in email:
+        c.fix("email", "Contact email", f"'{email}' is not an email address.", "Please give a valid contact email.")
+    elif domain in FREE_MAIL and get(ctx.sub, "company.entity_type") in {"company", "llp"}:
+        c.warn("email", "Contact email",
+               f"A registered company is using a free email address ({domain}). Common for small firms, but "
+               "remittance advice will go there.")
+    elif email:
+        c.ok("email", "Contact email")
+    return c.items
+
+
+def _check_bank_formats(c: Checks, sub: dict, country: str):
+    bank = sub.get("bank") or {}
+    checks = []
+    if bank.get("iban"):
+        checks.append(("iban", "IBAN", ids.validate_iban, bank["iban"],
+                       "It should be the 2-letter country code, 2 check digits and the account (e.g. DE89 3704 ...)."))
+    if bank.get("ifsc"):
+        checks.append(("ifsc", "IFSC code", ids.validate_ifsc, bank["ifsc"], "It is 11 characters, like HDFC0001234."))
+    if bank.get("routing_number"):
+        checks.append(("routing_number", "ABA routing number", ids.validate_routing, bank["routing_number"],
+                       "It is 9 digits, printed at the bottom left of a cheque."))
+    if bank.get("sort_code"):
+        checks.append(("sort_code", "Sort code", ids.validate_sort_code, bank["sort_code"], "It is 6 digits, like 20-00-00."))
+    if bank.get("account_number") and country in ids.ACCOUNT_LENGTHS:
+        checks.append(("account_number", "Account number",
+                       lambda v: ids.validate_account_number(v, country), bank["account_number"],
+                       "Please check the number of digits."))
+    for key, label, validator, value, hint in checks:
+        normalised, problem = validator(value)
+        if problem:
+            what = "has a typing mistake (its check digits don't match)" if problem == "checksum" else "is not in the right format"
+            c.fix(f"bank_format:{key}", f"{label} format", f"{label} '{value}' {what}.",
+                  f"Please check your {label} ({value}): it {what}. {hint}", problem=problem)
+        else:
+            c.ok(f"bank_format:{key}", f"{label} format", value=normalised)
+
+
+# ---------------------------------------------------------------- cross-checks
+
+def _name_check(c: Checks, check_id: str, title: str, read: str | None, expected: str | None, where: str,
+                request: str, **evidence):
+    if not read or not expected:
+        c.skip(check_id, title, f"Name not available on {where}.")
+        return
+    verdict = names.compare(read, expected)
+    if verdict == "same":
+        c.ok(check_id, title, read=read, expected=expected)
+    elif verdict == "almost":
+        c.review(check_id, title, f"The name on {where} ('{read}') is close to, but not the same as, "
+                                  f"'{expected}'. A reviewer should confirm it is the same legal entity.",
+                 read=read, expected=expected, **evidence)
+    else:
+        c.fix(check_id, title, f"The name on {where} is '{read}', but the form says '{expected}'.", request,
+              read=read, expected=expected, **evidence)
+
+
+def check_cross(ctx: Ctx) -> list[dict]:
+    c = Checks("cross_check")
+    sub, legal = ctx.sub, ctx.legal_name
+    tax_doc = ctx.fields("tax_certificate")
+    inc_doc = ctx.fields("incorporation_certificate")
+    bank_doc = ctx.fields("bank_letter")
+    ins_doc = ctx.fields("insurance_certificate")
+
+    if tax_doc:
+        _name_check(c, "name:tax_certificate", "Name on tax certificate matches form", tax_doc.get("legal_name"),
+                    legal, "the tax certificate",
+                    "The legal name on your tax certificate doesn't match the name on your form. Please use your "
+                    "exact registered legal name, or upload the certificate for this company.")
+        form_tax, doc_tax = get(sub, "tax.tax_id"), tax_doc.get("tax_id")
+        if form_tax and doc_tax:
+            if ids._clean(form_tax) == ids._clean(doc_tax):
+                c.ok("tax_id:certificate", "Tax ID on certificate matches form", value=doc_tax)
+            else:
+                c.fix("tax_id:certificate", "Tax ID on certificate matches form",
+                      f"The form says tax ID '{form_tax}', the certificate shows '{doc_tax}'.",
+                      f"The tax ID on your form ({form_tax}) is different from the one on your certificate "
+                      f"({doc_tax}). Please correct whichever is wrong.", form=form_tax, document=doc_tax)
+    if inc_doc:
+        _name_check(c, "name:incorporation_certificate", "Name on incorporation certificate matches form",
+                    inc_doc.get("legal_name"), legal, "the certificate of incorporation",
+                    "The name on your certificate of incorporation doesn't match the name on your form. Please "
+                    "use your exact registered legal name.")
+
+    if ctx.country == "IN":
+        _check_india(c, ctx)
+
+    _check_bank_holder(c, ctx, get(sub, "bank.account_holder"), "the form", "holder:form")
+    if bank_doc:
+        _check_bank_holder(c, ctx, bank_doc.get("account_holder"), "the bank letter", "holder:bank_letter")
+        _check_bank_letter_matches(c, ctx, bank_doc)
+
+    bank_country = (get(sub, "bank.bank_country") or "").upper() or None
+    iban = get(sub, "bank.iban")
+    if iban:
+        bank_country = ids._clean(iban)[:2]
+    if bank_country and ctx.country and bank_country != ctx.country:
+        c.review("bank_country", "Bank account is in the vendor's country",
+                 f"The vendor is registered in {COUNTRY_NAMES.get(ctx.country, ctx.country)} but wants to be paid "
+                 f"into an account in {bank_country}. Can be legitimate (group treasury), but it is a common "
+                 "payment-fraud pattern, so a reviewer should confirm why.", bank_country=bank_country)
+    elif bank_country:
+        c.ok("bank_country", "Bank account is in the vendor's country")
+
+    if ins_doc:
+        _name_check(c, "name:insurance_certificate", "Insured name matches form", ins_doc.get("insured_name"),
+                    legal, "the insurance certificate",
+                    "The insurance certificate is not in your company's name. Please upload a certificate that "
+                    "names your company as the insured.")
+    return c.items
+
+
+def _check_india(c: Checks, ctx: Ctx):
+    gstin, problem = ids.validate_gstin(get(ctx.sub, "tax.tax_id"))
+    pan = ids._clean(get(ctx.sub, "tax.pan"))
+    if problem:
+        return
+    if pan:
+        if gstin[2:12] == pan:
+            c.ok("pan_in_gstin", "PAN inside the GSTIN matches the PAN given", pan=pan)
+        else:
+            c.review("pan_in_gstin", "PAN inside the GSTIN matches the PAN given",
+                     f"Characters 3-12 of a GSTIN are the holder's PAN. This GSTIN contains PAN {gstin[2:12]}, "
+                     f"but the vendor gave PAN {pan}. The GSTIN and PAN belong to different taxpayers.",
+                     pan_in_gstin=gstin[2:12], pan=pan)
+    state = (get(ctx.sub, "company.address.state") or "").strip().lower()
+    gst_state = ids.GST_STATES.get(gstin[:2])
+    if state and gst_state:
+        if state == gst_state:
+            c.ok("gst_state", "GSTIN state matches address", state=gst_state)
+        else:
+            c.fix("gst_state", "GSTIN state matches address",
+                  f"The GSTIN is registered in {gst_state.title()} (code {gstin[:2]}), but the address is in "
+                  f"{state.title()}. GST is registered per state, so invoices from this address would carry the "
+                  "wrong GSTIN.",
+                  f"Your GSTIN ({gstin}) is registered in {gst_state.title()}, but your address is in "
+                  f"{state.title()}. Please give the GSTIN for your {state.title()} registration, or correct the "
+                  "address.", gst_state=gst_state, address_state=state)
+
+
+def _check_bank_holder(c: Checks, ctx: Ctx, holder: str | None, where: str, check_id: str):
+    legal = ctx.legal_name
+    title = f"Account holder on {where} is the vendor"
+    if not holder or not legal:
+        c.skip(check_id, title, f"No account holder name on {where}.")
+        return
+    acceptable = [legal, get(ctx.sub, "company.trade_name")]
+    if get(ctx.sub, "company.entity_type") == "sole_proprietor":
+        acceptable.append(get(ctx.sub, "contact.name"))  # a proprietor's own account is normal
+    verdicts = [names.compare(holder, n) for n in acceptable if n]
+    if "same" in verdicts:
+        c.ok(check_id, title, holder=holder)
+    elif "almost" in verdicts:
+        c.review(check_id, title, f"The account holder on {where} ('{holder}') is close to, but not exactly, "
+                                  f"'{legal}'. A reviewer should confirm it's the same entity.", holder=holder)
+    elif names.looks_like_person(holder):
+        c.fix(check_id, title,
+              f"The account on {where} is held by '{holder}', which looks like a private individual, not "
+              f"'{legal}'. Paying a company's invoices into a personal account is a classic fraud pattern.",
+              f"We can only pay into a bank account held in the name of {legal}. The account you gave is in the "
+              f"name of {holder}. Please give a business account in the company's name, with a bank letter or "
+              "cancelled cheque that shows it.", holder=holder)
+    else:
+        c.fix(check_id, title, f"The account on {where} is held by '{holder}', a different organisation from "
+                               f"'{legal}'. Third-party payee accounts need a separate, signed authorisation.",
+              f"The bank account you gave belongs to {holder}, not {legal}. Please give an account in your "
+              "company's name.", holder=holder)
+
+
+def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):
+    bank = ctx.sub.get("bank") or {}
+    compared, differences = 0, []
+    for key, label in (("iban", "IBAN"), ("account_number", "account number"), ("ifsc", "IFSC"),
+                       ("routing_number", "routing number"), ("sort_code", "sort code")):
+        form_value, letter_value = bank.get(key), bank_doc.get(key)
+        if form_value and letter_value:
+            compared += 1
+            if ids._clean(form_value) != ids._clean(letter_value):
+                differences.append(f"{label}: form '{form_value}', letter '{letter_value}'")
+    title = "Bank details on the form match the bank letter"
+    if not compared:
+        c.skip("bank_letter_details", title, "The bank letter shows no account details to compare.")
+    elif differences:
+        c.review("bank_letter_details", title,
+                 "The bank details on the form differ from the bank letter (" + "; ".join(differences) + "). "
+                 "This could be a typo, or someone changing where payments go. Confirm by calling the vendor on "
+                 "a phone number from an independent source, not one given in this submission.",
+                 differences=differences)
+    else:
+        c.ok("bank_letter_details", title)
+
+
+# ---------------------------------------------------------------- registry and risk
+
+def check_risk(ctx: Ctx) -> list[dict]:
+    c = Checks("risk")
+    legal, country, tax_id = ctx.legal_name, ctx.country, get(ctx.sub, "tax.tax_id")
+
+    record = registry.lookup_tax_id(tax_id) if tax_id else None
+    if not tax_id:
+        c.skip("tax_registry", "Tax registry lookup", "No tax ID given.")
+    elif record is None:
+        valid = country in ids.TAX_VALIDATORS and ids.validate_tax_id(tax_id, country)[1] is None
+        if valid:
+            c.review("tax_registry", "Tax registry lookup",
+                     f"'{tax_id}' is a valid format but isn't in the tax registry. New registrations can take a "
+                     "few weeks to appear; a reviewer should check the authority's portal.")
+        else:
+            c.skip("tax_registry", "Tax registry lookup", "Tax ID is not valid, so it wasn't looked up.")
+    else:
+        status = record["status"]
+        if status != "Active":
+            c.block("tax_registry", "Tax registry lookup",
+                    f"The tax registry lists '{tax_id}' as {status.upper()} (since {record.get('status_date') or 'unknown'}). "
+                    "We can't onboard a vendor whose tax registration is not active.",
+                    registry_name=record["legal_name"], status=status)
+        else:
+            verdict = names.compare(legal, record["legal_name"])
+            if verdict == "same":
+                c.ok("tax_registry", "Tax registry lookup", registry_name=record["legal_name"], status=status)
+            elif verdict == "almost":
+                c.review("tax_registry", "Tax registry lookup",
+                         f"The registry holds this tax ID under '{record['legal_name']}', close to but not the "
+                         f"same as '{legal}'.", registry_name=record["legal_name"])
+            else:
+                c.block("tax_registry", "Tax registry lookup",
+                        f"The tax registry says '{tax_id}' belongs to '{record['legal_name']}', not '{legal}'. "
+                        "The vendor is using another business's tax registration.",
+                        registry_name=record["legal_name"])
+
+    for who, name in (("vendor", legal), ("account holder", get(ctx.sub, "bank.account_holder"))):
+        if not name:
+            continue
+        hit = registry.screen_sanctions(name)
+        check_id = f"sanctions:{who.replace(' ', '_')}"
+        title = f"Sanctions screening ({who})"
+        if hit is None:
+            c.ok(check_id, title, screened=name)
+        elif hit[0] == "match":
+            c.block(check_id, title, f"'{name}' matches '{hit[1]['name']}' on the {hit[1]['list']} watch list. "
+                                     "Escalate to compliance; do not contact the vendor about the reason.",
+                    list=hit[1]["list"])
+        else:
+            c.review(check_id, title, f"'{name}' is similar to '{hit[1]['name']}' on the {hit[1]['list']} watch "
+                                      "list. Probably a different party; a compliance reviewer must clear it.",
+                     list=hit[1]["list"])
+
+    same_tax = registry.vendors_with_tax_id(ctx.conn, tax_id) if tax_id else []
+    if same_tax:
+        existing = same_tax[0]
+        c.block("duplicate_vendor", "Not already a vendor",
+                f"Tax ID '{tax_id}' already belongs to vendor {existing['id']} ('{existing['legal_name']}', "
+                f"onboarded {existing['onboarded_at'][:10]}). Creating a second record risks paying invoices twice; "
+                "update the existing vendor instead.", existing=existing["id"])
+    else:
+        c.ok("duplicate_vendor", "Not already a vendor")
+
+    key = registry.bank_key(ctx.sub.get("bank") or {}, country)
+    shared = [v for v in registry.vendors_with_bank(ctx.conn, key)
+              if names.compare(v["legal_name"], legal) != "same"]
+    if shared:
+        v = shared[0]
+        c.block("shared_bank_account", "Bank account not used by another vendor",
+                f"This bank account is already on file for a different vendor: {v['id']} ('{v['legal_name']}'). "
+                "Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to "
+                "the fraud team.", existing=v["id"])
+    elif key:
+        c.ok("shared_bank_account", "Bank account not used by another vendor")
+
+    _check_dates(c, ctx)
+    return c.items
+
+
+def _check_dates(c: Checks, ctx: Ctx):
+    letter = _date(ctx.fields("bank_letter").get("letter_date"))
+    if letter:
+        age = (ctx.today - letter).days
+        if age > BANK_LETTER_MAX_AGE_DAYS:
+            c.fix("bank_letter_date", "Bank letter is recent",
+                  f"The bank letter is dated {letter.isoformat()}, {age} days ago (limit {BANK_LETTER_MAX_AGE_DAYS}).",
+                  "Your bank letter is more than 12 months old. Please upload one from the last 12 months.")
+        elif age < 0:
+            c.review("bank_letter_date", "Bank letter is recent",
+                     f"The bank letter is dated in the future ({letter.isoformat()}). Possibly altered.")
+        else:
+            c.ok("bank_letter_date", "Bank letter is recent", date=letter.isoformat())
+
+    if "insurance_certificate" in ctx.docs and ctx.fields("insurance_certificate"):
+        expiry = _date(ctx.fields("insurance_certificate").get("expiry_date"))
+        if expiry is None:
+            c.review("insurance_expiry", "Insurance is valid", "Couldn't read the policy expiry date.")
+        elif expiry < ctx.today:
+            c.fix("insurance_expiry", "Insurance is valid",
+                  f"The insurance policy expired on {expiry.isoformat()}.",
+                  f"Your liability insurance certificate expired on {expiry.isoformat()}. Please upload your "
+                  "current certificate.", expiry=expiry.isoformat())
+        elif (expiry - ctx.today).days <= 30:
+            c.warn("insurance_expiry", "Insurance is valid",
+                   f"Insurance expires on {expiry.isoformat()}, within 30 days. Set a renewal reminder.")
+        else:
+            c.ok("insurance_expiry", "Insurance is valid", expiry=expiry.isoformat())
+
+    incorporated = _date(ctx.fields("incorporation_certificate").get("incorporation_date"))
+    spend = get(ctx.sub, "annual_spend_usd") or 0
+    if incorporated:
+        age = (ctx.today - incorporated).days
+        if age < NEW_COMPANY_DAYS and spend >= HIGH_SPEND_USD:
+            c.review("company_age", "Company track record",
+                     f"Incorporated {age} days ago, but expected spend is ${spend:,.0f} a year. New companies "
+                     "with large contracts are a known shell-company pattern; a reviewer should check references.")
+        else:
+            c.ok("company_age", "Company track record", incorporated=incorporated.isoformat())

@@ -1,0 +1,7 @@
+{
+  "order": 6,
+  "title": "Apex Office Supplies (US): bank account of another vendor",
+  "kind": "edge",
+  "expected": "rejected",
+  "description": "A brand-new LLC whose documents are all consistent. But the account it wants to be paid into already belongs to an existing vendor, Summit Stationery (V-1017). Two unrelated vendors sharing one account is a strong fake-vendor signal: rejected, escalated, and the vendor is not told which check failed."
+}

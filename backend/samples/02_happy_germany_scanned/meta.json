@@ -1,0 +1,7 @@
+{
+  "order": 2,
+  "title": "Nordwerk Software (Germany, scanned letter)",
+  "kind": "happy",
+  "expected": "approved",
+  "description": "German vendor whose bank letter is a tilted, grainy scan with no text layer. The LLM reads the image; the rules still check every field it returns. If the LLM is down, the scan goes to a reviewer instead of being guessed."
+}

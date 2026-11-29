@@ -1,0 +1,38 @@
+{
+  "company": {
+    "legal_name": "Sahyadri Components Private Limited",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U28910PN2024PTC231877",
+    "address": {
+      "line1": "Plot 22, MIDC Chakan Phase 2",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "postal_code": "410501",
+      "country": "IN"
+    }
+  },
+  "tax": {
+    "tax_id": "27AAMCS7716Q1ZE",
+    "pan": "AAMCS2290H"
+  },
+  "bank": {
+    "account_holder": "Sahyadri Components Private Limited",
+    "bank_name": "State Bank of India",
+    "bank_country": "IN",
+    "account_number": "39028811450",
+    "ifsc": "SBIN0004417"
+  },
+  "contact": {
+    "name": "Amol Deshmukh",
+    "email": "purchase@sahyadri-components.example",
+    "phone": "+91 99230 44871"
+  },
+  "category": "goods",
+  "annual_spend_usd": 140000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "cancelled_cheque.pdf"
+  }
+}

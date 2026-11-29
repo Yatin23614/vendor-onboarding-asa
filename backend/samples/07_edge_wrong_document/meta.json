@@ -1,0 +1,7 @@
+{
+  "order": 7,
+  "title": "Lotus Print Works (India, sole proprietor): invoice sent as bank proof",
+  "kind": "edge",
+  "expected": "pending (vendor action), then approved after resubmission",
+  "description": "A one-person print shop. The legal name is the owner's own name, and so is the bank account, which is normal for a sole proprietor and passes. But the 'bank proof' is actually one of her invoices. The LLM spots what the document really is; the vendor is asked for a cancelled cheque."
+}

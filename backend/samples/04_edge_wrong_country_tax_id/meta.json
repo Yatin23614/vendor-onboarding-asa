@@ -1,0 +1,7 @@
+{
+  "order": 4,
+  "title": "Alpenblick Consulting (Germany): UK tax ID",
+  "kind": "edge",
+  "expected": "pending (vendor action), then approved after resubmission",
+  "description": "Registered in Germany as a GmbH, but gave the VAT number of its UK sister company (a valid UK number, so a simple format check would pass it). The process recognises it as a UK VAT number, explains that in plain words, and notices the certificate is for 'Ltd', not 'GmbH'."
+}

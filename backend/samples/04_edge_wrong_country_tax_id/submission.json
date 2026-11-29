@@ -1,0 +1,38 @@
+{
+  "company": {
+    "legal_name": "Alpenblick Consulting GmbH",
+    "entity_type": "company",
+    "country": "DE",
+    "registration_number": "HRB 241187",
+    "address": {
+      "line1": "Leopoldstraße 112",
+      "city": "München",
+      "state": "Bayern",
+      "postal_code": "80802",
+      "country": "DE"
+    },
+    "website": "alpenblick.example"
+  },
+  "tax": {
+    "tax_id": "GB331840675"
+  },
+  "bank": {
+    "account_holder": "Alpenblick Consulting GmbH",
+    "bank_name": "Isarbank München",
+    "bank_country": "DE",
+    "iban": "DE32 7002 0270 0015 5308 17",
+    "swift": "HYVEDEMMXXX"
+  },
+  "contact": {
+    "name": "Tobias Brandl",
+    "email": "t.brandl@alpenblick.example",
+    "phone": "+49 89 3304 7710"
+  },
+  "category": "professional_services",
+  "annual_spend_usd": 120000,
+  "documents": {
+    "tax_certificate": "vat_certificate.pdf",
+    "incorporation_certificate": "handelsregister.pdf",
+    "bank_letter": "bank_letter.pdf"
+  }
+}

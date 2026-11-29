@@ -1,0 +1,37 @@
+{
+  "company": {
+    "legal_name": "Apex Office Supplies LLC",
+    "entity_type": "company",
+    "country": "US",
+    "registration_number": "LLC-0918274",
+    "address": {
+      "line1": "1180 W Fulton Market, Suite 300",
+      "city": "Chicago",
+      "state": "Illinois",
+      "postal_code": "60607",
+      "country": "US"
+    }
+  },
+  "tax": {
+    "tax_id": "84-2715093"
+  },
+  "bank": {
+    "account_holder": "Apex Office Supplies LLC",
+    "bank_name": "Lakeshore National Bank",
+    "bank_country": "US",
+    "account_number": "4471902266",
+    "routing_number": "071000013"
+  },
+  "contact": {
+    "name": "Dana Whitfield",
+    "email": "dana@apexofficesupplies.example",
+    "phone": "+1 312 555 0148"
+  },
+  "category": "goods",
+  "annual_spend_usd": 85000,
+  "documents": {
+    "tax_certificate": "w9.pdf",
+    "incorporation_certificate": "articles_of_organization.pdf",
+    "bank_letter": "bank_letter.pdf"
+  }
+}
