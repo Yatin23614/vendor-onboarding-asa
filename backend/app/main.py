@@ -29,6 +29,7 @@ async def lifespan(_app):
 
 app = FastAPI(title="Vendor onboarding", lifespan=lifespan)
 app.include_router(auth_api.router)
+app.include_router(auth_api.users_router)
 
 
 # Compress responses over 1 KB: the interface's JavaScript goes from 259 KB to 82 KB, which halved a

@@ -38,6 +38,10 @@ class AuthError(ValueError):
     """A refusal whose message is safe to show to the user."""
 
 
+class LastAdmin(AuthError):
+    """The change would leave no active admin."""
+
+
 class LockedOut(AuthError):
     """Too many failed sign-ins for this email."""
 
@@ -114,6 +118,91 @@ def get_user(user_id: int) -> dict | None:
 def find_user(email: str) -> dict | None:
     row = db.conn().execute("SELECT * FROM users WHERE email = ?", (normalise_email(email),)).fetchone()
     return dict(row) if row else None
+
+
+_PUBLIC = "id, email, name, role, active, created_at"
+
+
+def _public(row, last_sign_in: str | None) -> dict:
+    user = dict(row)
+    user["active"] = bool(user["active"])
+    user["last_sign_in"] = last_sign_in
+    return user
+
+
+def list_users() -> list[dict]:
+    rows = db.conn().execute(
+        f"SELECT {_PUBLIC}, (SELECT MAX(l.at) FROM login_events l WHERE l.email = users.email AND l.ok = 1) "
+        "AS last_sign_in FROM users ORDER BY id"
+    ).fetchall()
+    return [_public(r, r["last_sign_in"]) for r in rows]
+
+
+def public_user(user_id: int) -> dict | None:
+    return next((u for u in list_users() if u["id"] == user_id), None)
+
+
+def update_user(user_id: int, name: str | None = None, role: str | None = None,
+                active: bool | None = None) -> tuple[dict, dict] | None:
+    """Apply the changes; returns (user, what changed) or None if there is no such user.
+
+    The last-admin check and the write share one transaction, so two changes cannot both pass it."""
+    if role is not None and role not in ROLES:
+        raise AuthError("Unknown role")
+    if name is not None and not name.strip():
+        raise AuthError("A name is needed")
+    with db.transaction() as c:
+        if db.url():
+            c.raw.execute("SELECT pg_advisory_xact_lock(7703)")  # one admin change at a time
+        row = c.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None:
+            return None
+        new = {"name": name.strip() if name is not None else row["name"],
+               "role": role if role is not None else row["role"],
+               "active": (1 if active else 0) if active is not None else row["active"]}
+        was_admin = row["role"] == "admin" and row["active"]
+        still_admin = new["role"] == "admin" and new["active"]
+        if was_admin and not still_admin:
+            others = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1 AND id != ?",
+                               (user_id,)).fetchone()[0]
+            if not others:
+                raise LastAdmin("There must always be at least one active admin")
+        changed = {k: (bool(v) if k == "active" else v) for k, v in new.items()
+                   if v != row[k]}
+        if changed:
+            c.execute("UPDATE users SET name = ?, role = ?, active = ? WHERE id = ?",
+                      (new["name"], new["role"], new["active"], user_id))
+            if not new["active"]:
+                c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    return public_user(user_id), changed
+
+
+def set_password(user_id: int, password: str, keep: str | None = None) -> dict | None:
+    """Set a new password and end the user's sessions (except `keep`, a cookie token). None if no such user."""
+    user = get_user(user_id)
+    if user is None:
+        return None
+    check_password_rules(password, user["email"])
+    with db.transaction():
+        db.conn().execute("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                          (hash_password(password), db.now(), user_id))
+        end_all_sessions(user_id, keep=keep)
+    return user
+
+
+def change_own_password(user: dict, current: str, new: str, keep: str | None) -> None:
+    full = get_user(user["id"])
+    if full is None or not verify_password(current, full["password_hash"]):
+        raise AuthError("Your current password is wrong")
+    set_password(user["id"], new, keep=keep)
+
+
+def sign_ins(email: str, limit: int = 10) -> list[dict]:
+    rows = db.conn().execute(
+        "SELECT at, ok, ip, user_agent FROM login_events WHERE email = ? ORDER BY id DESC LIMIT ?",
+        (normalise_email(email), limit),
+    ).fetchall()
+    return [{"at": r["at"], "ok": bool(r["ok"]), "ip": r["ip"], "user_agent": r["user_agent"]} for r in rows]
 
 
 def seed_demo_users() -> None:

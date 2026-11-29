@@ -1,0 +1,170 @@
+import json
+
+from fastapi.testclient import TestClient
+
+from app import auth, db
+
+PW = "a long enough pw"
+
+
+def _login(api, email, password):
+    client = TestClient(api.app)
+    response = client.post("/api/auth/login", json={"email": email, "password": password})
+    if response.status_code == 200:
+        client.headers["X-CSRF-Token"] = response.json()["csrf"]
+    return client, response
+
+
+def _add(admin, email="new@example.test", role="reviewer", password=PW, name="New Person"):
+    return admin.post("/api/users", json={"email": email, "name": name, "role": role, "password": password})
+
+
+def test_admin_adds_a_user_who_can_sign_in(api, as_role):
+    admin = as_role("admin")
+    created = _add(admin, email="  New@Example.test ")
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["email"] == "new@example.test" and body["role"] == "reviewer" and body["active"]
+    assert "password_hash" not in body
+    _, response = _login(api, "new@example.test", PW)
+    assert response.status_code == 200
+    listed = {u["email"]: u for u in admin.get("/api/users").json()}
+    assert listed["new@example.test"]["last_sign_in"]
+    assert set(listed["admin@example.test"]) == {"id", "email", "name", "role", "active", "created_at", "last_sign_in"}
+
+
+def test_user_creation_refusals(as_role):
+    admin = as_role("admin")
+    assert _add(admin).status_code == 201
+    duplicate = _add(admin)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["detail"] == "An account with this email already exists"
+    assert _add(admin, email="b@example.test", password="short").status_code == 422
+    assert _add(admin, email="c@example.test", role="boss").status_code == 422
+
+
+def test_non_admin_cannot_manage_users(as_role):
+    admin = as_role("admin")
+    target = _add(admin).json()["id"]
+    reviewer = as_role("reviewer")
+    assert reviewer.get("/api/users").status_code == 403
+    assert _add(reviewer, email="x@example.test").status_code == 403
+    assert reviewer.patch(f"/api/users/{target}", json={"role": "admin"}).status_code == 403
+    assert reviewer.post(f"/api/users/{target}/password", json={"password": PW + "x"}).status_code == 403
+
+
+def test_deactivating_signs_the_user_out(api, as_role):
+    admin = as_role("admin")
+    target = _add(admin).json()["id"]
+    client, _ = _login(api, "new@example.test", PW)
+    assert client.get("/api/auth/me").status_code == 200
+    response = admin.patch(f"/api/users/{target}", json={"active": False})
+    assert response.status_code == 200 and response.json()["active"] is False
+    assert client.get("/api/auth/me").status_code == 401
+    assert _login(api, "new@example.test", PW)[1].status_code == 401
+
+
+def test_last_admin_cannot_be_removed(api, as_role):
+    admin = as_role("admin")
+    me = auth.find_user("admin@example.test")["id"]
+    expected = "There must always be at least one active admin"
+    for change in ({"role": "viewer"}, {"active": False}):
+        response = admin.patch(f"/api/users/{me}", json=change)
+        assert response.status_code == 409 and response.json()["detail"] == expected
+    assert auth.get_user(me)["role"] == "admin" and auth.get_user(me)["active"]
+    other = _add(admin, email="second@example.test", role="admin").json()["id"]
+    assert admin.patch(f"/api/users/{me}", json={"role": "viewer"}).status_code == 200
+    # the other one is now the only admin
+    second, _ = _login(api, "second@example.test", PW)
+    assert second.patch(f"/api/users/{other}", json={"active": False}).status_code == 409
+
+
+def test_an_inactive_admin_does_not_count(as_role):
+    admin = as_role("admin")
+    me = auth.find_user("admin@example.test")["id"]
+    other = _add(admin, email="second@example.test", role="admin").json()["id"]
+    assert admin.patch(f"/api/users/{other}", json={"active": False}).status_code == 200
+    assert admin.patch(f"/api/users/{me}", json={"role": "reviewer"}).status_code == 409
+
+
+def test_patch_unknown_user_and_role(as_role):
+    admin = as_role("admin")
+    assert admin.patch("/api/users/99999", json={"name": "x"}).status_code == 404
+    me = auth.find_user("admin@example.test")["id"]
+    assert admin.patch(f"/api/users/{me}", json={"role": "boss"}).status_code == 422
+    renamed = admin.patch(f"/api/users/{me}", json={"name": " Alex "})
+    assert renamed.status_code == 200 and renamed.json()["name"] == "Alex"
+
+
+def test_admin_set_password_ends_their_sessions(api, as_role):
+    admin = as_role("admin")
+    target = _add(admin).json()["id"]
+    client, _ = _login(api, "new@example.test", PW)
+    assert admin.post(f"/api/users/{target}/password", json={"password": "short"}).status_code == 422
+    assert admin.post("/api/users/99999/password", json={"password": PW}).status_code == 404
+    done = admin.post(f"/api/users/{target}/password", json={"password": "another long pw!"})
+    assert done.status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+    assert _login(api, "new@example.test", PW)[1].status_code == 401
+    assert _login(api, "new@example.test", "another long pw!")[1].status_code == 200
+
+
+def test_admin_setting_their_own_password_keeps_their_session(as_role):
+    admin = as_role("admin")
+    me = auth.find_user("admin@example.test")["id"]
+    assert admin.post(f"/api/users/{me}/password", json={"password": "my new long pw"}).status_code == 200
+    assert admin.get("/api/auth/me").status_code == 200
+
+
+def test_changing_your_password_ends_your_other_sessions(api, as_role):
+    admin = as_role("admin")
+    _add(admin)
+    first, _ = _login(api, "new@example.test", PW)
+    second, _ = _login(api, "new@example.test", PW)
+    response = first.post("/api/account/password", json={"current": PW, "new": "brand new long pw"})
+    assert response.status_code == 200
+    assert first.get("/api/auth/me").status_code == 200
+    assert second.get("/api/auth/me").status_code == 401
+    assert _login(api, "new@example.test", "brand new long pw")[1].status_code == 200
+
+
+def test_wrong_current_password_is_refused(api, as_role):
+    admin = as_role("admin")
+    _add(admin)
+    client, _ = _login(api, "new@example.test", PW)
+    response = client.post("/api/account/password", json={"current": "nope nope nope", "new": "brand new long pw"})
+    assert response.status_code == 400 and response.json()["detail"] == "Your current password is wrong"
+    weak = client.post("/api/account/password", json={"current": PW, "new": "short"})
+    assert weak.status_code == 422
+    assert _login(api, "new@example.test", PW)[1].status_code == 200
+
+
+def test_sign_ins_list_shows_failures_too(api, as_role):
+    admin = as_role("admin")
+    _add(admin)
+    _login(api, "new@example.test", "wrong wrong wrong")
+    client, _ = _login(api, "new@example.test", PW)
+    rows = client.get("/api/account/sign-ins").json()
+    assert [r["ok"] for r in rows[:2]] == [True, False] or [r["ok"] for r in rows[:2]] == [1, 0]
+    assert set(rows[0]) == {"at", "ok", "ip", "user_agent"}
+    for _ in range(12):
+        _login(api, "new@example.test", PW)
+    assert len(client.get("/api/account/sign-ins").json()) == 10
+
+
+def test_user_changes_are_in_the_audit_trail_without_passwords(api, as_role):
+    admin = as_role("admin")
+    secret = "super secret pw 123"
+    target = _add(admin, password=secret).json()["id"]
+    admin.patch(f"/api/users/{target}", json={"role": "viewer", "active": False})
+    admin.post(f"/api/users/{target}/password", json={"password": secret + "2"})
+    rows = db.conn().execute(
+        "SELECT actor, action, detail FROM audit WHERE action IN ('user_created','user_updated','user_password_set') ORDER BY id"
+    ).fetchall()
+    assert [r["action"] for r in rows] == ["user_created", "user_updated", "user_password_set"]
+    for r in rows:
+        assert r["actor"] == "admin@example.test"
+        assert secret not in r["detail"] and "scrypt" not in r["detail"]
+        assert "new@example.test" in r["detail"]
+    updated = json.loads(rows[1]["detail"])
+    assert set(updated["changed"]) == {"role", "active"}

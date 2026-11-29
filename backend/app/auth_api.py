@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from app import auth
+from app import auth, db
 
 router = APIRouter(prefix="/api/auth")
 
@@ -58,3 +58,97 @@ def logout_all(response: Response, user: dict = Depends(auth.current_user)) -> d
 def me(request: Request, user: dict = Depends(auth.current_user)) -> dict:
     return {"user": user, "csrf": request.state.session["csrf"],
             "demo": os.environ.get("VO_DEMO_USERS") == "1"}
+
+
+# ------------------------------------------------------------ user management
+
+users_router = APIRouter(prefix="/api")
+_admin = Depends(auth.require_role("admin"))
+
+
+class NewUser(BaseModel):
+    email: str
+    name: str
+    role: str
+    password: str
+
+
+class UserChange(BaseModel):
+    name: str | None = None
+    role: str | None = None
+    active: bool | None = None
+
+
+class PasswordBody(BaseModel):
+    password: str
+
+
+class OwnPassword(BaseModel):
+    current: str
+    new: str
+
+
+def _unprocessable(error: auth.AuthError) -> HTTPException:
+    return HTTPException(422, str(error))
+
+
+@users_router.get("/users")
+def list_users(_admin_user: dict = _admin) -> list[dict]:
+    return auth.list_users()
+
+
+@users_router.post("/users", status_code=201)
+def create_user(body: NewUser, admin: dict = _admin) -> dict:
+    try:
+        user = auth.create_user(body.email, body.name, body.role, body.password)
+    except auth.AuthError as error:
+        if str(error) == "An account with this email already exists":
+            raise HTTPException(409, str(error)) from error
+        raise _unprocessable(error) from error
+    db.audit(None, "user_created", admin["email"], email=user["email"], role=user["role"])
+    return auth.public_user(user["id"])
+
+
+@users_router.patch("/users/{user_id}")
+def update_user(user_id: int, body: UserChange, admin: dict = _admin) -> dict:
+    try:
+        result = auth.update_user(user_id, body.name, body.role, body.active)
+    except auth.LastAdmin as error:
+        raise HTTPException(409, str(error)) from error
+    except auth.AuthError as error:
+        raise _unprocessable(error) from error
+    if result is None:
+        raise HTTPException(404, "No such user")
+    user, changed = result
+    if changed:
+        db.audit(None, "user_updated", admin["email"], email=user["email"], changed=changed)
+    return user
+
+
+@users_router.post("/users/{user_id}/password")
+def set_user_password(user_id: int, body: PasswordBody, request: Request, admin: dict = _admin) -> dict:
+    keep = request.cookies.get(auth.COOKIE_NAME) if user_id == admin["id"] else None
+    try:
+        user = auth.set_password(user_id, body.password, keep=keep)
+    except auth.AuthError as error:
+        raise _unprocessable(error) from error
+    if user is None:
+        raise HTTPException(404, "No such user")
+    db.audit(None, "user_password_set", admin["email"], email=user["email"])
+    return {"ok": True}
+
+
+@users_router.post("/account/password")
+def change_password(body: OwnPassword, request: Request, user: dict = Depends(auth.current_user)) -> dict:
+    try:
+        auth.change_own_password(user, body.current, body.new, request.cookies.get(auth.COOKIE_NAME))
+    except auth.AuthError as error:
+        if str(error) == "Your current password is wrong":
+            raise HTTPException(400, str(error)) from error
+        raise _unprocessable(error) from error
+    return {"ok": True}
+
+
+@users_router.get("/account/sign-ins")
+def my_sign_ins(user: dict = Depends(auth.current_user)) -> list[dict]:
+    return auth.sign_ins(user["email"])
