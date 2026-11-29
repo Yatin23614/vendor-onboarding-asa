@@ -403,6 +403,9 @@ function Verdict({ run, decision, onChange }) {
       <div className="verdict-main">
         <div className="stamp" role="img" aria-label={stamp.text}>{stamp.text}</div>
         <div className="verdict-text">
+          {/* The stamp is the visual heading; this one is for screen readers, so the lists below
+              ("Asked from the vendor", ...) sit under a heading instead of skipping a level. */}
+          <h2 className="sr-only">Decision: {stamp.text}</h2>
           <p className="headline">{decision.headline}</p>
           {decision.vendor_id && <p>Vendor ID <b className="mono-num">{decision.vendor_id}</b> created in the vendor master.</p>}
           {run.result.review && (

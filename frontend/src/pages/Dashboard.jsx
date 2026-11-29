@@ -24,11 +24,16 @@ export default function Dashboard() {
       Promise.all([api.runs(), api.stats()])
         .then(([r, s]) => alive && (setRuns(r), setStats(s), setError(null)))
         .catch((e) => alive && setError(e.message))
+    // Refresh every 3 s while the page is visible. A dashboard left open in a background tab
+    // asks for nothing, and catches up the moment it is shown again.
+    const loadIfVisible = () => { if (document.visibilityState === 'visible') load() }
     load()
-    const timer = setInterval(load, 3000)
+    const timer = setInterval(loadIfVisible, 3000)
+    document.addEventListener('visibilitychange', loadIfVisible)
     return () => {
       alive = false
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', loadIfVisible)
     }
   }, [])
 

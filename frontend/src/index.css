@@ -46,7 +46,7 @@
   --radius-s: var(--r-row);
   --radius-m: var(--r-panel);
 
-  font-family: system-ui, -apple-system, 'Inter Variable', 'Segoe UI', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.47;
   color: var(--ink);
@@ -254,6 +254,9 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--action); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.25; } }
+
+/* Read by screen readers, not shown. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* The verdict is the one loud element on the page. */
 .verdict { margin: 20px 0; padding: 22px 24px; position: relative; overflow: hidden; }
