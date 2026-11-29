@@ -1,14 +1,41 @@
+import re
+
 import pytest
 
 from app import db
 from app.main import app
 
 ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_india", "reviewer"),
+          ("POST", "/api/runs", "reviewer"), ("POST", "/api/runs/R-X/resubmit", "reviewer"),
+          ("POST", "/api/runs/R-X/resubmit-sample", "reviewer"),
           ("POST", "/api/runs/R-X/review", "reviewer"), ("GET", "/api/audit/verify", "admin"),
           ("GET", "/api/models", "viewer"), ("GET", "/api/documents/x", "viewer")]
-# /api/users is checked in Task 5, where it is built
+# /api/users is checked in test_users_api.py
 ROLES = ("viewer", "reviewer", "admin")
 BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"}}
+OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo")}
+ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/")
+
+
+def _settle():
+    """Wait for runs a test started in the background, so none is still writing when it ends."""
+    import time
+
+    for _ in range(400):
+        if not db.conn().execute("SELECT COUNT(*) FROM runs WHERE status = 'running'").fetchone()[0]:
+            return
+        time.sleep(0.05)
+    raise AssertionError("a background run did not finish")
+
+
+def _api_operations():
+    """Every method and path under /api, from the app's own route table (included routers too)."""
+    found = []
+    for path, methods in app.openapi()["paths"].items():
+        if path.startswith("/api/"):
+            concrete = re.sub(r"\{[^}]+\}", "x", path)
+            found += [(method.upper(), concrete) for method in methods]
+    return found
 
 
 @pytest.mark.parametrize("method,path,minimum", ROUTES)
@@ -21,35 +48,46 @@ def test_each_route_needs_its_role(as_role, method, path, minimum):
             assert response.json()["detail"] == "Your role can't do this"
         else:
             assert response.status_code not in (401, 403), (role, response.status_code, response.text)
+    _settle()
 
 
-def test_every_api_route_is_covered():
-    from fastapi.routing import APIRoute
+def test_the_route_list_sees_included_routers():
+    operations = set(_api_operations())
+    for expected in [("GET", "/api/auth/me"), ("GET", "/api/auth/demo"), ("POST", "/api/users"),
+                     ("PATCH", "/api/users/x"), ("POST", "/api/account/password"), ("GET", "/api/me/dashboard"),
+                     ("GET", "/api/runs"), ("POST", "/api/runs"), ("POST", "/api/runs/x/resubmit"),
+                     ("POST", "/api/runs/x/resubmit-sample"), ("POST", "/api/runs/sample/x")]:
+        assert expected in operations, expected
+    assert len(operations) > 30
 
-    from app import auth
 
-    def calls(dependant):
-        found = {d.call for d in dependant.dependencies}
-        for d in dependant.dependencies:
-            found |= calls(d)
-        return found
+def test_signed_out_gets_401_on_every_api_route_but_the_open_ones(api):
+    assert api.get("/api/health").status_code == 200
+    assert api.get("/api/auth/demo").status_code == 200
+    for method, path in _api_operations():
+        if (method, path) in OPEN:
+            continue
+        response = api.request(method, path, json=BODIES.get(path))
+        assert response.status_code == 401, (method, path, response.status_code)
 
-    open_routes = {"/api/health", "/api/auth/login"}
+
+def test_every_change_needs_at_least_a_reviewer(as_role):
+    viewer = as_role("viewer")
     checked = 0
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith("/api/") or route.path in open_routes:
+    for method, path in _api_operations():
+        if method == "GET" or path.startswith(ANY_SIGNED_IN_ROLE):
             continue
         checked += 1
-        used = calls(route.dependant)
-        assert auth.current_user in used or any(getattr(c, "__qualname__", "").startswith("require_role")
-                                                for c in used), route.path
-    assert checked > 15
+        response = viewer.request(method, path, json=BODIES.get(path))
+        assert response.status_code == 403, (method, path, response.status_code)
+        assert response.json()["detail"] == "Your role can't do this", (method, path)
+    assert checked >= 8  # runs: sample, form, resubmit x2, review; users: add, change, password
 
 
-def test_signed_out_gets_401_everywhere_but_health(api):
-    assert api.get("/api/health").status_code == 200
-    for method, path, _ in ROUTES:
-        assert api.request(method, path, json=BODIES.get(path)).status_code == 401, path
+def test_no_api_docs_are_published(api):
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        response = api.get(path)
+        assert "swagger" not in response.text.lower() and '"openapi"' not in response.text, path
 
 
 def test_review_is_recorded_under_the_signed_in_account(as_role, monkeypatch):

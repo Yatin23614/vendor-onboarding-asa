@@ -28,7 +28,8 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Vendor onboarding", lifespan=lifespan)
+# No published API docs: they would list every route to anyone (tests read app.openapi() directly).
+app = FastAPI(title="Vendor onboarding", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth_api.router)
 app.include_router(auth_api.users_router)
 
