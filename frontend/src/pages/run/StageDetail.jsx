@@ -1,0 +1,232 @@
+// The right-hand panel of the run view: what one stage found. Documents read (and by what), the scan
+// checks, the risk score and the stage's checks.
+import { DOC_LABELS } from '../../api.js'
+import { Email, Fact, PERCENT } from './shared.jsx'
+
+const METHOD = {
+  local_text: 'Read locally from the text layer',
+  llm_text: 'Read by the LLM',
+  llm_vision: 'Read from the scan by the LLM',
+  rules_fallback: 'Read by the label reader (LLM unavailable)',
+  ocr_tesseract: 'Read from the scan by Tesseract OCR',
+  ocr_rapidocr: 'Read from the scan by RapidOCR',
+  none: 'Could not be read',
+}
+
+export default function StageDetail({ stage, run }) {
+  if (stage.state === 'waiting') return <p className="muted">Not started yet.</p>
+  if (stage.state === 'running') return <p className="muted">{stage.label}…</p>
+  const data = stage.data || {}
+
+  if (stage.id === 'intake') {
+    const sub = run.submission
+    return (
+      <>
+        <h2>{stage.label}</h2>
+        <dl className="facts">
+          <Fact k="Legal name" v={sub.company?.legal_name} />
+          <Fact k="Business type" v={sub.company?.entity_type?.replaceAll('_', ' ')} />
+          <Fact k="Tax ID" v={sub.tax?.tax_id} />
+          {sub.tax?.pan && <Fact k="PAN" v={sub.tax.pan} />}
+          <Fact k="Account holder" v={sub.bank?.account_holder} />
+          <Fact k="Bank account" v={sub.bank?.iban || [sub.bank?.ifsc || sub.bank?.routing_number || sub.bank?.sort_code, sub.bank?.account_number].filter(Boolean).join(' / ')} />
+          <Fact k="Contact" v={[sub.contact?.name, sub.contact?.email].filter(Boolean).join(', ')} />
+          <Fact k="Supplies" v={sub.category?.replaceAll('_', ' ')} />
+          <Fact k="Spend per year" v={sub.annual_spend_usd ? `$${sub.annual_spend_usd.toLocaleString()}` : null} />
+        </dl>
+        <h3>Documents received</h3>
+        {data.documents?.length ? (
+          <ul className="plain">{data.documents.map((d) => <li key={d.type}>{d.label}: {d.filename}</li>)}</ul>
+        ) : <p className="muted">None.</p>}
+      </>
+    )
+  }
+
+  if (stage.id === 'decision') {
+    return (
+      <>
+        <h2>{stage.label}</h2>
+        <p>{stage.summary}</p>
+        <h3>How the decision is made</h3>
+        <ol className="rules">
+          <li>Any hard stop (fraud signal, inactive tax registration, sanctions, duplicate) means <b>rejected</b>.</li>
+          <li>Otherwise, anything the vendor can fix means <b>waiting on vendor</b>, with a list of what to send.</li>
+          <li>Otherwise, anything a person must judge means <b>waiting on review</b>.</li>
+          <li>Otherwise <b>approved</b>, and the vendor is added to the vendor master.</li>
+        </ol>
+        <p className="muted small">
+          The LLM only reads documents. These rules make the decision, so the same submission always gets the same answer.
+        </p>
+      </>
+    )
+  }
+
+  if (stage.id === 'notify') {
+    return (
+      <>
+        <h2>{stage.label}</h2>
+        <p>{stage.summary}</p>
+        {data.subject && <Email message={data} />}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <h2>{stage.label}</h2>
+      <p className="muted">{stage.summary}</p>
+      {data.extractions && <Extractions items={data.extractions} />}
+      {stage.id === 'risk' && <RiskPanel risk={data.risk} />}
+      <CheckList checks={data.checks || []} />
+    </>
+  )
+}
+
+function ReaderNote({ d }) {
+  if (d.reader === 'local' && d.confirmed_by?.length) {
+    return (
+      <p className="reader reader-local">
+        <b>No LLM needed.</b> Backed up by: {d.confirmed_by.join(', ')}.
+      </p>
+    )
+  }
+  if (d.escalated_because?.length) {
+    return (
+      <p className="reader reader-llm">
+        <b>{d.reader === 'llm' ? 'Asked the LLM' : 'Could not confirm locally'}</b> because {d.escalated_because.join('; ')}.
+      </p>
+    )
+  }
+  return null
+}
+
+function Extractions({ items }) {
+  if (!items.length) return <p className="muted">No documents to read.</p>
+  return (
+    <div className="docs">
+      {items.map((d) => (
+        <article key={d.type} className="doc">
+          <header>
+            <h3>{d.label}</h3>
+            <a href={`/api/documents/${d.document_id}`} target="_blank" rel="noreferrer">{d.filename}</a>
+          </header>
+          <p className={`method m-${d.method}`}>
+            {METHOD[d.method] || d.method}
+            {d.detected_type !== d.type && d.readable && (
+              <b> It is actually {DOC_LABELS[d.detected_type]?.toLowerCase() || `a${d.detected_type === 'invoice' ? 'n' : ''} ${d.detected_type}`}.</b>
+            )}
+          </p>
+          {Object.keys(d.fields).length > 0 && (
+            <dl className="facts compact">
+              {Object.entries(d.fields).map(([k, v]) => <Fact key={k} k={k.replaceAll('_', ' ')} v={v} />)}
+            </dl>
+          )}
+          {d.discarded_fields && (
+            <div className="discarded">
+              <p className="small"><b>Set aside, not used:</b> what the reader claimed to see in this unreadable image</p>
+              <dl className="facts compact">
+                {Object.entries(d.discarded_fields).map(([k, v]) => <Fact key={k} k={k.replaceAll('_', ' ')} v={v} />)}
+              </dl>
+            </div>
+          )}
+          <ReaderNote d={d} />
+          {d.notes && !d.confirmed_by?.length && !d.escalated_because?.length && <p className="muted small">{d.notes}</p>}
+          {d.scan && <ScanFacts scan={d.scan} />}
+        </article>
+      ))}
+    </div>
+  )
+}
+
+function ScanFacts({ scan }) {
+  const chance = scan.unreadable_chance
+  return (
+    <div className="scan-facts">
+      <p className="scan-title">Scanned page, checked as an image</p>
+      {chance != null && (
+        <Meter label="Chance it is unreadable" value={chance} bad={chance >= 0.8}
+               note={scan.problems?.length ? scan.problems.join(', ') : 'looks clear'} />
+      )}
+      {scan.ela_score != null && scan.forgery_status !== 'off' && (
+        <p className="small">
+          Signs of editing:{' '}
+          <b className={scan.edited ? 'bad' : 'good'}>{scan.edited ? 'a pasted-in area stands out' : 'none found'}</b>
+          <span className="muted"> (score {scan.ela_score.toFixed(2)}{scan.forgery_status === 'shadow' && ', model in shadow'})</span>
+        </p>
+      )}
+      {scan.ela_map && (
+        <figure className="ela">
+          <img src={`/api/ela/${scan.ela_map}`} alt="The scan with the areas that look pasted in outlined in red" />
+          <figcaption className="muted small">Outlined in red: parts of the image that were compressed differently from the rest of the page.</figcaption>
+        </figure>
+      )}
+    </div>
+  )
+}
+
+function Meter({ label, value, bad, note }) {
+  return (
+    <div className="meter">
+      <div className="meter-head small"><span>{label}</span><b className={bad ? 'bad' : 'good'}>{PERCENT(value)}</b></div>
+      <div className="meter-track"><span className={bad ? 'meter-fill bad-bg' : 'meter-fill'} style={{ width: PERCENT(value) }} /></div>
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+function RiskPanel({ risk }) {
+  if (!risk) return null
+  return (
+    <div className={`risk risk-${risk.band}`}>
+      <div className="risk-head">
+        <h3>Risk score</h3>
+        <span className={`band band-${risk.band}`}>{risk.band} risk</span>
+      </div>
+      <p>
+        <b>{PERCENT(risk.chance)}</b> chance a reviewer finds a real problem with this vendor, against{' '}
+        {PERCENT(risk.base_rate)} for an average vendor.
+      </p>
+      {risk.reasons.length > 0 ? (
+        <ul>{risk.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+      ) : <p className="muted small">Nothing about this vendor raises the score much.</p>}
+      <p className="muted small">
+        From the {risk.model === 'lightgbm' ? 'LightGBM' : 'logistic regression'} model{risk.fallback ? ' (fallback)' : ''},
+        trained on past onboardings. It orders the review queue; it never changes the decision.
+      </p>
+    </div>
+  )
+}
+
+const RESULT_ORDER = { failed: 0, review: 1, warning: 2, passed: 3, skipped: 4 }
+
+function CheckList({ checks }) {
+  if (!checks.length) return null
+  const sorted = [...checks].sort((a, b) => RESULT_ORDER[a.result] - RESULT_ORDER[b.result])
+  return (
+    <ul className="checks">
+      {sorted.map((c) => {
+        const tone = c.result === 'failed' ? (c.severity === 'blocker' ? 'rejected' : 'vendor') : c.result
+        return (
+          <li key={c.id} className={`check r-${tone}`}>
+            <span className="check-icon" aria-hidden="true">
+              {{ passed: '✓', rejected: '✕', vendor: '!', review: '?', warning: '!', skipped: '–' }[tone]}
+            </span>
+            <div>
+              <p className="check-title">
+                {c.title}
+                <span className="check-result">{resultText(c)}</span>
+              </p>
+              {c.reason && <p className="check-reason">{c.reason}</p>}
+              {c.request && <p className="check-request">We ask the vendor: {c.request}</p>}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function resultText(c) {
+  if (c.result === 'failed') return c.severity === 'blocker' ? 'Hard stop' : 'Vendor must fix'
+  return { passed: 'Passed', review: 'Needs a person', warning: 'Note', skipped: 'Skipped' }[c.result]
+}

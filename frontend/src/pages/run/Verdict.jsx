@@ -1,0 +1,176 @@
+// The decision box at the top of a finished run, and what can be done from it: send the vendor's
+// corrections, or (for a run waiting on review) approve or reject with a note for the audit trail.
+import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api, DOC_LABELS } from '../../api.js'
+import { Email, PERCENT } from './shared.jsx'
+
+const STAMP = {
+  approved: { text: 'Approved', tone: 'approved' },
+  vendor_action: { text: 'Action needed', tone: 'vendor' },
+  internal_review: { text: 'In review', tone: 'review' },
+  rejected: { text: 'Rejected', tone: 'rejected' },
+}
+
+export default function Verdict({ run, decision, onChange }) {
+  const key = decision.status === 'pending' ? decision.pending_kind : decision.status
+  const stamp = STAMP[key]
+  const message = run.result.message
+  return (
+    <section className={`verdict tone-${stamp.tone}`}>
+      <div className="verdict-main">
+        <div className="stamp" role="img" aria-label={stamp.text}>{stamp.text}</div>
+        <div className="verdict-text">
+          {/* The stamp is the visual heading; this one is for screen readers, so the lists below
+              ("Asked from the vendor", ...) sit under a heading instead of skipping a level. */}
+          <h2 className="sr-only">Decision: {stamp.text}</h2>
+          <p className="headline">{decision.headline}</p>
+          {decision.vendor_id && <p>Vendor ID <b className="mono-num">{decision.vendor_id}</b> created in the vendor master.</p>}
+          {run.result.review && (
+            <p className="muted">Decided by {run.result.review.reviewer}: "{run.result.review.note}"</p>
+          )}
+          <Reasons title="Hard stops" items={decision.blockers.map((b) => b.reason)} />
+          <Reasons title="Asked from the vendor" items={decision.requests} />
+          <Reasons title="For the reviewer to check" items={decision.review_items.map((r) => r.reason)} />
+          <Reasons title="Notes" items={decision.warnings.map((w) => w.reason)} />
+          {run.follow_up && !run.superseded_by && (
+            <p className={run.follow_up.overdue ? 'follow overdue' : 'follow'}>
+              {run.follow_up.overdue ? 'Overdue: ' : ''}
+              {run.pending_kind === 'internal_review' ? 'Review due by' : 'Chase the vendor on'}{' '}
+              {new Date(run.follow_up.due).toLocaleDateString([], { day: 'numeric', month: 'short' })}
+              <span className="muted"> ({run.follow_up.days} days: 9 in 10 {run.pending_kind === 'internal_review' ? 'reviews finish' : 'vendors reply'} within that)</span>
+            </p>
+          )}
+          <p className="muted small">
+            {decision.counts.passed} checks passed.{run.result.risk && ` Risk score ${PERCENT(run.result.risk.chance)} (${run.result.risk.band}).`} Took {(run.result.duration_ms / 1000).toFixed(1)} seconds.
+          </p>
+        </div>
+      </div>
+      {message && (
+        <details className="verdict-email">
+          <summary>Email sent to the vendor</summary>
+          <Email message={message} />
+        </details>
+      )}
+      {!run.superseded_by && run.status === 'pending' && run.pending_kind === 'vendor_action' && (
+        <VendorFix run={run} />
+      )}
+      {run.status === 'pending' && run.pending_kind === 'internal_review' && <ReviewForm run={run} onDone={onChange} />}
+    </section>
+  )
+}
+
+function Reasons({ title, items }) {
+  if (!items?.length) return null
+  return (
+    <div className="reasons">
+      <h3>{title}</h3>
+      <ul>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+    </div>
+  )
+}
+
+function VendorFix({ run }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const isSample = (run.source || '').startsWith('sample:') || run.parent_id
+
+  async function go(promise) {
+    setBusy(true)
+    setError(null)
+    try {
+      const { run_id } = await promise
+      navigate(`/runs/${run_id}`)
+    } catch (e) {
+      setError(e.message)
+      setBusy(false)
+    }
+  }
+
+  function upload(event) {
+    event.preventDefault()
+    const f = new FormData(event.currentTarget)
+    const v = (k) => (f.get(k) || '').toString().trim()
+    const patch = {}
+    if (v('tax_id')) patch.tax = { tax_id: v('tax_id') }
+    const bank = {}
+    for (const k of ['account_holder', 'account_number', 'iban']) if (v(k)) bank[k] = v(k)
+    if (Object.keys(bank).length) patch.bank = bank
+    const body = new FormData()
+    body.append('submission', JSON.stringify(patch))
+    for (const docType of Object.keys(DOC_LABELS)) {
+      const file = f.get(docType)
+      if (file && file.size) body.append(docType, file)
+    }
+    go(api.resubmit(run.id, body))
+  }
+
+  return (
+    <div className="actions">
+      {isSample && (
+        <button className="button primary" disabled={busy} onClick={() => go(api.resubmitSample(run.id))}>
+          {busy ? 'Sending…' : "Send the vendor's corrections"}
+        </button>
+      )}
+      <button className="button" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Upload corrections yourself'}</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      {open && (
+        <form className="form compact-form" onSubmit={upload}>
+          <p className="muted small">Only fill in what changed. Everything else carries over from this attempt.</p>
+          <label><span>Corrected tax ID</span><input name="tax_id" /></label>
+          <label><span>Account holder</span><input name="account_holder" /></label>
+          <label><span>Account number</span><input name="account_number" /></label>
+          <label><span>IBAN</span><input name="iban" /></label>
+          {Object.entries(DOC_LABELS).map(([k, label]) => (
+            <label key={k} className="wide"><span>Replace: {label}</span><input type="file" name={k} accept="application/pdf" /></label>
+          ))}
+          <button className="button primary" disabled={busy}>Run checks again</button>
+        </form>
+      )}
+    </div>
+  )
+}
+
+function ReviewForm({ run, onDone }) {
+  const [reviewer, setReviewer] = useState('Procurement reviewer')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const noteRef = useRef(null)
+
+  async function decide(action) {
+    if (note.trim().length < 3) {
+      setError('Write a short note saying what you checked. It goes in the audit trail.')
+      noteRef.current?.focus()
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await api.review(run.id, { action, reviewer, note })
+      await onDone()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="actions review">
+      <label><span>Your name</span><input value={reviewer} onChange={(e) => setReviewer(e.target.value)} /></label>
+      <label className="wide">
+        <span>What did you check?</span>
+        <textarea ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
+                  placeholder="e.g. Read the scanned bank letter; IBAN and holder match the form." />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row">
+        <button className="button approve" disabled={busy} onClick={() => decide('approve')}>Approve vendor</button>
+        <button className="button reject" disabled={busy} onClick={() => decide('reject')}>Reject vendor</button>
+      </div>
+    </div>
+  )
+}
