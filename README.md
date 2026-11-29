@@ -235,7 +235,8 @@ backend/
   samples/        the demo vendors (form + PDFs)
   models/         trained model cards (JSON) and the LightGBM model
   scripts/        make_samples.py builds the data; train_models.py trains every model;
-                  warm_cache.py fills the LLM cache
+                  warm_cache.py fills the LLM cache; eval_extract.py tests the reading prompt
+  evals/extract/  the reading-prompt test set: printed values of every sample page, damaged copies, baseline score
   tests/
 frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step

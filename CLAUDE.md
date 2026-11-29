@@ -8,6 +8,8 @@ Readers only turn documents into fields (and say what type a document really is)
 
 Local readers go first, the LLM last (ADR-0002, `docs/adr/`). A local reading is used only when `app/confirm.py` backs every value up (check digits, the form, the title, image quality); anything that would fail or flag a check is re-read by the LLM first. A new field needs a confirmation rule there. After changing readers or samples, run `python -m scripts.compare_read_modes`: local-first stays the default only while every scenario gives identical decisions. When the LLM is unavailable, the local reading is used as a fallback; unreadable scans go to human review, never a guess.
 
+The reading prompt (`extract.SYSTEM`) has a test set in `backend/evals/extract/`. Before changing the prompt, run `python -m scripts.eval_extract run --prompt new.txt`, then `compare var/evals/new.json`: it must not lose a document that the baseline reads right, nor guess more on unreadable pages. A shipped prompt change also needs a prompt version in the extraction cache key, and `run --save-baseline`. After changing samples, run `eval_extract build` and the baseline again.
+
 The learned models (`app/scan.py`, `risk.py`, `person_names.py`, `timing.py`, cards in `backend/models/`) may flag, rank or send to a person; they never approve or reject. A model goes live only if it clears the bar in `scripts/train_models.py`. After changing sample data, retrain with `python -m scripts.train_models`.
 
 ## Working on it

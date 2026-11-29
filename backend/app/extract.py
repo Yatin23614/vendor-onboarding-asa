@@ -249,6 +249,17 @@ def _cascade(path: Path, declared_type: str, text: str, image: dict | None, sub:
     return {**fallback, "reader": "local", "confirmed_by": [], "escalated_because": because, "cached": False}
 
 
+def ask_model(client, system: str, path: Path, declared_type: str, text: str) -> tuple[dict | None, str]:
+    """One request, exactly as the app sends it: the page's text if it has any, else its images.
+    Also used by scripts.eval_extract to test a prompt the same way."""
+    if text:
+        answer = client.complete_json(system, f"Declared by vendor as: {declared_type}\n\nDocument text:\n{text[:6000]}")
+        return answer, "llm_text"
+    answer = client.complete_json(system, f"Declared by vendor as: {declared_type}. This is a scanned page.",
+                                  images=page_images(path))
+    return answer, "llm_vision"
+
+
 def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
     """The LLM's reading (cached by file hash and model), or None if there is no usable answer."""
     client = llm.client_from_env()
@@ -258,13 +269,7 @@ def _ask_llm(path: Path, declared_type: str, text: str) -> dict | None:
     cached = _cache_get(cache_key)
     if cached:
         return {**cached, "cached": True}
-    if text:
-        answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}\n\nDocument text:\n{text[:6000]}")
-        method = "llm_text"
-    else:
-        answer = client.complete_json(SYSTEM, f"Declared by vendor as: {declared_type}. This is a scanned page.",
-                                      images=page_images(path))
-        method = "llm_vision"
+    answer, method = ask_model(client, SYSTEM, path, declared_type, text)
     if not answer or answer.get("document_type") not in KNOWN_TYPES:
         return None
     doc_type = answer["document_type"]

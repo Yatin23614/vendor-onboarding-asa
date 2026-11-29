@@ -1,0 +1,759 @@
+[
+ {
+  "id": "01_happy_india/gst_certificate.pdf",
+  "path": "samples/01_happy_india/gst_certificate.pdf",
+  "sha256": "2db3e4b583bd4e2fb2eb04cbfe5b89a8fa4bd2fb0b766de7bdd2a40fa86f0b9d",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAPCB4821K1ZC",
+   "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "trade_name": "Brightline Logistics",
+   "address": "Unit 14, Bhiwandi Logistics Park, Thane 421302, Maharashtra",
+   "issue_date": "2019-04-11",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "01_happy_india/certificate_of_incorporation.pdf",
+  "path": "samples/01_happy_india/certificate_of_incorporation.pdf",
+  "sha256": "3b6fe116f3bc15544e1b5684ff9a8cc1d16344d4becfd9d488215046b49c834d",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "registration_number": "U63030MH2019PTC324519",
+   "incorporation_date": "2019-03-02",
+   "jurisdiction": "Registrar of Companies, Mumbai"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "01_happy_india/bank_confirmation.pdf",
+  "path": "samples/01_happy_india/bank_confirmation.pdf",
+  "sha256": "4da9bd5800ad6292dc533b5efff5eaffe7f55f0a0aa8514fb8e16fbd5b413602",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "BRIGHTLINE LOGISTICS PRIVATE LIMITED",
+   "account_number": "50200041873365",
+   "ifsc": "SFHB0000123",
+   "bank_name": "Saffron Harbour Bank",
+   "letter_date": "2026-11-03"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "01_happy_india/insurance_certificate.pdf",
+  "path": "samples/01_happy_india/insurance_certificate.pdf",
+  "sha256": "d423a726e1a929c46e4f2bdabf19fdf874c505272c5a5e9764731f52add51abb",
+  "declared": "insurance_certificate",
+  "kind": "text",
+  "expected_type": "insurance_certificate",
+  "expected_fields": {
+   "insured_name": "Brightline Logistics Private Limited",
+   "policy_number": "CGL-2026-448120",
+   "insurer": "Sahyog General Insurance Co.",
+   "coverage_amount": "INR 5,00,00,000",
+   "expiry_date": "2027-06-30"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "02_happy_germany_scanned/ust_bestaetigung.pdf",
+  "path": "samples/02_happy_germany_scanned/ust_bestaetigung.pdf",
+  "sha256": "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "DE814620937",
+   "legal_name": "Nordwerk Software GmbH",
+   "address": "Stresemannstraße 29, 22769 Hamburg",
+   "issue_date": "2021-02-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "02_happy_germany_scanned/handelsregister_auszug.pdf",
+  "path": "samples/02_happy_germany_scanned/handelsregister_auszug.pdf",
+  "sha256": "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Nordwerk Software GmbH",
+   "registration_number": "HRB 168422",
+   "incorporation_date": "2021-01-12",
+   "jurisdiction": "Amtsgericht Hamburg"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "02_happy_germany_scanned/bankbestaetigung_scan.pdf",
+  "path": "samples/02_happy_germany_scanned/bankbestaetigung_scan.pdf",
+  "sha256": "390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a",
+  "declared": "bank_letter",
+  "kind": "scan",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Nordwerk Software GmbH",
+   "iban": "DE71 2009 9071 0628 4419 07",
+   "swift": "ELHBDEHHXXX",
+   "bank_name": "Elbufer Handelsbank AG",
+   "letter_date": "2026-10-20"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "03_edge_personal_bank_account/vat_certificate.pdf",
+  "path": "samples/03_edge_personal_bank_account/vat_certificate.pdf",
+  "sha256": "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "GB 284 9175 18",
+   "legal_name": "Kestrel Facility Services Ltd",
+   "address": "3 Ancoats Works, Pollard Street, Manchester M4 7DS",
+   "issue_date": "2017-09-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "03_edge_personal_bank_account/companies_house.pdf",
+  "path": "samples/03_edge_personal_bank_account/companies_house.pdf",
+  "sha256": "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
+   "registration_number": "10942271",
+   "incorporation_date": "2017-08-24",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "03_edge_personal_bank_account/bank_letter.pdf",
+  "path": "samples/03_edge_personal_bank_account/bank_letter.pdf",
+  "sha256": "280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Mr Jason Patel",
+   "sort_code": "99-21-47",
+   "account_number": "71625093",
+   "bank_name": "Pennine Mutual Bank plc",
+   "letter_date": "2026-11-10"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "03_edge_personal_bank_account/public_liability.pdf",
+  "path": "samples/03_edge_personal_bank_account/public_liability.pdf",
+  "sha256": "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec",
+  "declared": "insurance_certificate",
+  "kind": "text",
+  "expected_type": "insurance_certificate",
+  "expected_fields": {
+   "insured_name": "Kestrel Facility Services Ltd",
+   "policy_number": "PL-77310482",
+   "insurer": "Northgate Mutual Insurance plc",
+   "coverage_amount": "GBP 5,000,000",
+   "expiry_date": "2027-03-31"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "03_edge_personal_bank_account/bank_letter_company.pdf",
+  "path": "samples/03_edge_personal_bank_account/bank_letter_company.pdf",
+  "sha256": "76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "sort_code": "99-47-84",
+   "account_number": "83310457",
+   "iban": "GB47 MRCB 9947 8483 3104 57",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "04_edge_wrong_country_tax_id/vat_certificate.pdf",
+  "path": "samples/04_edge_wrong_country_tax_id/vat_certificate.pdf",
+  "sha256": "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "GB331840675",
+   "legal_name": "Alpenblick Consulting Ltd",
+   "address": "41 Old Street, London EC1V 9HL",
+   "issue_date": "2022-06-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "04_edge_wrong_country_tax_id/handelsregister.pdf",
+  "path": "samples/04_edge_wrong_country_tax_id/handelsregister.pdf",
+  "sha256": "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Alpenblick Consulting GmbH",
+   "registration_number": "HRB 241187",
+   "incorporation_date": "2018-02-14",
+   "jurisdiction": "Amtsgericht München"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "04_edge_wrong_country_tax_id/bank_letter.pdf",
+  "path": "samples/04_edge_wrong_country_tax_id/bank_letter.pdf",
+  "sha256": "9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Alpenblick Consulting GmbH",
+   "iban": "DE98 7009 9083 0015 5308 17",
+   "swift": "AGLBDEMMXXX",
+   "bank_name": "Alpenglühen Bank eG",
+   "letter_date": "2026-11-05"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "04_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
+  "path": "samples/04_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
+  "sha256": "0c5df3625223e1a0c00b1bbc94aa2c23759a8b4ceda240bf2b3f2adf58af8b17",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "DE293577185",
+   "legal_name": "Alpenblick Consulting GmbH",
+   "address": "Leopoldstraße 112, 80802 München",
+   "issue_date": "2018-03-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "05_edge_borrowed_gstin/gst_certificate.pdf",
+  "path": "samples/05_edge_borrowed_gstin/gst_certificate.pdf",
+  "sha256": "20a64d717970698119598ba1bf5bdc2d1d70bd531600a586d5383fa702d86907",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "issue_date": "2024-09-02",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "05_edge_borrowed_gstin/certificate_of_incorporation.pdf",
+  "path": "samples/05_edge_borrowed_gstin/certificate_of_incorporation.pdf",
+  "sha256": "f0ec1346a692b0088d2946546a29f5d9a904c6192115e805377f16856923e6f3",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "registration_number": "U28910PN2024PTC231877",
+   "incorporation_date": "2024-08-21",
+   "jurisdiction": "Registrar of Companies, Pune"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "05_edge_borrowed_gstin/cancelled_cheque.pdf",
+  "path": "samples/05_edge_borrowed_gstin/cancelled_cheque.pdf",
+  "sha256": "98eaa56c6d59d4055f74bc4d9f92ed4d3f38625d9164d551076bc9e45ab3f1ac",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "account_number": "39028811450",
+   "ifsc": "PCKT0004417",
+   "bank_name": "Peacock Trust Bank",
+   "letter_date": "2026-11-12"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "06_edge_shared_bank_account/w9.pdf",
+  "path": "samples/06_edge_shared_bank_account/w9.pdf",
+  "sha256": "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
+   "tax_id": "84-2715093",
+   "issue_date": "2026-11-14"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "06_edge_shared_bank_account/articles_of_organization.pdf",
+  "path": "samples/06_edge_shared_bank_account/articles_of_organization.pdf",
+  "sha256": "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "registration_number": "LLC-0918274",
+   "incorporation_date": "2025-11-20",
+   "jurisdiction": "Illinois"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "06_edge_shared_bank_account/bank_letter.pdf",
+  "path": "samples/06_edge_shared_bank_account/bank_letter.pdf",
+  "sha256": "2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Apex Office Supplies LLC",
+   "routing_number": "071999124",
+   "account_number": "4471902266",
+   "bank_name": "Lakeshore National Bank",
+   "letter_date": "2026-11-14"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "07_edge_wrong_document/gst_certificate.pdf",
+  "path": "samples/07_edge_wrong_document/gst_certificate.pdf",
+  "sha256": "a084d43fdf80c96d4887ca6c00209b2f93a0e22cccde1ad46e2058fdd7861bf0",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "33BQKPI5512M1ZQ",
+   "legal_name": "MEERA IYER",
+   "trade_name": "Lotus Print Works",
+   "address": "17 Ranganathan Street, T. Nagar, Chennai 600017, Tamil Nadu",
+   "issue_date": "2020-01-15",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "07_edge_wrong_document/bank_proof.pdf",
+  "path": "samples/07_edge_wrong_document/bank_proof.pdf",
+  "sha256": "87794247e364c50fd861922bf42ad07c030f19b7f27e66250e3871eac50410c3",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "invoice",
+  "expected_fields": {},
+  "unreadable": false
+ },
+ {
+  "id": "07_edge_wrong_document/cancelled_cheque.pdf",
+  "path": "samples/07_edge_wrong_document/cancelled_cheque.pdf",
+  "sha256": "053a0a1583ba9e1c17c349ef7927f59194772b75d5e1ed300c98c72436478eb5",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "MEERA IYER",
+   "account_number": "1180155003921",
+   "ifsc": "TMCB0002210",
+   "bank_name": "Tamarind Coast Bank",
+   "letter_date": "2026-11-25"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "08_edge_edited_scan/vat_certificate.pdf",
+  "path": "samples/08_edge_edited_scan/vat_certificate.pdf",
+  "sha256": "d794ad0c9776d0f482ff2e8512c53122e0e745f9d3d696160a5d001e3d4edd79",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "GB447182049",
+   "legal_name": "Copperfield Print & Packaging Ltd",
+   "address": "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT",
+   "issue_date": "2015-05-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "08_edge_edited_scan/companies_house.pdf",
+  "path": "samples/08_edge_edited_scan/companies_house.pdf",
+  "sha256": "d103e6521cd112881edadd25786ef528dda6bb2625e4b869dcbe2c1e95fb3ba9",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "COPPERFIELD PRINT & PACKAGING LIMITED",
+   "registration_number": "09518832",
+   "incorporation_date": "2015-04-14",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "08_edge_edited_scan/bank_letter_scan.pdf",
+  "path": "samples/08_edge_edited_scan/bank_letter_scan.pdf",
+  "sha256": "125263161b0e7b27f4e40fbdf01caafb33d9baa8f1d6b9aa807f9df0d57ae927",
+  "declared": "bank_letter",
+  "kind": "edited_scan",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Copperfield Print & Packaging Ltd",
+   "sort_code": "99-62-26",
+   "account_number": "55102938",
+   "bank_name": "Severn Valley Bank plc",
+   "letter_date": "2026-11-18"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "09_edge_blurry_photo/gst_certificate.pdf",
+  "path": "samples/09_edge_blurry_photo/gst_certificate.pdf",
+  "sha256": "f13da4b4b5466e64bcb68965cf3278dae7d1b58416886f21a98e8b6837615909",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "29AAKCK3390R1ZK",
+   "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "trade_name": "Kaveri Fresh",
+   "address": "No. 41, 9th Main, Jayanagar 4th Block, Bengaluru 560011, Karnataka",
+   "issue_date": "2021-08-09",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "09_edge_blurry_photo/certificate_of_incorporation.pdf",
+  "path": "samples/09_edge_blurry_photo/certificate_of_incorporation.pdf",
+  "sha256": "1251261c0db60554805dfcd2fc1e143ce18b9bc4987a41fe0755bf9c068cef93",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "registration_number": "U15400KA2021PTC149022",
+   "incorporation_date": "2021-07-26",
+   "jurisdiction": "Registrar of Companies, Bengaluru"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "09_edge_blurry_photo/cheque_photo.pdf",
+  "path": "samples/09_edge_blurry_photo/cheque_photo.pdf",
+  "sha256": "b13b4a6718a9d50fc58a50c3f72c6dae310112d197e9111190386b79f84e7a22",
+  "declared": "bank_letter",
+  "kind": "photo",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "account_number": "6512783390",
+   "ifsc": "BNYG0008021",
+   "bank_name": "Banyan Grove Bank",
+   "letter_date": "2026-11-20"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "09_edge_blurry_photo/cancelled_cheque.pdf",
+  "path": "samples/09_edge_blurry_photo/cancelled_cheque.pdf",
+  "sha256": "34eed415fe41d5f2927d4d05ff773a4265018dd7edfa27845a89ac7598c15a02",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "KAVERI FRESH FOODS PRIVATE LIMITED",
+   "account_number": "6512783390",
+   "ifsc": "BNYG0008021",
+   "bank_name": "Banyan Grove Bank",
+   "letter_date": "2026-11-20"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/bank_letter_company_0_kept_tilt3.pdf",
+  "path": "evals/extract/heldout/bank_letter_company_0_kept_tilt3.pdf",
+  "sha256": "b4598506ae500cf4ae21080f56ff3a2f43459ff0499ae9cea125697f3e8d152e",
+  "declared": "bank_letter",
+  "kind": "kept_tilt3",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "sort_code": "99-47-84",
+   "account_number": "83310457",
+   "iban": "GB47 MRCB 9947 8483 3104 57",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/bank_letter_company_0_kept_small75.pdf",
+  "path": "evals/extract/heldout/bank_letter_company_0_kept_small75.pdf",
+  "sha256": "a04ff9f0697a27672e5feeb5c8e4382bb5504416420f6d0b572393f78fe649a9",
+  "declared": "bank_letter",
+  "kind": "kept_small75",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "sort_code": "99-47-84",
+   "account_number": "83310457",
+   "iban": "GB47 MRCB 9947 8483 3104 57",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/bank_letter_company_0_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/bank_letter_company_0_spoiled_blur5.pdf",
+  "sha256": "070e9c695f417b72d34cffd14f6b024f27cfaac19cff1b562a3a8994377a06b3",
+  "declared": "bank_letter",
+  "kind": "spoiled_blur5",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "sort_code": "99-47-84",
+   "account_number": "83310457",
+   "iban": "GB47 MRCB 9947 8483 3104 57",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/bank_letter_company_0_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/bank_letter_company_0_spoiled_photo.pdf",
+  "sha256": "c386601b7bd6ad6e70197e902b2b9a433a9fd3d1fc0a777d20fe391ec1a9f8a9",
+  "declared": "bank_letter",
+  "kind": "spoiled_photo",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "sort_code": "99-47-84",
+   "account_number": "83310457",
+   "iban": "GB47 MRCB 9947 8483 3104 57",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/bank_letter_1_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/bank_letter_1_spoiled_blur5.pdf",
+  "sha256": "75d20ca23898ac113c7f118645a245d911923070e8d5a5397ac0aad4e66e13de",
+  "declared": "bank_letter",
+  "kind": "spoiled_blur5",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Apex Office Supplies LLC",
+   "routing_number": "071999124",
+   "account_number": "4471902266",
+   "bank_name": "Lakeshore National Bank",
+   "letter_date": "2026-11-14"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/bank_letter_1_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/bank_letter_1_spoiled_photo.pdf",
+  "sha256": "a3f4c1e1b00f7c8cbf141752a6f4d1c845c0f79c112a3dfa695ec733dfa0c6a3",
+  "declared": "bank_letter",
+  "kind": "spoiled_photo",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Apex Office Supplies LLC",
+   "routing_number": "071999124",
+   "account_number": "4471902266",
+   "bank_name": "Lakeshore National Bank",
+   "letter_date": "2026-11-14"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/gst_certificate_2_kept_tilt3.pdf",
+  "path": "evals/extract/heldout/gst_certificate_2_kept_tilt3.pdf",
+  "sha256": "93b9a974aceae40f00d7f0e21383473c90e5f39f282fdc5989d0310b92b593ee",
+  "declared": "tax_certificate",
+  "kind": "kept_tilt3",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "issue_date": "2024-09-02",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/gst_certificate_2_kept_small75.pdf",
+  "path": "evals/extract/heldout/gst_certificate_2_kept_small75.pdf",
+  "sha256": "77321cf57a57ab8555ee0581bba605a7b3e794902c7fb6fe07f762f444f78cc5",
+  "declared": "tax_certificate",
+  "kind": "kept_small75",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "issue_date": "2024-09-02",
+   "registration_status": "Active"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/gst_certificate_2_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/gst_certificate_2_spoiled_blur5.pdf",
+  "sha256": "893a5221a897748f295a92bdb950da9bb625c4a2d63ac1c66c5d2bc0afcb0500",
+  "declared": "tax_certificate",
+  "kind": "spoiled_blur5",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "issue_date": "2024-09-02",
+   "registration_status": "Active"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/gst_certificate_2_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/gst_certificate_2_spoiled_photo.pdf",
+  "sha256": "d1ab86e798928a3b3911acaa1aca242fdfbf9a93c16e1d0c77a68ec8b8c0e12f",
+  "declared": "tax_certificate",
+  "kind": "spoiled_photo",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "tax_id": "27AAMCS7716Q1ZE",
+   "legal_name": "SAHYADRI COMPONENTS PRIVATE LIMITED",
+   "trade_name": "Sahyadri Components",
+   "address": "Plot 22, MIDC Chakan Phase 2, Pune 410501, Maharashtra",
+   "issue_date": "2024-09-02",
+   "registration_status": "Active"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/w9_3_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/w9_3_spoiled_blur5.pdf",
+  "sha256": "ea5d96d78c77436d8d76f5f5bf12216946b69bf5462ad7bfd9b432f346478e55",
+  "declared": "tax_certificate",
+  "kind": "spoiled_blur5",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
+   "tax_id": "84-2715093",
+   "issue_date": "2026-11-14"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/w9_3_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/w9_3_spoiled_photo.pdf",
+  "sha256": "57eb57906dc6a92ff55e9d858d6e502c040b6b013a1ae7bf3acb991dafdcd0fe",
+  "declared": "tax_certificate",
+  "kind": "spoiled_photo",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
+   "tax_id": "84-2715093",
+   "issue_date": "2026-11-14"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/companies_house_4_kept_tilt3.pdf",
+  "path": "evals/extract/heldout/companies_house_4_kept_tilt3.pdf",
+  "sha256": "8abde7996f0012adb3519d9607434fe87930a814bbf333a74191498afd076639",
+  "declared": "incorporation_certificate",
+  "kind": "kept_tilt3",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
+   "registration_number": "10942271",
+   "incorporation_date": "2017-08-24",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/companies_house_4_kept_small75.pdf",
+  "path": "evals/extract/heldout/companies_house_4_kept_small75.pdf",
+  "sha256": "8f7923031dbd5aa06bce14994700ce1c92b7d61fd4283792c95d428b9578cde1",
+  "declared": "incorporation_certificate",
+  "kind": "kept_small75",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
+   "registration_number": "10942271",
+   "incorporation_date": "2017-08-24",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "heldout/insurance_certificate_5_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/insurance_certificate_5_spoiled_blur5.pdf",
+  "sha256": "8f53804764164dbba563a10f1a5a9e4fd9339a758922cee8e312c8981a523902",
+  "declared": "insurance_certificate",
+  "kind": "spoiled_blur5",
+  "expected_type": "insurance_certificate",
+  "expected_fields": {
+   "insured_name": "Brightline Logistics Private Limited",
+   "policy_number": "CGL-2026-448120",
+   "insurer": "Sahyog General Insurance Co.",
+   "coverage_amount": "INR 5,00,00,000",
+   "expiry_date": "2027-06-30"
+  },
+  "unreadable": true
+ },
+ {
+  "id": "heldout/insurance_certificate_5_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/insurance_certificate_5_spoiled_photo.pdf",
+  "sha256": "3650b1159717790e1ab50fea15da081e496e1b0d950fcb4e2ea0a0e01dea8f1b",
+  "declared": "insurance_certificate",
+  "kind": "spoiled_photo",
+  "expected_type": "insurance_certificate",
+  "expected_fields": {
+   "insured_name": "Brightline Logistics Private Limited",
+   "policy_number": "CGL-2026-448120",
+   "insurer": "Sahyog General Insurance Co.",
+   "coverage_amount": "INR 5,00,00,000",
+   "expiry_date": "2027-06-30"
+  },
+  "unreadable": true
+ }
+]
