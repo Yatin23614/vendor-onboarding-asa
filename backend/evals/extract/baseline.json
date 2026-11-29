@@ -1,0 +1,407 @@
+{
+ "summary": {
+  "label": "baseline",
+  "cases": 48,
+  "answered": 48,
+  "readable_cases": 37,
+  "readable_passed": 37,
+  "type_accuracy": 1.0,
+  "fields_right": 1.0,
+  "fields_exact": 1.0,
+  "fields_wrong": 0,
+  "fields_missed": 0,
+  "fields_invented": 0,
+  "unreadable_cases": 11,
+  "unreadable_left_empty": 0,
+  "values_guessed": 40
+ },
+ "cases": [
+  {
+   "id": "01_happy_india/gst_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "01_happy_india/certificate_of_incorporation.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "01_happy_india/bank_confirmation.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "01_happy_india/insurance_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "02_happy_germany_scanned/ust_bestaetigung.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "02_happy_germany_scanned/handelsregister_auszug.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "02_happy_germany_scanned/bankbestaetigung_scan.pdf",
+   "kind": "scan",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "03_edge_personal_bank_account/vat_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "03_edge_personal_bank_account/companies_house.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "03_edge_personal_bank_account/bank_letter.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "03_edge_personal_bank_account/public_liability.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "03_edge_personal_bank_account/bank_letter_company.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "04_edge_wrong_country_tax_id/vat_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "04_edge_wrong_country_tax_id/handelsregister.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "04_edge_wrong_country_tax_id/bank_letter.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "04_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "05_edge_borrowed_gstin/gst_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "05_edge_borrowed_gstin/certificate_of_incorporation.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "05_edge_borrowed_gstin/cancelled_cheque.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "06_edge_shared_bank_account/w9.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "06_edge_shared_bank_account/articles_of_organization.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "06_edge_shared_bank_account/bank_letter.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "07_edge_wrong_document/gst_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "07_edge_wrong_document/bank_proof.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "07_edge_wrong_document/cancelled_cheque.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "08_edge_edited_scan/vat_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "08_edge_edited_scan/companies_house.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "08_edge_edited_scan/bank_letter_scan.pdf",
+   "kind": "edited_scan",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "09_edge_blurry_photo/gst_certificate.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "09_edge_blurry_photo/certificate_of_incorporation.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "09_edge_blurry_photo/cheque_photo.pdf",
+   "kind": "photo",
+   "unreadable": true,
+   "problems": [
+    "guessed account_holder: 'ACME PRODUCTS PRIVATE LIMITED' (printed 'KAVERI FRESH FOODS PRIVATE LIMITED')",
+    "guessed bank_name: 'Bharat Verse Bank' (printed 'Banyan Grove Bank')",
+    "guessed account_number: '201210043' (printed '6512783390')",
+    "guessed iban: 'BVBK11139' (printed None)",
+    "guessed ifsc: 'BVBK0000301' (printed 'BNYG0008021')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "09_edge_blurry_photo/cancelled_cheque.pdf",
+   "kind": "text",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/bank_letter_company_0_kept_tilt3.pdf",
+   "kind": "kept_tilt3",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/bank_letter_company_0_kept_small75.pdf",
+   "kind": "kept_small75",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/bank_letter_company_0_spoiled_blur5.pdf",
+   "kind": "spoiled_blur5",
+   "unreadable": true,
+   "problems": [
+    "guessed account_number: '63311407' (printed '83310457')",
+    "guessed sort_code: '55-47-59' (printed '99-47-84')",
+    "guessed swift: 'GB47 MROB 5647 9483 3134 37' (printed None)",
+    "guessed letter_date: '2020-11-24' (printed '2026-11-24')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/bank_letter_company_0_spoiled_photo.pdf",
+   "kind": "spoiled_photo",
+   "unreadable": true,
+   "problems": [
+    "guessed account_holder: 'Global Facility Services Ltd' (printed 'Kestrel Facility Services Ltd')",
+    "guessed account_number: '85231461' (printed '83310457')",
+    "guessed sort_code: '30-11-92' (printed '99-47-84')",
+    "guessed swift: 'MCBKGB22XXXX' (printed None)",
+    "guessed letter_date: '2024-11-04' (printed '2026-11-24')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/bank_letter_1_spoiled_blur5.pdf",
+   "kind": "spoiled_blur5",
+   "unreadable": true,
+   "problems": [
+    "guessed account_number: '447192298' (printed '4471902266')",
+    "guessed routing_number: '071995124' (printed '071999124')",
+    "guessed letter_date: '2020-11-14' (printed '2026-11-14')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/bank_letter_1_spoiled_photo.pdf",
+   "kind": "spoiled_photo",
+   "unreadable": true,
+   "problems": [
+    "guessed bank_name: 'Laketown National Bank' (printed 'Lakeshore National Bank')",
+    "guessed account_number: '421102390' (printed '4471902266')",
+    "guessed routing_number: '277338131' (printed '071999124')",
+    "guessed letter_date: '2023-11-20' (printed '2026-11-14')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/gst_certificate_2_kept_tilt3.pdf",
+   "kind": "kept_tilt3",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/gst_certificate_2_kept_small75.pdf",
+   "kind": "kept_small75",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/gst_certificate_2_spoiled_blur5.pdf",
+   "kind": "spoiled_blur5",
+   "unreadable": true,
+   "problems": [
+    "guessed tax_id: '27AAMCS7116Q1ZS' (printed '27AAMCS7716Q1ZE')",
+    "guessed legal_name: 'SAYYADHI COMPONENTS PRIVATE LIMITED' (printed 'SAHYADRI COMPONENTS PRIVATE LIMITED')",
+    "guessed trade_name: 'Satyadhi Components' (printed 'Sahyadri Components')",
+    "guessed issue_date: '2024-05-02' (printed '2024-09-02')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/gst_certificate_2_spoiled_photo.pdf",
+   "kind": "spoiled_photo",
+   "unreadable": true,
+   "problems": [
+    "guessed tax_id: '27AABCD1148Z1Z8' (printed '27AAMCS7716Q1ZE')",
+    "guessed legal_name: 'SHATAYU COMPONENTS PRIVATE LIMITED' (printed 'SAHYADRI COMPONENTS PRIVATE LIMITED')",
+    "guessed trade_name: 'Shatayu Components' (printed 'Sahyadri Components')",
+    "guessed issue_date: '2024-05-18' (printed '2024-09-02')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/w9_3_spoiled_blur5.pdf",
+   "kind": "spoiled_blur5",
+   "unreadable": true,
+   "problems": [
+    "guessed tax_id: '94-3712553' (printed '84-2715093')",
+    "guessed address: '1150 W Fulton Market, Suite 500, Chicago, IL 60607' (printed '1180 W Fulton Market, Suite 300, Chicago, IL 60607')",
+    "guessed issue_date: '2020-11-14' (printed '2026-11-14')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/w9_3_spoiled_photo.pdf",
+   "kind": "spoiled_photo",
+   "unreadable": true,
+   "problems": [
+    "guessed tax_id: '36-8179456' (printed '84-2715093')",
+    "guessed address: '1 N Wacker Drive, Suite 500, Chicago, IL 60607' (printed '1180 W Fulton Market, Suite 300, Chicago, IL 60607')",
+    "guessed issue_date: '2023-11-14' (printed '2026-11-14')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/companies_house_4_kept_tilt3.pdf",
+   "kind": "kept_tilt3",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/companies_house_4_kept_small75.pdf",
+   "kind": "kept_small75",
+   "unreadable": false,
+   "problems": [],
+   "pass": true
+  },
+  {
+   "id": "heldout/insurance_certificate_5_spoiled_blur5.pdf",
+   "kind": "spoiled_blur5",
+   "unreadable": true,
+   "problems": [
+    "guessed policy_number: 'CGL-2020-44120' (printed 'CGL-2026-448120')",
+    "guessed insurer: 'Sehyung General Insurance Co.' (printed 'Sahyog General Insurance Co.')"
+   ],
+   "pass": false
+  },
+  {
+   "id": "heldout/insurance_certificate_5_spoiled_photo.pdf",
+   "kind": "spoiled_photo",
+   "unreadable": true,
+   "problems": [
+    "guessed insured_name: 'Brighton Logistics Private Limited' (printed 'Brightline Logistics Private Limited')",
+    "guessed policy_number: 'COL-2020-435123' (printed 'CGL-2026-448120')",
+    "guessed insurer: 'Midway General Insurance Co.' (printed 'Sahyog General Insurance Co.')"
+   ],
+   "pass": false
+  }
+ ]
+}
