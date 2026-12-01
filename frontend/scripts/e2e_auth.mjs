@@ -7,6 +7,7 @@
 // The Users-page vendor checks (and the vendor temporary-password check) depend on the sign-up block before them.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -287,7 +288,7 @@ check('made a run to look at', !!runId)
     /12 characters/.test(await page.locator('[aria-live]').first().innerText()))
   await fill('a-long-enough-password')
   await page.waitForURL(`${BASE}/portal`)
-  await page.getByRole('heading', { name: 'Your company' }).waitFor()
+  await page.getByRole('heading', { name: 'Your submissions' }).waitFor()
   check('sign-up lands on /portal', true)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-380.png`, fullPage: true })
 
@@ -323,6 +324,188 @@ check('made a run to look at', !!runId)
   await dup.context.close()
   await context.close()
 }
+
+// vendor portal: the step-by-step form, the status page, the correction (the vendor from the sign-up block above)
+const SAMPLES = path.join(here, '../../backend/samples')
+const sampleSub = (name) => JSON.parse(fs.readFileSync(path.join(SAMPLES, name, 'submission.json'), 'utf8'))
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+{
+  const { context, page, allow } = await newPage()
+  allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
+  await page.goto(`${BASE}/login`)
+  await page.getByLabel('Email').fill(VENDOR_EMAIL)
+  await page.getByLabel('Password').fill('a-long-enough-password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL(`${BASE}/portal`)
+
+  // empty state, then the form
+  await page.getByText("You haven't added your company yet").waitFor()
+  check('portal empty state invites the vendor', (await page.getByRole('link', { name: 'Add your company' }).count()) === 1)
+  await page.setViewportSize({ width: 380, height: 900 })
+  check('no horizontal scroll at 380px on /portal', (await overflow(page)) <= 0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-home-380.png`, fullPage: true })
+  await page.setViewportSize({ width: 1100, height: 900 })
+
+  const fillStep = async (sub, step) => {
+    const f = (label, value) => value == null ? null : page.getByLabel(label, { exact: true }).fill(String(value))
+    if (step === 'company') {
+      await f('Legal company name', sub.company.legal_name)
+      await f('Trade name (if different)', sub.company.trade_name)
+      await page.getByLabel('Type of business').selectOption(sub.company.entity_type)
+      await page.getByLabel('Country of registration').selectOption(sub.company.country)
+      await f('Registered address', sub.company.address.line1)
+      await f('City', sub.company.address.city)
+      await f('State / region', sub.company.address.state)
+      await f('Postal code', sub.company.address.postal_code)
+    } else if (step === 'tax') {
+      await page.getByLabel({ IN: 'GSTIN', GB: 'UK VAT number', DE: 'USt-IdNr. (VAT ID)', US: 'EIN' }[sub.company.country], { exact: true }).fill(sub.tax.tax_id)
+      if (sub.tax.pan) await f('PAN', sub.tax.pan)
+    } else if (step === 'bank') {
+      await f('Account holder name', sub.bank.account_holder)
+      await f('Bank name', sub.bank.bank_name)
+      await f('Account number', sub.bank.account_number)
+      await f('IFSC code', sub.bank.ifsc)
+      await f('Sort code', sub.bank.sort_code)
+    } else if (step === 'contact') {
+      await f('Contact person', sub.contact.name)
+      await f('Contact email', sub.contact.email)
+      await page.getByLabel('What will you supply?').selectOption(sub.category)
+      await f('Expected spend per year (USD)', sub.annual_spend_usd)
+    }
+  }
+  const DOC_NAMES = { tax_certificate: 'Tax registration certificate', incorporation_certificate: 'Certificate of incorporation',
+    bank_letter: 'Bank letter or cancelled cheque', insurance_certificate: 'Liability insurance certificate' }
+  const attach = async (sample, docs) => {
+    for (const [type, file] of Object.entries(docs)) {
+      await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, sample, file))
+    }
+  }
+  const progress = () => page.locator('[aria-current="step"]').first().innerText()
+
+  await page.getByRole('link', { name: 'Add your company' }).click()
+  await page.waitForURL(`${BASE}/portal/new`)
+  check('step 1 says Step 1 of 6: Company', (await progress()) === 'Step 1 of 6: Company', await progress())
+
+  // Next only checks that required fields are filled; the error sits by the field and focus goes to it
+  await page.getByLabel('Legal company name').fill('')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByText('Required').first().waitFor()
+  check('an empty required field says Required', (await page.getByText('Required').count()) >= 4)
+  check('focus moves to the first empty field', await page.evaluate(() => document.activeElement?.id === 'f-legal_name'))
+
+  const happy = sampleSub('01_happy_india')
+  await fillStep(happy, 'company')
+  await page.getByRole('button', { name: 'Next' }).click()
+  check('step 2 says Step 2 of 6: Tax', (await progress()) === 'Step 2 of 6: Tax', await progress())
+  check('the step heading has focus after Next', await page.evaluate(() => document.activeElement?.tagName === 'H2'))
+  await fillStep(happy, 'tax')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  check('Back keeps what was typed', (await page.getByLabel('GSTIN', { exact: true }).inputValue()) === happy.tax.tax_id)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await fillStep(happy, 'bank')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await fillStep(happy, 'contact')
+  await page.getByRole('button', { name: 'Next' }).click()
+  check('step 5 says Step 5 of 6: Documents', (await progress()) === 'Step 5 of 6: Documents', await progress())
+  check('logistics suppliers are told why insurance is needed', (await page.getByText(/work on our sites or carry our goods/).count()) === 1)
+
+  // the browser checks the file type before sending
+  fs.writeFileSync(path.join(VAR, 'not-a-pdf.txt'), 'hello')
+  await page.getByLabel(DOC_NAMES.tax_certificate, { exact: true }).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
+  await page.getByText(/is not a PDF/).waitFor()
+  check('a non-PDF is refused in the browser', true)
+  await page.getByRole('button', { name: 'Next' }).click()
+  check('missing documents stop Next', (await progress()) === 'Step 5 of 6: Documents')
+  await attach('01_happy_india', happy.documents)
+  await page.getByRole('button', { name: 'Next' }).click()
+  check('step 6 says Step 6 of 6: Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
+
+  const review = await page.locator('main').innerText()
+  check('review lists the values', review.includes(happy.company.legal_name) && review.includes(happy.tax.tax_id))
+  check('review masks the account number but for the last 4', !review.includes(happy.bank.account_number) && review.includes('3365'))
+  check('every group has an Edit link', (await page.getByRole('button', { name: /^Edit/ }).count()) === 5)
+  check('nothing is kept in browser storage', await page.evaluate(() => localStorage.length + sessionStorage.length) === 0)
+
+  await page.setViewportSize({ width: 380, height: 900 })
+  check('no horizontal scroll at 380px on /portal/new', (await overflow(page)) <= 0, String(await overflow(page)))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-new-380.png`, fullPage: true })
+  await page.setViewportSize({ width: 1100, height: 900 })
+
+  // Edit goes back to its step with the value still there
+  await page.getByRole('button', { name: 'Edit tax details' }).click()
+  check('Edit goes to that step', (await progress()) === 'Step 2 of 6: Tax')
+  check('Edit keeps the value', (await page.getByLabel('GSTIN', { exact: true }).inputValue()) === happy.tax.tax_id)
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
+  check('Next from Edit comes back to Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
+
+  // leaving with unsent values asks first
+  await page.getByRole('link', { name: 'Account' }).first().click()
+  await page.getByRole('heading', { name: 'Leave without sending?' }).waitFor()
+  check('leaving with unsent values asks first', true)
+  await page.getByRole('button', { name: 'Stay' }).click()
+  check('Stay keeps the form', (await progress()) === 'Step 6 of 6: Check and send')
+
+  await page.getByRole('button', { name: 'Send for checking' }).click()
+  await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+  const happyUrl = page.url()
+  check('Send goes to the status page', true)
+  await page.locator('.chip').first().waitFor()
+  await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
+  check('the happy submission ends as Approved', true)
+  check('the status page shows a plain line', (await page.getByText(/You are approved/).count()) === 1)
+  check('the status page shows the messages', (await page.getByRole('heading', { name: 'Messages' }).count()) === 1)
+  await page.setViewportSize({ width: 380, height: 900 })
+  check('no horizontal scroll at 380px on /portal/runs/:id', (await overflow(page)) <= 0, String(await overflow(page)))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-run-380.png`, fullPage: true })
+  await page.setViewportSize({ width: 1100, height: 900 })
+
+  // the list shows it
+  await page.goto(`${BASE}/portal`)
+  await page.getByRole('link', { name: happy.company.legal_name }).waitFor()
+  check('the list shows the submission with its status', (await page.locator('.sub-row .chip', { hasText: 'Approved' }).count()) === 1)
+  await page.goto(`${BASE}/portal/runs/R-does-not-exist`)
+  await page.getByText("We couldn't find that submission.").waitFor()
+  check('an unknown submission says so, with a way back', (await page.getByRole('link', { name: 'Back to your submissions' }).count()) === 1)
+
+  // a submission that needs a correction
+  const edge = sampleSub('03_edge_personal_bank_account')
+  await page.goto(`${BASE}/portal/new`)
+  for (const step of ['company', 'tax', 'bank', 'contact']) {
+    await fillStep(edge, step)
+    await page.getByRole('button', { name: 'Next' }).click()
+  }
+  await attach('03_edge_personal_bank_account', edge.documents)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Send for checking' }).click()
+  await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+  const edgeUrl = page.url()
+  await page.locator('.chip', { hasText: 'We need something from you' }).waitFor({ timeout: 60000 })
+  check('a problem submission ends as We need something from you', true)
+  await page.getByRole('heading', { name: 'Send the correction' }).waitFor()
+  check('the correction form shows', true)
+  await page.setViewportSize({ width: 380, height: 900 })
+  check('no horizontal scroll at 380px on the correction form', (await overflow(page)) <= 0, String(await overflow(page)))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-correction-380.png`, fullPage: true })
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await page.goto(`${BASE}/portal`)
+  await page.locator('.sub-row.needs-you').waitFor()
+  check('the list highlights it with a Send the correction button', (await page.locator('.sub-row.needs-you').getByRole('link', { name: 'Send the correction' }).count()) === 1)
+  await page.goto(edgeUrl)
+  const fix = JSON.parse(fs.readFileSync(path.join(SAMPLES, '03_edge_personal_bank_account', 'resubmission.json'), 'utf8'))
+  await page.getByLabel('Account holder name', { exact: true }).fill(fix.bank.account_holder)
+  await page.getByLabel('Bank name', { exact: true }).fill(fix.bank.bank_name)
+  await page.getByLabel('Account number', { exact: true }).fill(fix.bank.account_number)
+  await page.getByLabel('Sort code', { exact: true }).fill(fix.bank.sort_code)
+  await page.getByLabel('IBAN', { exact: true }).fill(fix.bank.iban)
+  await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(SAMPLES, '03_edge_personal_bank_account', fix.documents.bank_letter))
+  await page.getByRole('button', { name: 'Send the correction' }).click()
+  await page.waitForFunction((old) => location.href !== old && /\/portal\/runs\//.test(location.href), edgeUrl)
+  check('sending the correction opens the new submission', true)
+  await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
+  check('the corrected submission ends as Approved', true)
+  await context.close()
+}
 {
   // sign-in sends a vendor to /portal; the demo vendor is listed
   const { context, page } = await newPage()
@@ -339,7 +522,7 @@ check('made a run to look at', !!runId)
   await page.goto(`${BASE}/login?next=%2Fportal`)
   await signIn(page, 'vendor', 'demo-password-vendor')
   await page.waitForURL(`${BASE}/portal`)
-  await page.getByRole('heading', { name: 'Your company' }).waitFor()
+  await page.getByRole('heading', { name: 'Your submissions' }).waitFor()
   check('a vendor signing in with next=/portal stays there', true)
   await context.close()
 }

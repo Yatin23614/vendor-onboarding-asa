@@ -3,6 +3,8 @@ import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import Account from './pages/Account.jsx'
 import Signup from './pages/Signup.jsx'
 import PortalHome from './pages/portal/PortalHome.jsx'
+import PortalNew from './pages/portal/PortalNew.jsx'
+import PortalRun from './pages/portal/PortalRun.jsx'
 import Login from './pages/Login.jsx'
 import Users from './pages/Users.jsx'
 import { can, isVendor, RequireRole, RequireVendor, useAuth } from './auth.jsx'
@@ -110,7 +112,9 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
-          <Route path="/portal/*" element={<RequireVendor><PortalHome /></RequireVendor>} />
+          <Route path="/portal" element={<RequireVendor><PortalHome /></RequireVendor>} />
+          <Route path="/portal/new" element={<RequireVendor><PortalNew /></RequireVendor>} />
+          <Route path="/portal/runs/:id" element={<RequireVendor><PortalRun /></RequireVendor>} />
           <Route path="/" element={<Guarded min="viewer"><Dashboard /></Guarded>} />
           <Route path="/new" element={<Guarded min="reviewer"><NewRun /></Guarded>} />
           <Route path="/runs/:id" element={<Guarded min="viewer"><Run /></Guarded>} />

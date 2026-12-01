@@ -55,6 +55,10 @@ export const api = {
   runSample: (name) => request(`/api/runs/sample/${name}`, { method: 'POST' }),
   submit: (formData) => request('/api/runs', { method: 'POST', body: formData }),
   resubmit: (id, formData) => request(`/api/runs/${id}/resubmit`, { method: 'POST', body: formData }),
+  portalRuns: () => request('/api/portal/runs'),
+  portalRun: (id) => request(`/api/portal/runs/${id}`),
+  portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
+  portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
   resubmitSample: (id) => request(`/api/runs/${id}/resubmit-sample`, { method: 'POST' }),
   review: (id, body) =>
     request(`/api/runs/${id}/review`, {
