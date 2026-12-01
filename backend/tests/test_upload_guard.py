@@ -62,3 +62,41 @@ def test_a_streamed_body_without_content_length_on_a_non_upload_route_is_cut_at_
     asyncio.run(UploadGuard(app)(scope, receive, send))
     assert sent[0]["status"] == 413 and not reached
     assert pulls <= 6
+
+
+# ------------------------------------------------------------------ one letter per bank change (M4)
+
+def _guarded(path: str, length: int) -> int:
+    """The status the guard gives a multipart POST of `length` bytes (200 when it lets it through)."""
+    import asyncio
+
+    from app.upload_guard import UploadGuard
+
+    sent = []
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": path,
+             "headers": [(b"content-type", b"multipart/form-data; boundary=x"),
+                         (b"content-length", str(length).encode())]}
+    asyncio.run(UploadGuard(app)(scope, receive, send))
+    return sent[0]["status"]
+
+
+def test_the_bank_change_route_takes_one_letter_not_a_whole_onboarding_form():
+    from app import upload_guard
+
+    mb = 1024 * 1024
+    assert upload_guard.limit_for("/api/portal/bank-changes") == 11 * mb
+    assert upload_guard.limit_for("/api/portal/runs") == upload_guard.MAX_FORM_BYTES
+    assert _guarded("/api/portal/bank-changes", 11 * mb) == 200
+    assert _guarded("/api/portal/bank-changes", 11 * mb + 1) == 413
+    assert _guarded("/api/portal/runs", 12 * mb) == 200  # the onboarding form keeps room for every document

@@ -100,7 +100,18 @@ def test_ela_picture_name_is_validated():
 def test_upload_rejects_non_pdf_and_bad_json():
     files = {"bank_letter": ("letter.png", b"\x89PNG....", "image/png")}
     response = client.post("/api/runs", data={"submission": "{}"}, files=files)
-    assert response.status_code == 422 and response.json() == {"detail": "letter.png is not a PDF"}
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The bank letter or cancelled cheque is not a PDF."}
+
+
+def test_a_non_pdf_error_never_echoes_the_uploaded_filename():
+    """The filename is whatever the sender typed: it must not come back in a response (or a log line built from it)."""
+    planted = "<img src=x onerror=alert(1)>-SECRET-NAME.png"
+    files = {"tax_certificate": (planted, b"GIF89a....", "image/gif")}
+    response = client.post("/api/runs", data={"submission": "{}"}, files=files)
+    assert response.status_code == 422
+    assert "SECRET-NAME" not in response.text and "onerror" not in response.text
+    assert response.json() == {"detail": "The tax registration certificate is not a PDF."}
     response = client.post("/api/runs", data={"submission": "{nope"})
     assert response.status_code == 422 and response.json() == {"detail": "submission must be JSON"}
     bad_country = json.dumps({"company": {"country": "XX"}})

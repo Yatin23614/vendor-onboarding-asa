@@ -46,7 +46,10 @@ async def read_pdf(form, name: str) -> tuple[str, bytes] | None:
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(413, TOO_LARGE)
     if not content.startswith(b"%PDF"):
-        raise HTTPException(422, f"{upload.filename} is not a PDF")
+        # Name the document slot, never the uploaded filename: that is whatever the sender typed.
+        label = DOC_LABELS.get(name)
+        raise HTTPException(422, f"The {label[0].lower() + label[1:]} is not a PDF." if label
+                            else "One of the files is not a PDF.")
     return upload.filename, content
 
 

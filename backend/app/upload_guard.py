@@ -1,7 +1,8 @@
 """A size bound on every request body, checked before the body is read.
 
 A pure ASGI middleware, so nothing is buffered here. On an upload route (`UPLOAD_PATHS`) a form (multipart or url-encoded) is refused with 413
-when its Content-Length is missing or above the room for every document slot plus 1 MB of other fields.
+when its Content-Length is missing or above that route's limit: room for every document slot plus 1 MB of other
+fields on the onboarding forms, and one bank letter plus 1 MB on a bank-change request.
 Any other body, and any body on another route, is refused above 64 KB: at once when its Content-Length says so, or, when it is sent
 without one, as soon as the bytes that arrive pass the limit. The bytes are counted in both cases, in case
 the header lied. (Pip's routes keep their own, smaller 32 KB cap.)"""
@@ -14,22 +15,31 @@ from app.schema import DOC_LABELS
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FORM_BYTES = len(DOC_LABELS) * MAX_FILE_BYTES + 1024 * 1024
+ONE_LETTER_BYTES = MAX_FILE_BYTES + 1024 * 1024  # a bank-change request: one bank letter and the bank fields
 MAX_JSON_BYTES = 64 * 1024
 TOO_LARGE = "This upload is too large."
 REQUEST_TOO_LARGE = "This request is too large."
 FORM_TYPES = (b"multipart/form-data", b"application/x-www-form-urlencoded")
-# The only routes that take documents. Every other route gets the 64 KB limit, whatever its Content-Type says.
-UPLOAD_PATHS = tuple(re.compile(p) for p in (
-    r"^/api/runs/?$",
-    r"^/api/runs/[^/]+/resubmit/?$",
-    r"^/api/portal/runs/?$",
-    r"^/api/portal/runs/[^/]+/resubmit/?$",
-    r"^/api/portal/bank-changes/?$",
+# The only routes that take documents, each with its own limit. Every other route gets the 64 KB limit,
+# whatever its Content-Type says.
+# A limit is named, not copied, so it is read when a request comes in.
+UPLOAD_LIMITS = tuple((re.compile(p), limit) for p, limit in (
+    (r"^/api/runs/?$", "MAX_FORM_BYTES"),
+    (r"^/api/runs/[^/]+/resubmit/?$", "MAX_FORM_BYTES"),
+    (r"^/api/portal/runs/?$", "MAX_FORM_BYTES"),
+    (r"^/api/portal/runs/[^/]+/resubmit/?$", "MAX_FORM_BYTES"),
+    (r"^/api/portal/bank-changes/?$", "ONE_LETTER_BYTES"),
 ))
+UPLOAD_PATHS = tuple(p for p, _ in UPLOAD_LIMITS)
+
+
+def limit_for(path: str) -> int | None:
+    """The form limit of an upload route, or None for any other path."""
+    return next((globals()[name] for p, name in UPLOAD_LIMITS if p.match(path)), None)
 
 
 def is_upload_path(path: str) -> bool:
-    return any(p.match(path) for p in UPLOAD_PATHS)
+    return limit_for(path) is not None
 
 
 class _TooLarge(Exception):
@@ -47,8 +57,9 @@ class UploadGuard:
         headers = dict(scope["headers"])
         kind = headers.get(b"content-type", b"").lower()
         length = headers.get(b"content-length")
-        if kind.startswith(FORM_TYPES) and is_upload_path(scope.get("path", "")):
-            limit, words = MAX_FORM_BYTES, TOO_LARGE
+        form_limit = limit_for(scope.get("path", "")) if kind.startswith(FORM_TYPES) else None
+        if form_limit is not None:
+            limit, words = form_limit, TOO_LARGE
             refuse = length is None or not length.isdigit() or int(length) > limit
         else:
             limit, words = MAX_JSON_BYTES, REQUEST_TOO_LARGE

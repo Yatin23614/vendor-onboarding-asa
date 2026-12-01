@@ -690,3 +690,12 @@ def test_only_the_latest_applied_change_is_named(as_role):
     db.conn().execute("UPDATE bank_changes SET status = 'rejected' WHERE id = ?", (change_id,))
     row = [v for v in as_role("viewer").get("/api/vendors").json() if v["id"] == vendor_id][0]
     assert row["bank_change_id"] is None  # a rejected request changed nothing
+
+
+def test_a_non_pdf_letter_is_refused_without_echoing_its_filename(as_role):
+    vendor, _ = approved_vendor(as_role)
+    response = vendor.post("/api/portal/bank-changes", data={"bank": json.dumps(NEW_BANK)},
+                           files={"bank_letter": ("PLANTED-NAME-1234.png", b"\x89PNG....", "image/png")})
+    assert response.status_code == 422
+    assert "PLANTED-NAME" not in response.text
+    assert response.json() == {"detail": "The bank letter or cancelled cheque is not a PDF."}
