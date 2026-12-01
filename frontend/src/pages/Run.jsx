@@ -84,6 +84,8 @@ export default function Run() {
         </p>
       )}
 
+      {run.status === 'approved' && <BankChangedNote runId={run.id} />}
+
       {decision ? (
         <Verdict run={run} decision={decision} onChange={load} />
       ) : errorEvent ? (
@@ -132,6 +134,29 @@ export default function Run() {
         </ol>
       </details>
     </div>
+  )
+}
+
+// After an applied bank change, this run's bank fields are out of date: say so, with the bank now in use
+// (masked to its last 4) and a link to the change. If the vendor list can't be loaded, nothing is shown.
+function BankChangedNote({ runId }) {
+  const [vendor, setVendor] = useState(null)
+  useEffect(() => {
+    let alive = true
+    api.vendors().then((list) => alive && setVendor(list.find((v) => v.run_id === runId && v.bank_change_id) || null))
+      .catch(() => null)
+    return () => { alive = false }
+  }, [runId])
+  if (!vendor) return null
+  const bank = vendor.current_bank || {}
+  const account = bank.account_number || bank.iban
+  return (
+    <p className="banner bank-changed" role="note">
+      Bank details changed on {(vendor.bank_changed_at || '').slice(0, 10)} — see{' '}
+      <Link to={`/bank-changes/${encodeURIComponent(vendor.bank_change_id)}`}>{vendor.bank_change_id}</Link>.
+      {' '}Now paid into {[bank.bank_name, account && `account ${account}`].filter(Boolean).join(', ')}.
+      The bank fields on this run are the old ones.
+    </p>
   )
 }
 

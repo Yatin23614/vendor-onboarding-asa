@@ -404,9 +404,15 @@ def _risk_drift(card, live: list[dict]) -> dict:
 
 @app.get("/api/vendors", dependencies=[Depends(auth.require_role("viewer"))])
 def vendors():
-    # Not the raw `bank` JSON (full account numbers); bank_key stays, as it always has, for matching.
-    return [{k: v for k, v in dict(r).items() if k != "bank"}
-            for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
+    # Not the raw `bank` JSON (full account numbers); bank_key stays, as it always has, for matching. The bank in
+    # use is shown masked to its last 4, with the newest applied bank change (its id and date) if there is one.
+    rows = [dict(r) for r in db.conn().execute(
+        "SELECT v.*, r.submission AS run_submission FROM vendors v LEFT JOIN runs r ON r.id = v.run_id "
+        "ORDER BY v.onboarded_at DESC").fetchall()]
+    latest = bank_changes.latest_applied()
+    return [{**{k: v for k, v in r.items() if k not in ("bank", "run_submission")},
+             **bank_changes.current_bank({"bank": r["bank"], "submission": r["run_submission"]}, latest.get(r["id"]))}
+            for r in rows]
 
 
 # ------------------------------------------------------------------ bank-detail changes (two people approve)

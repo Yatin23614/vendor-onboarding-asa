@@ -620,3 +620,73 @@ def test_the_same_account_with_a_new_letter_is_a_renewal_and_still_needs_two_peo
     assert second.post(f"/api/bank-changes/{row['id']}/confirm").status_code == 200
     assert change_row(row["id"])["status"] == "applied"
     assert vendor_row(vendor_id)["bank_key"] == OLD_KEY
+
+
+# ------------------------------------------------------------------ the number on file (I2)
+
+ON_FILE = {"contact_name": "Priya Kulkarni", "contact_phone": "+91 98200 11223", "contact_email": OLD_CONTACT}
+PLANTED_PHONE = "+91 70000 00001"
+
+
+def test_staff_see_the_contact_from_the_approved_run_not_the_request(as_role):
+    vendor, vendor_id = approved_vendor(as_role)
+    run_id = vendor_row(vendor_id)["run_id"]
+    # A request that tries to carry its own phone number, in the bank JSON and as extra form fields.
+    response = vendor.post("/api/portal/bank-changes",
+                           data={"bank": json.dumps(NEW_BANK),
+                                 "contact": json.dumps({"phone": PLANTED_PHONE, "name": "Someone Else"}),
+                                 "contact_phone": PLANTED_PHONE},
+                           files={"bank_letter": ("new_bank_letter.pdf", letter(NEW_BANK), "application/pdf")})
+    assert response.status_code == 201, response.text
+    change_id = response.json()["id"]
+    detail = as_role("viewer").get(f"/api/bank-changes/{change_id}").json()
+    assert {k: detail[k] for k in ON_FILE} == ON_FILE
+    assert detail["run_id"] == run_id
+    listed = [r for r in as_role("viewer").get("/api/bank-changes").json() if r["id"] == change_id][0]
+    assert listed["contact_phone"] == ON_FILE["contact_phone"] and listed["run_id"] == run_id
+    assert PLANTED_PHONE not in json.dumps(detail) and "Someone Else" not in json.dumps(detail)
+
+
+def test_the_phone_on_file_comes_from_the_run_even_if_the_bank_json_has_one(as_role):
+    vendor, _ = approved_vendor(as_role)
+    response = request_change(vendor, {**NEW_BANK, "phone": PLANTED_PHONE})
+    if response.status_code == 201:  # extra bank keys are dropped, never stored as a contact
+        detail = as_role("viewer").get(f"/api/bank-changes/{response.json()['id']}").json()
+        assert detail["contact_phone"] == ON_FILE["contact_phone"]
+        assert PLANTED_PHONE not in json.dumps(detail)
+    else:
+        assert response.status_code == 422
+
+
+def test_the_approve_audit_line_records_the_phone_on_file(as_role):
+    _, _, change_id = created(as_role)
+    assert as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE).status_code == 200
+    [line] = db.conn().execute("SELECT detail FROM audit WHERE run_id = ? AND action = 'bank_change_approved'",
+                               (change_id,)).fetchall()
+    assert json.loads(line["detail"])["phone_on_file"] == ON_FILE["contact_phone"]
+
+
+# ------------------------------------------------------------------ the current bank on the vendor list (I3)
+
+def test_the_vendors_list_shows_the_masked_current_bank_and_the_applied_change(as_role):
+    _, vendor_id, change_id = created(as_role)
+    viewer = as_role("viewer")
+    before = [v for v in viewer.get("/api/vendors").json() if v["id"] == vendor_id][0]
+    assert before["current_bank"]["account_number"] == "•••• 3365"
+    assert before["bank_change_id"] is None and before["bank_changed_at"] is None
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    as_role("admin").post(f"/api/bank-changes/{change_id}/confirm")
+    after = [v for v in viewer.get("/api/vendors").json() if v["id"] == vendor_id][0]
+    assert after["current_bank"]["account_number"] == "•••• 7766"
+    assert after["current_bank"]["ifsc"] == NEW_BANK["ifsc"]
+    assert after["bank_change_id"] == change_id
+    assert after["bank_changed_at"] == change_row(change_id)["second_at"]
+    assert "bank" not in after
+    assert NEW_BANK["account_number"] not in json.dumps(after["current_bank"])
+
+
+def test_only_the_latest_applied_change_is_named(as_role):
+    _, vendor_id, change_id = created(as_role)
+    db.conn().execute("UPDATE bank_changes SET status = 'rejected' WHERE id = ?", (change_id,))
+    row = [v for v in as_role("viewer").get("/api/vendors").json() if v["id"] == vendor_id][0]
+    assert row["bank_change_id"] is None  # a rejected request changed nothing

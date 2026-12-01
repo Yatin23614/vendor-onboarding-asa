@@ -718,7 +718,11 @@ button.link {
 .bank-decide form { display: grid; gap: 10px; }
 .bank-reject { border-top: 1px solid var(--line); padding-top: 12px; }
 .check-line { display: flex; align-items: flex-start; gap: 10px; font-size: 1rem; }
-.check-line input { width: 22px; min-height: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--action); }
+.check-line input { width: 24px; min-width: 24px; min-height: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--action); }
+.on-file { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-row); background: var(--action-soft); }
+.on-file dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0 0; }
+.on-file dt { color: var(--ink); font-weight: 600; }
+.on-file dd { margin: 0; overflow-wrap: anywhere; }
 .check-line span { color: var(--ink); }
 textarea { resize: vertical; }
 .bank-history { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }

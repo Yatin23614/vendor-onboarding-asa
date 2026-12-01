@@ -263,16 +263,26 @@ def _vendor_for(row: dict) -> dict:
     return vendor
 
 
+def on_file(vendor: dict) -> dict:
+    """The contact on the vendor's APPROVED run: the number the first approver calls. Never anything from the
+    request, which whoever asked could have filled in."""
+    contact = (vendor.get("submission") or {}).get("contact") or {}
+    return {"contact_name": contact.get("name") or None, "contact_phone": contact.get("phone") or None,
+            "contact_email": contact.get("email") or None, "run_id": vendor.get("run_id")}
+
+
 def approve(change_id: str, user: dict, note: str) -> dict:
-    """The first approver: they phoned the vendor on the number we already hold (the route insists on it)."""
-    _row(change_id)
+    """The first approver: they phoned the vendor on the number we already hold (the route insists on it).
+    That number goes into the audit line, so the trail shows which number was called."""
+    phone = on_file(_vendor_for(_row(change_id)))["contact_phone"]
     with db.transaction() as t:
         moved = t.execute("UPDATE bank_changes SET status = 'awaiting_second', first_by = ?, first_at = ?, "
                           "called_vendor = 1, note = ? WHERE id = ? AND status = 'awaiting_first'",
                           (user["id"], db.now(), note, change_id)).rowcount
         if moved != 1:
             raise Conflict()
-        db.audit(change_id, "bank_change_approved", actor=user["email"], called_vendor=True, note=note)
+        db.audit(change_id, "bank_change_approved", actor=user["email"], called_vendor=True, note=note,
+                 phone_on_file=phone)
     return _row(change_id)
 
 
@@ -441,12 +451,30 @@ def staff_view(row: dict, people: dict, history: list | None = None) -> dict:
            "called_vendor": bool(row["called_vendor"]), "note": mask_text(row["note"], secrets),
            "reject_note": mask_text(row["reject_note"], secrets),
            "first_by": row["first_by"], "first_at": row["first_at"], "second_by": row["second_by"],
-           "second_at": row["second_at"], "rejected_by": row["rejected_by"]}
+           "second_at": row["second_at"], "rejected_by": row["rejected_by"], **on_file(vendor)}
     for field in ("first_by", "second_by", "rejected_by"):
         out[f"{field}_name"] = (people.get(row[field]) or {}).get("name") if row[field] is not None else None
     if history is not None:
         out["history"] = [{**h, "detail": mask_text(h["detail"], secrets)} for h in history]
     return out
+
+
+def latest_applied() -> dict[str, dict]:
+    """Each vendor's newest applied bank change: vendor_id -> {id, second_at}. One query for the whole list."""
+    out: dict[str, dict] = {}
+    for r in db.conn().execute("SELECT vendor_id, id, second_at FROM bank_changes WHERE status = 'applied' "
+                               "ORDER BY second_at, id").fetchall():
+        out[r["vendor_id"]] = {"id": r["id"], "second_at": r["second_at"]}  # later rows are newer
+    return out
+
+
+def current_bank(vendor: dict, latest: dict | None) -> dict:
+    """For the vendor list: the bank in use, masked to the last 4, and the newest applied change (id and date).
+    `vendor` carries its approved run's `submission` (JSON) when it has one."""
+    sub = vendor.get("submission")
+    bank = vendor_bank({"bank": vendor.get("bank"), "submission": db.loads(sub) if isinstance(sub, str) else sub or {}})
+    return {"current_bank": masked_bank(bank), "bank_change_id": latest["id"] if latest else None,
+            "bank_changed_at": latest["second_at"] if latest else None}
 
 
 def queue(status: str | None = None, limit: int = 200) -> list[dict]:

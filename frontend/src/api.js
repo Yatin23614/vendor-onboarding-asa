@@ -77,6 +77,7 @@ export const api = {
   portalBankChanges: () => request('/api/portal/bank-changes'),
   portalBankChange: (id) => request(`/api/portal/bank-changes/${encodeURIComponent(id)}`),
   portalSendBankChange: (formData) => request('/api/portal/bank-changes', { method: 'POST', body: formData }),
+  vendors: () => request('/api/vendors'),
   bankChanges: (status) => request(`/api/bank-changes${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   bankChange: (id) => request(`/api/bank-changes/${encodeURIComponent(id)}`),
   approveBankChange: (id, note) => request(`/api/bank-changes/${encodeURIComponent(id)}/approve`, { method: 'POST', ...json({ called_vendor: true, note }) }),

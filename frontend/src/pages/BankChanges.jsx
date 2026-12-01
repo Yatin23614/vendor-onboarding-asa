@@ -203,8 +203,9 @@ export function BankChangeDetail() {
           {actionError && <p className="error" role="alert" tabIndex={-1} ref={alertRef}>{actionError}</p>}
           {waitingFirst && (
             <form onSubmit={(e) => { e.preventDefault(); act(() => api.approveBankChange(row.id, note.trim()), () => { setCalled(false); setNote('') }) }}>
+              <OnFile row={row} />
               <label className="check-line">
-                <input type="checkbox" checked={called} onChange={(e) => setCalled(e.target.checked)} />
+                <input type="checkbox" checked={called} onChange={(e) => setCalled(e.target.checked)} aria-describedby="bc-on-file" />
                 <span>{CALLED}</span>
               </label>
               <label className="field">
@@ -245,6 +246,25 @@ export function BankChangeDetail() {
           </ol>
         </section>
       )}
+    </div>
+  )
+}
+
+// The contact on the vendor's approved run: the number to call. It never comes from the request itself.
+function OnFile({ row }) {
+  return (
+    <div className="on-file" id="bc-on-file">
+      <b>Call the number we already hold</b>
+      {row.contact_phone ? (
+        <dl>
+          <dt>Phone</dt><dd><a href={`tel:${row.contact_phone.replace(/[^+\d]/g, '')}`}>{row.contact_phone}</a></dd>
+          {row.contact_name && <><dt>Contact</dt><dd>{row.contact_name}</dd></>}
+          {row.contact_email && <><dt>Email</dt><dd>{row.contact_email}</dd></>}
+        </dl>
+      ) : (
+        <p className="small">No phone number is on file. Do not approve: find the number through another trusted route first.</p>
+      )}
+      {row.run_id && <p className="small"><Link to={`/runs/${encodeURIComponent(row.run_id)}`}>From the approved run {row.run_id}</Link></p>}
     </div>
   )
 }
