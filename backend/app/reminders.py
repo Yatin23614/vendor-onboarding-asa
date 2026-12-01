@@ -6,8 +6,8 @@ approved run's documents; a bank letter sent with an applied bank change replace
 
 One email per (vendor, kind, threshold), with thresholds of 30 days, 7 days and the day itself. A job that
 missed some days sends only the most urgent threshold it has now reached, never a burst. The `reminders` table
-(primary key vendor_id, kind, threshold, due_on: a renewed document has a new date, so a new cycle) is written in the same transaction as the email, and `ON CONFLICT DO
-NOTHING` decides who queued it, so two runs on the same day, or at the same moment, send one email.
+(primary key vendor_id, kind, threshold, due_on: a renewed document has a new date, so a new cycle) is
+written in the same transaction as the email, and `ON CONFLICT DO NOTHING` decides who queued it, so two runs on the same day, or at the same moment, send one email.
 
 The email says which document, the date, where to sign in and who to contact. It never says why.
 

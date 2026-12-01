@@ -421,17 +421,46 @@ def _add_missing_vendor_bank_column(c, columns: set) -> None:
         c.execute("ALTER TABLE vendors ADD COLUMN bank TEXT")
 
 
+WIDE_KEY = ("vendor_id", "kind", "threshold", "due_on")
+
+
 def _widen_reminders_key(c, key_columns: set) -> None:
     """Reminders made before `due_on` was part of the key (both stores): once a document was renewed and its date
-    moved a year on, the old 30/7/0 rows would have silenced the next cycle. The table holds only bookkeeping, so
-    it is rebuilt with the wider key and its rows copied across (nothing already sent is sent again)."""
+    moved a year on, the old 30/7/0 rows would have silenced the next cycle. The rows are only bookkeeping, but
+    losing them would send every email again, so the change is one transaction that keeps them.
+
+    Postgres: the key is replaced in place (the table keeps its rows, owner and grants; a rebuild would drop the
+    app role's grants). SQLite: the table is rebuilt under BEGIN IMMEDIATE, so a crash or a second process can't
+    leave it half done. Both look again inside the transaction, so two processes starting together do it once."""
     if not key_columns or "due_on" in key_columns:
         return
-    c.execute("CREATE TABLE reminders_new (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, threshold INTEGER NOT NULL, "
-              "due_on TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (vendor_id, kind, threshold, due_on))")
-    c.execute("INSERT INTO reminders_new SELECT vendor_id, kind, threshold, due_on, queued_at FROM reminders")
-    c.execute("DROP TABLE reminders")
-    c.execute("ALTER TABLE reminders_new RENAME TO reminders")
+    if isinstance(c, PgConnection):
+        with c.raw.transaction():
+            c.raw.execute("LOCK TABLE reminders IN ACCESS EXCLUSIVE MODE")
+            found = c.raw.execute(
+                "SELECT con.conname, array_agg(att.attname::text) AS columns FROM pg_constraint con "
+                "JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey) "
+                "WHERE con.conrelid = to_regclass('reminders') AND con.contype = 'p' GROUP BY con.conname").fetchone()
+            if found is not None and "due_on" in found["columns"]:
+                return
+            if found is not None:
+                c.raw.execute(f'ALTER TABLE reminders DROP CONSTRAINT "{found["conname"]}"')
+            c.raw.execute(f"ALTER TABLE reminders ADD PRIMARY KEY ({', '.join(WIDE_KEY)})")
+        return
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if "due_on" not in {r[1] for r in c.execute("PRAGMA table_info(reminders)") if r[5]}:
+            c.execute("DROP TABLE IF EXISTS reminders_new")  # left over from a rebuild that never finished
+            c.execute("CREATE TABLE reminders_new (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, "
+                      "threshold INTEGER NOT NULL, due_on TEXT NOT NULL, queued_at TEXT NOT NULL, "
+                      f"PRIMARY KEY ({', '.join(WIDE_KEY)}))")
+            c.execute("INSERT INTO reminders_new SELECT vendor_id, kind, threshold, due_on, queued_at FROM reminders")
+            c.execute("DROP TABLE reminders")
+            c.execute("ALTER TABLE reminders_new RENAME TO reminders")
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+    c.execute("COMMIT")
 
 
 def _add_missing_reject_note_column(c, columns: set) -> None:

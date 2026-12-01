@@ -215,16 +215,52 @@ def test_a_renewed_document_starts_a_new_cycle_of_reminders(vendor):
     assert len(insurance_mail()) == 3
 
 
+def _key_columns(c) -> set:
+    if isinstance(c, db.PgConnection):
+        return {r["attname"] for r in c.execute(
+            "SELECT att.attname FROM pg_constraint con JOIN pg_attribute att ON att.attrelid = con.conrelid "
+            "AND att.attnum = ANY (con.conkey) WHERE con.conrelid = to_regclass('reminders') AND con.contype = 'p'"
+        ).fetchall()}
+    return {r[1] for r in c.execute("PRAGMA table_info(reminders)") if r[5]}
+
+
 def test_an_old_reminders_table_gets_the_wider_key_and_keeps_its_rows():
     c = db.conn()
     c.execute("DROP TABLE reminders")
     c.execute("CREATE TABLE reminders (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, threshold INTEGER NOT NULL, "
               "due_on TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (vendor_id, kind, threshold))")
     c.execute("INSERT INTO reminders VALUES ('V-1', 'insurance', 30, '2027-06-30', 'then')")
-    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold"})
+    before = _key_columns(c)
+    assert before == {"vendor_id", "kind", "threshold"}
+    oid = c.execute("SELECT to_regclass('reminders')::oid AS oid").fetchone()["oid"] \
+        if isinstance(c, db.PgConnection) else None
+    db._widen_reminders_key(c, before)
+    assert _key_columns(c) == {"vendor_id", "kind", "threshold", "due_on"}
+    if oid is not None:  # Postgres: the same table (so its owner and grants), not a rebuilt one
+        assert c.execute("SELECT to_regclass('reminders')::oid AS oid").fetchone()["oid"] == oid
+    assert [(r["vendor_id"], r["queued_at"]) for r in c.execute("SELECT vendor_id, queued_at FROM reminders").fetchall()] == [("V-1", "then")]
     c.execute("INSERT INTO reminders VALUES ('V-1', 'insurance', 30, '2028-06-30', 'later')")
     assert c.execute("SELECT COUNT(*) FROM reminders").fetchone()[0] == 2
-    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold", "due_on"})  # already wide: untouched
+    db._widen_reminders_key(c, _key_columns(c))  # a second call is a no-op
+    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold"})  # even from a stale view, it looks again inside
+    assert c.execute("SELECT COUNT(*) FROM reminders").fetchone()[0] == 2
+    assert _key_columns(c) == {"vendor_id", "kind", "threshold", "due_on"}
+
+
+def test_a_leftover_reminders_new_table_does_not_stop_the_sqlite_rebuild():
+    c = db.conn()
+    if isinstance(c, db.PgConnection):
+        pytest.skip("SQLite rebuild path")
+    c.execute("DROP TABLE reminders")
+    c.execute("CREATE TABLE reminders (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, threshold INTEGER NOT NULL, "
+              "due_on TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (vendor_id, kind, threshold))")
+    c.execute("CREATE TABLE reminders_new (junk TEXT)")
+    c.execute("INSERT INTO reminders VALUES ('V-1', 'insurance', 30, '2027-06-30', 'then')")
+    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold"})
+    assert _key_columns(c) == {"vendor_id", "kind", "threshold", "due_on"}
+    assert c.execute("SELECT COUNT(*) FROM reminders").fetchone()[0] == 1
+    assert not c.in_transaction
+
 
 
 def test_queuing_is_in_the_audit_trail(vendor):
