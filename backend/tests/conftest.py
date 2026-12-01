@@ -19,6 +19,7 @@ def fresh_db(tmp_path):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "real_auth: run with the real sign-in, not the seeded-admin override")
+    config.addinivalue_line("markers", "live: calls the real outside services; needs VO_LIVE_TESTS=1")
 
 
 @pytest.fixture(autouse=True)

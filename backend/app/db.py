@@ -116,6 +116,16 @@ CREATE TABLE IF NOT EXISTS extraction_cache (
     value {json} NOT NULL,             -- the LLM's reading, as extract._ask_llm returns it
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS verifications (
+    service TEXT NOT NULL,             -- vies | companies_house | gleif | ifsc
+    key TEXT NOT NULL,                 -- the business identifier we asked about (nothing else is sent or kept)
+    outcome TEXT NOT NULL,             -- confirmed | not_found (unknown is never stored)
+    name TEXT,
+    status TEXT,
+    detail TEXT,
+    checked_at TEXT NOT NULL,
+    PRIMARY KEY (service, key)
+);
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions
