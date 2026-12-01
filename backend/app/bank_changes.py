@@ -356,7 +356,9 @@ def vendor_requests(items: list[dict]) -> list[str]:
 def vendor_view(row: dict, detail: bool = False) -> dict:
     out = {"id": row["id"], "status_word": status_word(row["status"]), "created_at": row["created_at"]}
     if row["status"] == "needs_vendor":
-        out["requests"] = vendor_requests(db.loads(row["checks"]))
+        # A fix request may quote the account number the vendor typed ("Please check your Account number (...)").
+        # The vendor never gets a full account number back, not even their own: it is masked to its last 4.
+        out["requests"] = mask_text(vendor_requests(db.loads(row["checks"])), secrets_of(db.loads(row.get("bank"))))
     if detail:
         out["status_line"] = rejection_line() if out["status_word"] == NOT_CHANGED else None
     return out
@@ -365,10 +367,10 @@ def vendor_view(row: dict, detail: bool = False) -> dict:
 def own(user: dict, change_id: str | None = None):
     """The account's own requests (newest first), or one of them. Anyone else's id is NotFound."""
     if change_id is None:
-        rows = db.conn().execute("SELECT id, status, created_at, checks FROM bank_changes WHERE owner_user_id = ? "
+        rows = db.conn().execute("SELECT id, status, created_at, checks, bank FROM bank_changes WHERE owner_user_id = ? "
                                  "ORDER BY created_at DESC, id DESC", (user["id"],)).fetchall()
         return [vendor_view(dict(r)) for r in rows]
-    row = db.conn().execute("SELECT id, status, created_at, checks FROM bank_changes WHERE id = ? AND owner_user_id = ?",
+    row = db.conn().execute("SELECT id, status, created_at, checks, bank FROM bank_changes WHERE id = ? AND owner_user_id = ?",
                             (change_id, user["id"])).fetchone()
     if row is None:
         raise NotFound()

@@ -383,6 +383,8 @@ async function clearOfPip(page, selectors, which = 'all') {
   // empty state, then the form
   await page.getByText("You haven't added your company yet").waitFor()
   check('portal empty state invites the vendor', (await page.getByRole('link', { name: 'Add your company' }).count()) === 1)
+  await page.waitForTimeout(500)
+  check('no Change bank details link before a record is approved', (await page.getByRole('link', { name: 'Change bank details' }).count()) === 0)
   await page.setViewportSize({ width: 380, height: 900 })
   check('no horizontal scroll at 380px on /portal', (await overflow(page)) <= 0)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-home-380.png`, fullPage: true })
@@ -625,6 +627,129 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.goto(`${BASE}/portal/runs/R-does-not-exist`)
   await page.getByText("We couldn't find that submission.").waitFor()
   check('an unknown submission says so, with a way back', (await page.getByRole('link', { name: 'Back to your submissions' }).count()) === 1)
+
+  // ---- bank-detail change: the vendor asks, two different staff members approve
+  {
+    const NEW_BANK = { account_holder: 'Brightline Logistics Private Limited', bank_name: 'Saffron Harbour Bank',
+      account_number: '50200099887766', ifsc: 'SFHB0000456' }
+    const OLD_ACCOUNT = happy.bank.account_number
+    const letterPdf = path.join(VAR, 'new-bank-letter.pdf')
+    execFileSync(PY, ['-c',
+      `import sys; from scripts.make_samples import cheque_letter; ` +
+      `open(sys.argv[1],'wb').write(cheque_letter('Saffron Harbour Bank','BRIGHTLINE LOGISTICS PRIVATE LIMITED','50200099887766','SFHB0000456','2026-10-01','Thane West Branch'))`,
+      letterPdf], { cwd: path.join(here, '../../backend') })
+    const vendorSaw = []  // every bank-change answer the vendor's browser received
+    page.on('response', async (r) => {
+      if (/\/api\/portal\/bank-/.test(r.url())) vendorSaw.push(await r.text().catch(() => ''))
+    })
+
+    await page.goto(`${BASE}/portal`)
+    await page.getByRole('link', { name: 'Change bank details' }).waitFor()
+    check('an approved vendor sees Change bank details', true)
+    await page.getByRole('link', { name: 'Change bank details' }).click()
+    await page.waitForURL(`${BASE}/portal/bank-change`)
+    await page.getByRole('heading', { name: 'Change your bank details' }).waitFor()
+    for (const label of ['Account holder name', 'Bank name', 'Account number', 'IFSC code', 'Bank letter (PDF)']) {
+      if ((await page.getByLabel(label, { exact: true }).count()) !== 1) check(`the bank change form has ${label}`, false)
+    }
+    check('the form takes the vendor country (India: IFSC, no sort code)', (await page.getByLabel('Sort code', { exact: true }).count()) === 0)
+    await page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px on the bank change form', (await overflow(page)) <= 0, String(await overflow(page)))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-change-form-380.png`, fullPage: true })
+    await page.setViewportSize({ width: 1100, height: 900 })
+    // empty send: errors are announced and focus lands on the first
+    await page.getByRole('button', { name: 'Send the request' }).click()
+    await page.getByRole('alert').first().waitFor()
+    check('an empty request shows an announced error', (await page.getByRole('alert').count()) >= 1)
+    check('focus moves to the first empty field', await page.evaluate(() => document.activeElement?.id === 'f-account_holder'))
+    await page.getByLabel('Account holder name', { exact: true }).fill(NEW_BANK.account_holder)
+    await page.getByLabel('Bank name', { exact: true }).fill(NEW_BANK.bank_name)
+    await page.getByLabel('Account number', { exact: true }).fill(NEW_BANK.account_number)
+    await page.getByLabel('IFSC code', { exact: true }).fill(NEW_BANK.ifsc)
+    await page.getByLabel('Bank letter (PDF)', { exact: true }).setInputFiles(letterPdf)
+    await page.getByRole('button', { name: 'Send the request' }).click()
+    await page.getByRole('heading', { name: 'Your request' }).waitFor()
+    check('sending shows Your request with a plain status word', (await page.locator('.bank-request .chip', { hasText: /^(Received|Being checked)$/ }).count()) === 1)
+    check('focus moves to the new request', await page.evaluate(() => /Your request/.test(document.activeElement?.textContent || '')))
+    check('no second form while a request waits', (await page.getByRole('button', { name: 'Send the request' }).count()) === 0)
+    await page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px on the request page', (await overflow(page)) <= 0, String(await overflow(page)))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-change-sent-380.png`, fullPage: true })
+    await page.setViewportSize({ width: 1100, height: 900 })
+
+    const staffCtx = []
+    const staff = async (who, viewport) => {
+      const s = await newPage(viewport)
+      staffCtx.push(s.context)
+      await s.page.goto(`${BASE}/login`)
+      await signIn(s.page, who)
+      await s.page.waitForURL(`${BASE}/`)
+      await s.page.goto(`${BASE}/bank-changes`)
+      await s.page.getByRole('heading', { name: 'Bank changes', level: 1 }).waitFor()
+      await s.page.getByRole('link', { name: new RegExp(happy.company.legal_name, 'i') }).first().click()
+      await s.page.getByRole('heading', { name: 'Change of bank details' }).waitFor()
+      return s
+    }
+
+    // the viewer can look but not decide
+    {
+      const v = await staff('viewer')
+      check('viewer sees the old and new bank, masked', (await v.page.getByText('•••• 3365').count()) >= 1 && (await v.page.getByText('•••• 7766').count()) >= 1)
+      const text = await v.page.locator('main').innerText()
+      check('staff pages never show a full account number', !text.includes(OLD_ACCOUNT) && !text.includes(NEW_BANK.account_number))
+      for (const name of [/^Approve/, /^Confirm/, /^Reject/]) {
+        if ((await v.page.getByRole('button', { name }).count()) !== 0) check(`a viewer has no ${name} button`, false)
+      }
+      check('a viewer has no Approve, Confirm or Reject buttons', true)
+      check('a viewer has no bank letter link', (await v.page.getByRole('link', { name: /bank letter/i }).count()) === 0)
+      check('a viewer has no decision checkbox', (await v.page.getByRole('checkbox').count()) === 0)
+      await v.context.close()
+    }
+
+    // the reviewer approves (first approver)
+    const r = await staff('reviewer')
+    await r.page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px on the staff detail', (await overflow(r.page)) <= 0, String(await overflow(r.page)))
+    if (process.env.SHOTS) await r.page.screenshot({ path: `${process.env.SHOTS}/bank-change-staff-380.png`, fullPage: true })
+    await r.page.setViewportSize({ width: 1100, height: 900 })
+    const called = 'I called the vendor on the phone number we already hold and they confirmed this change'
+    check('the reviewer can open the bank letter', (await r.page.getByRole('link', { name: /bank letter/i }).count()) === 1)
+    const approve = r.page.getByRole('button', { name: 'Approve', exact: true })
+    check('Approve stays off until the call box is ticked', await approve.isDisabled())
+    check('the call checkbox text is exact', (await r.page.getByLabel(called, { exact: true }).count()) === 1)
+    await r.page.getByLabel(called, { exact: true }).check()
+    await r.page.getByLabel('Note for the record').fill('Phoned the number on file; they confirmed.')
+    await approve.click()
+    await r.page.getByText('Waiting for a second person').first().waitFor()
+    check('after Approve it waits for a second person', true)
+    check('focus moves to the status after Approve', await r.page.evaluate(() => /Waiting for a second person/.test(document.activeElement?.textContent || '')))
+    const confirmOwn = r.page.getByRole('button', { name: 'Confirm', exact: true })
+    check('the first approver sees Confirm disabled', await confirmOwn.isDisabled())
+    check('with the reason', (await r.page.getByText('You approved this; another person must confirm').count()) === 1)
+    await r.context.close()
+
+    // the admin confirms (second person)
+    const a = await staff('admin')
+    await a.page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await a.page.getByText('Applied', { exact: true }).first().waitFor()
+    check('the admin confirms and the change is applied', true)
+    check('the history lists the approval', (await a.page.getByText('First approval', { exact: true }).count()) >= 1)
+    await a.context.close()
+
+    // the vendor sees Changed, and never a full account number
+    await page.goto(`${BASE}/portal/bank-change`)
+    await page.locator('.chip', { hasText: 'Changed' }).waitFor()
+    check('the vendor sees Changed', true)
+    const vendorText = await page.locator('main').innerText()
+    check('the vendor never sees a full account number on the page',
+      !vendorText.includes(NEW_BANK.account_number) && !vendorText.includes(OLD_ACCOUNT))
+    check('nor in any bank-change answer', vendorSaw.length > 0 && vendorSaw.every((t) => !t.includes(NEW_BANK.account_number) && !t.includes(OLD_ACCOUNT)))
+    await page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px after Changed', (await overflow(page)) <= 0, String(await overflow(page)))
+    await page.setViewportSize({ width: 1100, height: 900 })
+    for (const c of staffCtx) await c.close().catch(() => null)
+    await page.goto(`${BASE}/portal`)
+  }
 
   // a submission that needs a correction
   const edge = sampleSub('03_edge_personal_bank_account')

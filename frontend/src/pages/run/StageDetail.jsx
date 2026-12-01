@@ -199,7 +199,7 @@ function RiskPanel({ risk }) {
 
 const RESULT_ORDER = { failed: 0, review: 1, warning: 2, passed: 3, skipped: 4 }
 
-function CheckList({ checks }) {
+export function CheckList({ checks }) {
   if (!checks.length) return null
   const sorted = [...checks].sort((a, b) => RESULT_ORDER[a.result] - RESULT_ORDER[b.result])
   return (

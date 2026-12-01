@@ -278,6 +278,17 @@ def test_a_vendor_without_an_approved_record_gets_404(as_role):
     assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 0
 
 
+def test_bank_record_tells_the_portal_whether_and_which_country(as_role):
+    vendor = as_role("vendor")
+    assert vendor.get("/api/portal/bank-record").json() == {"approved": False}
+    vendor, _ = approved_vendor(as_role)
+    found = vendor.get("/api/portal/bank-record")
+    assert found.status_code == 200
+    assert set(found.json()) == {"approved", "legal_name", "country"}
+    assert found.json()["approved"] is True and found.json()["country"] == "IN"
+    assert "50200041873365" not in found.text
+
+
 def test_a_record_approved_after_a_correction_is_found(as_role):
     vendor = as_role("vendor")
     asked = submit_and_wait(vendor, "09_edge_blurry_photo")
@@ -580,3 +591,16 @@ def test_the_vendors_list_does_not_return_bank_json(as_role):
     mine = [v for v in listed.json() if v["id"] == vendor_id][0]
     assert "bank" not in mine
     assert NEW_BANK["account_number"] not in json.dumps({k: v for k, v in mine.items() if k != "bank_key"})
+
+
+def test_a_fix_request_never_gives_the_vendor_a_full_account_number(as_role):
+    bank = {**NEW_BANK, "account_number": "12345678"}  # too short for an Indian account: a fixable row quoting it
+    vendor, _ = approved_vendor(as_role)
+    response = request_change(vendor, bank, letter(bank))
+    assert response.status_code == 201, response.text
+    listed = vendor.get("/api/portal/bank-changes")
+    detail = vendor.get(f"/api/portal/bank-changes/{response.json()['id']}")
+    for answer in (listed, detail):
+        assert "12345678" not in answer.text, answer.text
+    assert detail.json()["status_word"] == "We need something from you", detail.json()
+    assert any("•••• 5678" in line for line in detail.json()["requests"]), detail.json()

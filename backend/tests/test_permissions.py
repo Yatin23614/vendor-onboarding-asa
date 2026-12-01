@@ -17,7 +17,7 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
 PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),
                  ("POST", "/api/portal/runs/R-X/resubmit"), ("GET", "/api/portal/contact"),
                  ("GET", "/api/portal/draft"), ("PUT", "/api/portal/draft"), ("DELETE", "/api/portal/draft"),
-                 ("GET", "/api/portal/bank-changes"), ("POST", "/api/portal/bank-changes"),
+                 ("GET", "/api/portal/bank-record"), ("GET", "/api/portal/bank-changes"), ("POST", "/api/portal/bank-changes"),
                  ("GET", "/api/portal/bank-changes/x")]
 # Pip answers any signed-in account (vendor and staff alike): signed out is 401, a missing CSRF header is 403.
 PET_ROUTES = [("POST", "/api/pet/hint"), ("POST", "/api/pet/ask")]

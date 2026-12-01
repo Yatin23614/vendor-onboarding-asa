@@ -181,6 +181,17 @@ async def request_bank_change(request: Request, user: dict = Depends(auth.requir
     return {"id": made["id"], "status_word": bank_changes.RECEIVED}
 
 
+@router.get("/bank-record")
+def bank_record(user: dict = Depends(auth.require_vendor)):
+    """Whether this account has an approved vendor record, and the country the bank fields follow. It names no
+    bank detail. Always 200, so the portal's home page makes no failing request for a vendor with no approved
+    record (it then hides "Change bank details")."""
+    vendor = bank_changes.approved_vendor(user["id"])
+    if vendor is None:
+        return {"approved": False}
+    return {"approved": True, "legal_name": vendor["legal_name"], "country": vendor["country"]}
+
+
 @router.get("/bank-changes")
 def list_bank_changes(user: dict = Depends(auth.require_vendor)):
     return bank_changes.own(user)

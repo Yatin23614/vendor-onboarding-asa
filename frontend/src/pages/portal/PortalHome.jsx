@@ -7,10 +7,13 @@ import PortalChip, { dateOf } from '../../components/PortalStatus.jsx'
 export default function PortalHome() {
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
+  const [canChangeBank, setCanChangeBank] = useState(false)
 
   useEffect(() => {
     let alive = true
     api.portalRuns().then((r) => alive && setRuns(r)).catch((e) => alive && setError(e.message))
+    // Only a vendor with an approved record can ask for a bank change. If this fails, the link is simply left out.
+    api.portalBankRecord().then((r) => alive && setCanChangeBank(!!r.approved)).catch(() => null)
     return () => { alive = false }
   }, [])
 
@@ -26,6 +29,13 @@ export default function PortalHome() {
         <section className="panel notice">
           <p className="lede">You haven't added your company yet. It takes about five minutes.</p>
           <Link className="button primary" to="/portal/new">Add your company</Link>
+        </section>
+      )}
+      {canChangeBank && (
+        <section className="panel notice bank-link" aria-labelledby="bank-link-title">
+          <h2 id="bank-link-title">Bank details</h2>
+          <p className="lede">Moving to a new bank account? Ask us to change where we pay you. Two people on our team check every change.</p>
+          <Link className="button" to="/portal/bank-change">Change bank details</Link>
         </section>
       )}
       {runs?.length > 0 && (

@@ -9,6 +9,8 @@ import Login from './pages/Login.jsx'
 import Users from './pages/Users.jsx'
 import { can, isVendor, RequireRole, RequireVendor, useAuth } from './auth.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import BankChanges, { BankChangeDetail } from './pages/BankChanges.jsx'
+import BankChange from './pages/portal/BankChange.jsx'
 import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
 import Run from './pages/Run.jsx'
@@ -16,6 +18,8 @@ import Run from './pages/Run.jsx'
 const LINKS = [
   { to: '/', label: 'Dashboard', end: true,
     icon: <path d="M4 13h6V4H4zm10 7h6v-9h-6zM4 20h6v-4H4zm10-11h6V4h-6z" /> },
+  { to: '/bank-changes', label: 'Bank changes',
+    icon: <path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" /> },
   { to: '/models', label: 'Models',
     icon: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zm0 0v18M4 7.5l8 4.5 8-4.5" /> },
   { to: '/new', label: 'New submission', cta: true,
@@ -114,10 +118,13 @@ export default function App() {
           <Route path="/signup" element={<Signup />} />
           <Route path="/portal" element={<RequireVendor><PortalHome /></RequireVendor>} />
           <Route path="/portal/new" element={<RequireVendor><PortalNew /></RequireVendor>} />
+          <Route path="/portal/bank-change" element={<RequireVendor><BankChange /></RequireVendor>} />
           <Route path="/portal/runs/:id" element={<RequireVendor><PortalRun /></RequireVendor>} />
           <Route path="/" element={<Guarded min="viewer"><Dashboard /></Guarded>} />
           <Route path="/new" element={<Guarded min="reviewer"><NewRun /></Guarded>} />
           <Route path="/runs/:id" element={<Guarded min="viewer"><Run /></Guarded>} />
+          <Route path="/bank-changes" element={<Guarded min="viewer"><BankChanges /></Guarded>} />
+          <Route path="/bank-changes/:id" element={<Guarded min="viewer"><BankChangeDetail /></Guarded>} />
           <Route path="/models" element={<Guarded min="viewer"><Models /></Guarded>} />
           <Route path="/users" element={<Guarded min="admin"><Users /></Guarded>} />
           <Route path="/account" element={<Guarded min="viewer" allowVendor><Account /></Guarded>} />
