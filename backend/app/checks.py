@@ -586,9 +586,13 @@ EXTERNAL_NAMES = {"vies": "EU VIES", "companies_house": "Companies House", "glei
 ACTIVE_STATUS = {"companies_house": {"active"}, "gleif": {"issued"}}  # VIES and IFSC give no status
 
 
-def check_external(ctx: Ctx, verdicts: list) -> list[dict]:
+SAMPLE_EXTERNAL_REASON = "Sample data — not checked against outside services."
+
+
+def check_external(ctx: Ctx, verdicts: list, *, sample: bool = False) -> list[dict]:
     """What the free official services said about the vendor's identifiers. They only report facts: a row is
-    passed, review or skipped, never a blocker or a request to the vendor (so the vendor is never told)."""
+    passed, review or skipped, never a blocker or a request to the vendor (so the vendor is never told).
+    A sample run's made-up identifiers are never sent: one skipped row per service it would have used."""
     from app import verify
 
     c = Checks("risk")
@@ -598,7 +602,9 @@ def check_external(ctx: Ctx, verdicts: list) -> list[dict]:
     for v in verdicts:
         service = EXTERNAL_NAMES[v.service]
         check_id, title = f"external:{v.service}", f"{service} check"
-        if v.outcome == "unknown":
+        if sample:
+            c.skip(check_id, title, SAMPLE_EXTERNAL_REASON)
+        elif v.outcome == "unknown":
             c.review(check_id, title, f"We couldn't reach {service} just now. A reviewer should check it by hand.",
                      key=v.key)
         elif v.outcome == "not_found":

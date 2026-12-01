@@ -24,10 +24,11 @@ The core rule stays the same: readers and look-ups report facts, **rules decide*
 - Only the identifier leaves the server. No name, email or account number is sent.
 - Cache for 24 hours. An `unknown` answer is never cached, so a short outage is not remembered.
 - Each call has a 5 second timeout and one retry. At most 4 calls run at once, and a call waits at most 2 seconds for a free slot. After that the answer is `unknown`, so a slow service cannot stall a run.
-- `VO_VERIFIERS` is `off`, `live` or `fake`. If it is not set, it is `off` when `VO_LLM=off` and `live` otherwise. Tests and CI never call a real service: they use `fake` or `off`. A separate test group (`-m live`) calls the real services, and only when `VO_LIVE_TESTS=1`.
+- `VO_VERIFIERS` is `off`, `live` or `fake`. A value that is set wins. Empty or unset means the app chooses: `off` when `VO_LLM=off`, `fake` in demo mode (`VO_DEMO_USERS=1`), `live` otherwise. Docker Compose passes it empty (Ruling BN).
+- Runs of the built-in samples (source `sample:…`, and resubmissions that go back to one) never call outside services, in any mode. Their IDs are made up. Each service the form would use gives one skipped row: "Sample data — not checked against outside services." Real vendor submissions in `live` mode are checked (Ruling BN). Tests and CI never call a real service: they use `fake` or `off`. A separate test group (`-m live`) calls the real services, and only when `VO_LIVE_TESTS=1`.
 - The form has two new optional fields: the UK company number (UK vendors only) and the LEI. A badly formed one gives a fixable format row, and is not looked up (Ruling BC). Both are capped at 64 characters (Ruling BD).
 - Admins see an "Outside checks" table on the Models page: the latest answer for each service, and when.
-- The Companies House key is a **network secret**. The network proxy adds it to the request, so the code sends no key and holds none. The service wants HTTP Basic: the key as the user name and an empty password. When the key is in the wrong format, the service answers 400 and the check shows "unknown" and goes to a person. Nothing breaks. To fix it, save the key again in the environment's network secrets for `api.company-information.service.gov.uk` as a Basic credential (user name: the key, password: empty).
+- The Companies House key is a **network secret**. The network proxy adds it to the request, so the code sends no key and holds none. The service wants HTTP Basic: the key as the user name and an empty password. When the key is in the wrong format, the service answers 400 and the check shows "unknown" and goes to a person. Nothing breaks. If Companies House shows "couldn't check", re-save the key as HTTP Basic (key as user name, empty password) for `api.company-information.service.gov.uk`.
 
 **2. Drafts.** A vendor's half-filled form is saved on the server two seconds after they stop typing.
 - Form values only. No files, and nothing is stored in the browser.
@@ -40,7 +41,7 @@ The core rule stays the same: readers and look-ups report facts, **rules decide*
 - Anyone may reject, including the first approver, because a rejection never moves money (Ruling BJ).
 - **The old bank stays in use until the change is applied.** A request that is stuck, rejected or never confirmed changes nothing.
 - When the second reviewer confirms, the app re-checks, inside the same transaction, that the account is not now used by another vendor and that the vendor is still active. If not, it refuses with 409 and the request stays waiting (Ruling BH).
-- Limits: 1 open request for each vendor record (the database itself enforces this), and 3 requests a day for each vendor.
+- Limits: 1 open request for each vendor record (the database itself enforces this), and 3 requests a day per vendor account.
 - Emails go only to the contact already held on the vendor record, never to an address in the request.
 - Account numbers are masked to the last 4 characters in the screens, the messages and the check reasons, whatever their length (Ruling BI).
 - A new request from the vendor replaces their own request that was waiting for them (Ruling BF).
@@ -75,7 +76,8 @@ The core rule stays the same: readers and look-ups report facts, **rules decide*
 
 ## Consequences
 
-- With the services off or unreachable, every outside row says "couldn't check" and the run goes to a person. The app still works, and decisions for the nine sample scenarios do not change.
+- With a service unreachable, a real submission's outside row says "couldn't check" and that run goes to a person, so in `live` mode an outage **does** change real decisions (approved becomes pending, never rejected). The app still works. The nine sample scenarios give the same decisions with the checks off, fake or live, because samples are never sent out (tested with every service answering 404).
+- A real site must run `python -m scripts.send_reminders` daily and must keep `VO_DEMO_USERS` off: demo accounts are shared, and demo mode switches the outside checks to made-up answers.
 - A deployment needs a daily cron line, or reminders are never sent.
 - Insurance renewal is manual by email for now.
 - The in-flight file counter is per process, so run one app process (one uvicorn worker).

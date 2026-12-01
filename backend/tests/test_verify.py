@@ -44,6 +44,25 @@ def test_mode_defaults(monkeypatch):
     assert verify.mode() == "fake"
 
 
+def test_mode_auto_order(monkeypatch):
+    """An explicit VO_VERIFIERS wins; empty means unset; then off with VO_LLM=off, fake in demo mode, else live."""
+    monkeypatch.setenv("VO_VERIFIERS", "")  # docker-compose passes ${VO_VERIFIERS:-}: empty is "choose for me"
+    monkeypatch.delenv("VO_DEMO_USERS", raising=False)
+    monkeypatch.setenv("VO_LLM", "off")
+    assert verify.mode() == "off"
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    assert verify.mode() == "off"  # no LLM means a test or offline run: still off
+    monkeypatch.setenv("VO_LLM", "gemini")
+    assert verify.mode() == "fake"
+    monkeypatch.setenv("VO_VERIFIERS", "  ")
+    assert verify.mode() == "fake"
+    monkeypatch.setenv("VO_DEMO_USERS", "0")
+    assert verify.mode() == "live"
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    monkeypatch.setenv("VO_VERIFIERS", "live")
+    assert verify.mode() == "live"
+
+
 def test_off_mode_makes_no_calls(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "off")
 

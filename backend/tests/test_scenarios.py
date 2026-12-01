@@ -2,16 +2,32 @@
 
 import json
 
+import httpx
 import pytest
 
 from app import db, pipeline, samples, scan
 from app.main import _merge, _submission
 
 
-@pytest.fixture(autouse=True)
-def verifiers_off(monkeypatch):
-    """The decisions below are the ones the rules give without the outside checks (see test_external_checks.py)."""
-    monkeypatch.setenv("VO_VERIFIERS", "off")
+LIVE_CALLS: list[str] = []
+
+
+@pytest.fixture(autouse=True, params=["off", "live_404"])
+def verifiers(request, monkeypatch):
+    """Every scenario gives the same decision with the outside checks off and with them live (the compose
+    default) while every outside service answers 404: sample runs never call outside services."""
+    from app.verify import base
+
+    LIVE_CALLS.clear()
+    monkeypatch.setenv("VO_VERIFIERS", "live" if request.param == "live_404" else "off")
+
+    def answer_404(req):
+        LIVE_CALLS.append(str(req.url))
+        return httpx.Response(404)
+
+    monkeypatch.setattr(base, "new_client", lambda: httpx.Client(transport=httpx.MockTransport(answer_404)))
+    yield request.param
+    assert LIVE_CALLS == [], f"a sample run called an outside service: {LIVE_CALLS}"
 
 
 def run(name: str):
@@ -159,3 +175,22 @@ def test_every_stage_reports_start_and_end(name):
     done = [e["stage"] for e in events if e["state"] == "done" and e["stage"] in stages]
     assert done == stages
     assert events[-1]["stage"] == "complete"
+
+
+def test_a_sample_run_in_live_mode_skips_each_outside_check_with_a_plain_reason(verifiers):
+    _, result = run("01_happy_india")
+    external = {c["id"]: c for c in result["checks"] if c["id"].startswith("external:")}
+    if verifiers == "off":
+        assert external == {}
+        return
+    assert set(external) == {"external:ifsc"}
+    assert external["external:ifsc"]["result"] == "skipped"
+    assert external["external:ifsc"]["reason"] == "Sample data — not checked against outside services."
+    assert result["decision"]["status"] == "approved"
+
+
+def test_a_resubmitted_sample_is_still_sample_data(verifiers):
+    run_id, _ = run("07_edge_wrong_document")
+    _, second = resubmit("07_edge_wrong_document", run_id)
+    external = [c for c in second["checks"] if c["id"].startswith("external:")]
+    assert all(c["result"] == "skipped" for c in external)

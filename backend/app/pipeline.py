@@ -219,9 +219,27 @@ def execute(run_id: str) -> None:
         db.audit(run_id, "run_failed", error=str(error))
 
 
-def fetch_verdicts(sub: dict) -> list[verify.Verdict]:
+SAMPLE_PREFIX = "sample:"
+
+
+def is_sample_run(c, row) -> bool:
+    """A run of a built-in sample, or a resubmission that goes back to one. Its identifiers are made up, so
+    they are never sent to outside services (the real ones would not know them and the run would stall)."""
+    seen = set()
+    while row is not None and row["id"] not in seen:
+        if (row["source"] or "").startswith(SAMPLE_PREFIX):
+            return True
+        if not row["parent_id"]:
+            return False
+        seen.add(row["id"])
+        row = c.execute("SELECT id, source, parent_id FROM runs WHERE id = ?", (row["parent_id"],)).fetchone()
+    return False
+
+
+def fetch_verdicts(sub: dict, *, sample: bool = False) -> list[verify.Verdict]:
     """Ask the free official services about the identifiers on the form. Only a key that passes our own
-    format check is sent. A service that fails is one `unknown` answer, never an error for the run."""
+    format check is sent. A service that fails is one `unknown` answer, never an error for the run.
+    For sample data nothing is sent: each service the form would use gets a placeholder answer."""
     if verify.mode() == "off":
         return []
     company, country = sub.get("company") or {}, (sub.get("company") or {}).get("country")
@@ -246,6 +264,8 @@ def fetch_verdicts(sub: dict) -> list[verify.Verdict]:
         value, problem = ids.validate_ifsc(ifsc)
         if not problem:
             wanted.append(("ifsc", value))
+    if sample:
+        return [verify.Verdict(service, key, "unknown", detail={"reason": "sample data"}) for service, key in wanted]
     out = []
     for service, key in wanted:
         try:
@@ -315,7 +335,8 @@ def _execute(run_id: str) -> None:
     def risk_stage():
         nonlocal risk_score
         items = rules.check_risk(ctx)
-        items.extend(rules.check_external(ctx, fetch_verdicts(sub)))
+        sample = is_sample_run(c, row)
+        items.extend(rules.check_external(ctx, fetch_verdicts(sub, sample=sample), sample=sample))
         risk_score = risk.score(sub, ctx.docs, run_id, ctx.today)
         if risk_score and risk_score["band"] == "high":
             items.append({"id": "risk_score", "stage": "risk", "title": "Risk score", "result": "warning",

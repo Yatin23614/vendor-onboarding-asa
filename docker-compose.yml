@@ -28,7 +28,8 @@ x-app: &app
     # The address vendors open (links in their messages) and the procurement team's email shown to them.
     VO_PUBLIC_URL: ${VO_PUBLIC_URL:-http://localhost:8000}
     # Free official look-ups (VIES, Companies House, GLEIF, IFSC): live, fake or off (README, Outside checks).
-    VO_VERIFIERS: ${VO_VERIFIERS:-live}
+    # Empty = the app chooses: fake in demo mode, live on a real site. Sample runs are never sent out.
+    VO_VERIFIERS: ${VO_VERIFIERS:-}
     VO_PROCUREMENT_CONTACT: ${VO_PROCUREMENT_CONTACT:-procurement@example.test}
 
 services:

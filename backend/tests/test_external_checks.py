@@ -203,7 +203,9 @@ def test_fetch_verdicts_is_empty_when_off(monkeypatch):
 
 # ---------------------------------------------------------------- whole runs
 
-def run_sample(name, patch=None):
+def run_sample(name, patch=None, source="form"):
+    """A sample's documents sent as a real vendor submission (source "form"), so the outside checks run.
+    With source "sample:..." they never do (see test_scenarios.py)."""
     data, files = samples.load(name)
     for path, value in (patch or {}).items():
         node = data
@@ -211,7 +213,7 @@ def run_sample(name, patch=None):
         for p in parents:
             node = node.setdefault(p, {})
         node[last] = value
-    run_id = pipeline.create_run(_submission(data), files, source=f"sample:{name}", background=False)
+    run_id = pipeline.create_run(_submission(data), files, source=source.format(name=name), background=False)
     row = db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     assert row["status"] != "error"
     return json.loads(row["result"])
@@ -219,6 +221,20 @@ def run_sample(name, patch=None):
 
 def external(result):
     return {c["id"]: c for c in result["checks"] if c["id"].startswith("external:")}
+
+
+def test_a_sample_run_is_never_sent_out_even_in_fake_mode(monkeypatch):
+    monkeypatch.setenv("VO_VERIFIERS", "fake")
+
+    def boom(*a, **k):
+        raise AssertionError("a sample run called a verifier")
+
+    monkeypatch.setattr(verify, "lookup", boom)
+    result = run_sample("02_happy_germany_scanned", source="sample:{name}")
+    rows = external(result)
+    assert rows and all(r["result"] == "skipped" for r in rows.values())
+    assert rows["external:vies"]["reason"] == rules.SAMPLE_EXTERNAL_REASON
+    assert result["decision"]["status"] == "approved"
 
 
 def test_a_run_in_fake_mode_has_an_external_row(monkeypatch):

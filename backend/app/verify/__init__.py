@@ -1,7 +1,9 @@
 """Free official checks on business identifiers: EU VIES, Companies House, GLEIF and the IFSC directory.
 
 `lookup()` checks the cache, calls the service and stores the answer unless it is `unknown`.
-VO_VERIFIERS is off | live | fake; by default off when VO_LLM=off, otherwise live.
+VO_VERIFIERS is off | live | fake. Empty or unset means "choose": off when VO_LLM=off, fake in demo mode
+(VO_DEMO_USERS=1), otherwise live. Runs of the built-in samples never call outside services in any mode
+(see pipeline.is_sample_run).
 """
 
 import datetime
@@ -20,7 +22,9 @@ def mode() -> str:
     value = os.environ.get("VO_VERIFIERS", "").strip().lower()
     if value in ("off", "live", "fake"):
         return value
-    return "off" if os.environ.get("VO_LLM", "").strip().lower() == "off" else "live"
+    if os.environ.get("VO_LLM", "").strip().lower() == "off":
+        return "off"
+    return "fake" if os.environ.get("VO_DEMO_USERS", "").strip() == "1" else "live"
 
 
 def _remember(verdict: Verdict) -> None:
