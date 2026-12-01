@@ -180,3 +180,24 @@ def test_signup_refuses_demo_emails_outside_demo_mode(api, monkeypatch):
     assert response.status_code == 409
     assert response.json()["detail"] == "An account with this email already exists. Sign in instead."
     assert auth.find_user("vendor@example.test") is None
+
+
+def test_422_bodies_do_not_echo_what_was_sent(api):
+    secret = "s3cret-" + "p" * 293
+    assert len(secret) == 300
+    for path, body in [("/api/auth/signup", _body(password=secret)),
+                       ("/api/auth/login", {"email": "a@example.test", "password": secret})]:
+        response = api.post(path, json=body)
+        assert response.status_code == 422
+        assert secret not in response.text and "s3cret" not in response.text
+        detail = response.json()["detail"]
+        assert detail and all(set(e) <= {"loc", "msg", "type"} and e["msg"] for e in detail)
+
+
+def test_length_errors_are_not_counted_but_bad_characters_and_emails_are(api):
+    for _ in range(3):
+        assert api.post("/api/auth/signup", json=_body(password="p" * 300)).status_code == 422
+    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 0
+    api.post("/api/auth/signup", json=_body(name="a\x00"))
+    api.post("/api/auth/signup", json=_body(email="nobody"))
+    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 2

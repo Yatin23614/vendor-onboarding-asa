@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
@@ -30,6 +31,14 @@ async def lifespan(_app):
 
 # No published API docs: they would list every route to anyone (tests read app.openapi() directly).
 app = FastAPI(title="Vendor onboarding", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's 422 body, without what the person sent: each error keeps only loc, msg and type.
+    (The default carries `input`, so a too-long password would be echoed back and end up in logs and proxies.)"""
+    return JSONResponse({"detail": [{k: e[k] for k in ("loc", "msg", "type") if k in e} for e in error.errors()]},
+                        status_code=422)
 app.include_router(auth_api.router)
 app.include_router(auth_api.users_router)
 
