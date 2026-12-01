@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS vendors (
     bank_key TEXT NOT NULL,
     status TEXT NOT NULL,
     onboarded_at TEXT NOT NULL,
-    run_id TEXT
+    run_id TEXT,
+    bank TEXT                          -- JSON of the bank fields in use (NULL: read them from the approved run)
 );
 CREATE TABLE IF NOT EXISTS outbox (
     id {serial},
@@ -131,6 +132,28 @@ CREATE TABLE IF NOT EXISTS drafts (
     data TEXT NOT NULL,                -- form values as JSON, at most 32 KB, never files
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS bank_changes (
+    id TEXT PRIMARY KEY,               -- BC-XXXXXXXX
+    vendor_id TEXT NOT NULL,
+    owner_user_id INTEGER NOT NULL,    -- the vendor account that asked
+    bank TEXT NOT NULL,                -- JSON of the new bank fields
+    document_key TEXT,                 -- the bank letter in the file store
+    checks TEXT NOT NULL,              -- JSON list of check rows (checks.check_bank_change)
+    status TEXT NOT NULL,              -- blocked | needs_vendor | awaiting_first | awaiting_second | applied | rejected
+    first_by INTEGER,
+    first_at TEXT,
+    called_vendor INTEGER,
+    second_by INTEGER,
+    second_at TEXT,
+    rejected_by INTEGER,
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bank_changes_owner ON bank_changes(owner_user_id, created_at);
+CREATE INDEX IF NOT EXISTS bank_changes_status ON bank_changes(status, created_at);
+-- At most one open request per vendor record, held by the database itself (two requests sent at once).
+CREATE UNIQUE INDEX IF NOT EXISTS bank_changes_one_open ON bank_changes(vendor_id)
+    WHERE status IN ('needs_vendor', 'awaiting_first', 'awaiting_second');
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions
@@ -289,6 +312,7 @@ def _connect_sqlite(path: str):
             _add_missing_user_columns(c, {r[1] for r in c.execute("PRAGMA table_info(users)")})
             _add_missing_owner_column(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")})
             _add_missing_purpose_column(c, {r[1] for r in c.execute("PRAGMA table_info(llm_calls)")})
+            _add_missing_vendor_bank_column(c, {r[1] for r in c.execute("PRAGMA table_info(vendors)")})
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
             _seed_vendor_master(c)
@@ -315,6 +339,9 @@ def _connect_postgres(dsn: str):
                 _add_missing_purpose_column(c, {r["column_name"] for r in c.execute(
                     "SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema = current_schema() AND table_name = 'llm_calls'").fetchall()})
+                _add_missing_vendor_bank_column(c, {r["column_name"] for r in c.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() AND table_name = 'vendors'").fetchall()})
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
                 _seed_vendor_master(c)
@@ -366,6 +393,13 @@ def _add_missing_purpose_column(c, columns: set) -> None:
     """llm_calls tables made before Pip (both stores; scripts.migrate runs this too)."""
     if "purpose" not in columns:
         c.execute("ALTER TABLE llm_calls ADD COLUMN purpose TEXT NOT NULL DEFAULT 'extract'")
+
+
+def _add_missing_vendor_bank_column(c, columns: set) -> None:
+    """Vendors tables made before bank-detail changes (both stores; scripts.migrate runs this too). Old rows keep
+    NULL: their bank is read from the approved run's submission when needed (bank_changes.vendor_bank)."""
+    if "bank" not in columns:
+        c.execute("ALTER TABLE vendors ADD COLUMN bank TEXT")
 
 
 def _add_missing_owner_column(c, columns: set) -> None:

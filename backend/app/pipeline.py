@@ -96,7 +96,10 @@ def _busy(key: str) -> bool:
 
 
 def _referenced(key: str) -> bool:
-    return db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] != 0
+    """A document row or a bank-change request uses the file (both keep uploads by the same content key)."""
+    c = db.conn()
+    return (c.execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] != 0
+            or c.execute("SELECT COUNT(*) FROM bank_changes WHERE document_key = ?", (key,)).fetchone()[0] != 0)
 
 
 def _remove_unreferenced(keys: list[str]) -> None:

@@ -161,9 +161,8 @@ def insurance_reason(sub: dict) -> str:
     return f"expected spend is over ${INSURANCE_SPEND_USD:,}"
 
 
-def check_completeness(ctx: Ctx) -> list[dict]:
-    c = Checks("completeness")
-    missing = [p for p in required_fields(ctx.sub) if not get(ctx.sub, p)]
+def _check_required(c: Checks, sub: dict, paths: list[str]):
+    missing = [p for p in paths if not get(sub, p)]
     if missing:
         labels = [FIELD_LABELS.get(p, p) for p in missing]
         c.fix("required_fields", "All required fields filled in",
@@ -171,6 +170,11 @@ def check_completeness(ctx: Ctx) -> list[dict]:
               "Please fill in: " + ", ".join(labels) + ".", missing=missing)
     else:
         c.ok("required_fields", "All required fields filled in")
+
+
+def check_completeness(ctx: Ctx) -> list[dict]:
+    c = Checks("completeness")
+    _check_required(c, ctx.sub, required_fields(ctx.sub))
 
     for doc_type in required_documents(ctx.sub):
         title = f"{DOC_LABELS[doc_type]} attached"
@@ -433,8 +437,19 @@ def check_cross(ctx: Ctx) -> list[dict]:
         _check_bank_holder(c, ctx, bank_doc.get("account_holder"), "the bank letter", "holder:bank_letter")
         _check_bank_letter_matches(c, ctx, bank_doc)
 
-    bank_country = (get(sub, "bank.bank_country") or "").upper() or None
-    iban = get(sub, "bank.iban")
+    _check_bank_country(c, ctx)
+
+    if ins_doc:
+        _name_check(c, "name:insurance_certificate", "Insured name matches form", ins_doc.get("insured_name"),
+                    legal, "the insurance certificate",
+                    "The insurance certificate is not in your company's name. Please upload a certificate that "
+                    "names your company as the insured.")
+    return c.items
+
+
+def _check_bank_country(c: Checks, ctx: Ctx):
+    bank_country = (get(ctx.sub, "bank.bank_country") or "").upper() or None
+    iban = get(ctx.sub, "bank.iban")
     if iban:
         bank_country = ids._clean(iban)[:2]
     if bank_country and ctx.country and bank_country != ctx.country:
@@ -444,13 +459,6 @@ def check_cross(ctx: Ctx) -> list[dict]:
                  "payment-fraud pattern, so a reviewer should confirm why.", bank_country=bank_country)
     elif bank_country:
         c.ok("bank_country", "Bank account is in the vendor's country")
-
-    if ins_doc:
-        _name_check(c, "name:insurance_certificate", "Insured name matches form", ins_doc.get("insured_name"),
-                    legal, "the insurance certificate",
-                    "The insurance certificate is not in your company's name. Please upload a certificate that "
-                    "names your company as the insured.")
-    return c.items
 
 
 def _check_india(c: Checks, ctx: Ctx):
@@ -531,6 +539,37 @@ def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):
                  differences=differences)
     else:
         c.ok("bank_letter_details", title)
+
+
+# ---------------------------------------------------------------- bank-detail changes
+
+def check_bank_change(bank: dict, country: str, letter_fields: dict, verdicts, *, sub: dict | None = None,
+                      conn=None) -> list[dict]:
+    """A request to change an approved vendor's bank details, under the same rules as onboarding: the bank fields
+    the country needs, their formats, the account holder (form and letter), the letter's details and date, the
+    bank's country, sanctions screening of the holder, an account another vendor already uses, and the IFSC
+    directory's answer (`verdicts`). `sub` is the vendor's approved submission (its name, type and contact);
+    its bank is replaced by `bank`. The same check ids as onboarding, so reviewers read the same rows."""
+    base = dict(sub or {})
+    company = {**(base.get("company") or {}), "country": country}
+    ctx = Ctx(sub={**base, "company": company, "bank": dict(bank)},
+              docs={"bank_letter": {"id": None, "filename": "bank letter",
+                                    "extraction": {"detected_type": "bank_letter", "fields": letter_fields or {}}}},
+              conn=conn)
+    c = Checks("bank_change")
+    _check_required(c, ctx.sub, [p for p in required_fields(ctx.sub) if p.startswith("bank.")])
+    _check_bank_formats(c, ctx.sub, country)
+    _check_bank_holder(c, ctx, get(ctx.sub, "bank.account_holder"), "the form", "holder:form")
+    if letter_fields:
+        _check_bank_holder(c, ctx, letter_fields.get("account_holder"), "the bank letter", "holder:bank_letter")
+        _check_bank_letter_matches(c, ctx, letter_fields)
+    _check_bank_letter_date(c, letter_fields or {}, ctx.today)
+    _check_bank_country(c, ctx)
+    _screen_sanctions(c, "account holder", get(ctx.sub, "bank.account_holder"))
+    if conn is not None:
+        _check_shared_bank(c, ctx)
+    c.items.extend(check_external(ctx, [v for v in verdicts or [] if v.service == "ifsc"]))
+    return c.items
 
 
 # ---------------------------------------------------------------- registry and risk
@@ -618,8 +657,12 @@ def check_registry(ctx: Ctx) -> list[dict]:
                         registry_name=record["legal_name"])
 
     for who, name in (("vendor", legal), ("account holder", get(ctx.sub, "bank.account_holder"))):
-        if not name:
-            continue
+        _screen_sanctions(c, who, name)
+    return c.items
+
+
+def _screen_sanctions(c: Checks, who: str, name: str | None):
+    if name:
         hit = registry.screen_sanctions(name)
         check_id = f"sanctions:{who.replace(' ', '_')}"
         title = f"Sanctions screening ({who})"
@@ -633,11 +676,10 @@ def check_registry(ctx: Ctx) -> list[dict]:
             c.review(check_id, title, f"'{name}' is similar to '{hit[1]['name']}' on the {hit[1]['list']} watch "
                                       "list. Probably a different party; a compliance reviewer must clear it.",
                      list=hit[1]["list"])
-    return c.items
 
 
 def _check_vendor_master(c: Checks, ctx: Ctx):
-    legal, country, tax_id = ctx.legal_name, ctx.country, get(ctx.sub, "tax.tax_id")
+    tax_id = get(ctx.sub, "tax.tax_id")
     same_tax = registry.vendors_with_tax_id(ctx.conn, tax_id) if tax_id else []
     if same_tax:
         existing = same_tax[0]
@@ -647,8 +689,12 @@ def _check_vendor_master(c: Checks, ctx: Ctx):
                 "update the existing vendor instead.", existing=existing["id"])
     else:
         c.ok("duplicate_vendor", "Not already a vendor")
+    _check_shared_bank(c, ctx)
 
-    key = registry.bank_key(ctx.sub.get("bank") or {}, country)
+
+def _check_shared_bank(c: Checks, ctx: Ctx):
+    legal = ctx.legal_name
+    key = registry.bank_key(ctx.sub.get("bank") or {}, ctx.country)
     shared = [v for v in registry.vendors_with_bank(ctx.conn, key)
               if names.compare(v["legal_name"], legal) != "same"]
     if shared:
@@ -661,10 +707,10 @@ def _check_vendor_master(c: Checks, ctx: Ctx):
         c.ok("shared_bank_account", "Bank account not used by another vendor")
 
 
-def _check_dates(c: Checks, ctx: Ctx):
-    letter = _date(ctx.fields("bank_letter").get("letter_date"))
+def _check_bank_letter_date(c: Checks, letter_fields: dict, today: datetime.date):
+    letter = _date(letter_fields.get("letter_date"))
     if letter:
-        age = (ctx.today - letter).days
+        age = (today - letter).days
         if age > BANK_LETTER_MAX_AGE_DAYS:
             c.fix("bank_letter_date", "Bank letter is recent",
                   f"The bank letter is dated {letter.isoformat()}, {age} days ago (limit {BANK_LETTER_MAX_AGE_DAYS}).",
@@ -674,6 +720,10 @@ def _check_dates(c: Checks, ctx: Ctx):
                      f"The bank letter is dated in the future ({letter.isoformat()}). Possibly altered.")
         else:
             c.ok("bank_letter_date", "Bank letter is recent", date=letter.isoformat())
+
+
+def _check_dates(c: Checks, ctx: Ctx):
+    _check_bank_letter_date(c, ctx.fields("bank_letter"), ctx.today)
 
     if "insurance_certificate" in ctx.docs and ctx.fields("insurance_certificate"):
         expiry = _date(ctx.fields("insurance_certificate").get("expiry_date"))

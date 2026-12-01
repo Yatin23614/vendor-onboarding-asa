@@ -9,18 +9,25 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
           ("POST", "/api/runs", "reviewer"), ("POST", "/api/runs/R-X/resubmit", "reviewer"),
           ("POST", "/api/runs/R-X/resubmit-sample", "reviewer"),
           ("POST", "/api/runs/R-X/review", "reviewer"), ("GET", "/api/audit/verify", "admin"),
-          ("GET", "/api/models", "viewer"), ("GET", "/api/verifiers", "admin"), ("GET", "/api/documents/x", "viewer")]
+          ("GET", "/api/models", "viewer"), ("GET", "/api/verifiers", "admin"), ("GET", "/api/documents/x", "viewer"),
+          ("GET", "/api/bank-changes", "viewer"), ("GET", "/api/bank-changes/x", "viewer"),
+          ("GET", "/api/bank-changes/x/letter", "viewer"), ("POST", "/api/bank-changes/x/approve", "reviewer"),
+          ("POST", "/api/bank-changes/x/confirm", "reviewer"), ("POST", "/api/bank-changes/x/reject", "reviewer")]
 # The portal is for vendors only: staff roles are refused, and a vendor is allowed.
 PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),
                  ("POST", "/api/portal/runs/R-X/resubmit"), ("GET", "/api/portal/contact"),
-                 ("GET", "/api/portal/draft"), ("PUT", "/api/portal/draft"), ("DELETE", "/api/portal/draft")]
+                 ("GET", "/api/portal/draft"), ("PUT", "/api/portal/draft"), ("DELETE", "/api/portal/draft"),
+                 ("GET", "/api/portal/bank-changes"), ("POST", "/api/portal/bank-changes"),
+                 ("GET", "/api/portal/bank-changes/x")]
 # Pip answers any signed-in account (vendor and staff alike): signed out is 401, a missing CSRF header is 403.
 PET_ROUTES = [("POST", "/api/pet/hint"), ("POST", "/api/pet/ask")]
 PET_BODIES = {"/api/pet/hint": {"step": "tax", "form": {}},
               "/api/pet/ask": {"question": "what is a gstin", "step": "tax"}}
 # /api/users is checked in test_users_api.py
 ROLES = ("viewer", "reviewer", "admin")
-BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"}}
+BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"},
+          "/api/bank-changes/x/approve": {"called_vendor": True, "note": "called them"},
+          "/api/bank-changes/x/reject": {"note": "not confirmed"}}
 OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo"),
         ("POST", "/api/auth/signup")}
 ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/", "/api/pet/")
@@ -109,7 +116,7 @@ def test_every_change_needs_at_least_a_reviewer(as_role):
         response = viewer.request(method, path, json=BODIES.get(path))
         assert response.status_code == 403, (method, path, response.status_code)
         assert response.json()["detail"] == "Your role can't do this", (method, path)
-    assert checked >= 8  # runs: sample, form, resubmit x2, review; users: add, change, password
+    assert checked >= 11  # runs: sample, form, resubmit x2, review; users: add, change, password; bank changes
 
 
 def test_no_api_docs_are_published(api):

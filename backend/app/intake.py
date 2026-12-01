@@ -16,32 +16,48 @@ TOO_LARGE = upload_guard.TOO_LARGE
 CHUNK = 64 * 1024
 
 
-async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
-    form = await request.form()
-    raw = form.get("submission") or "{}"
+def json_field(form, name: str) -> dict:
+    """A JSON text field of a form, at most 64 KB. A missing field is an empty object."""
+    raw = form.get(name) or "{}"
     if not isinstance(raw, str):
-        raise HTTPException(422, "submission must be JSON")
+        raise HTTPException(422, f"{name} must be JSON")
     if len(raw.encode()) > MAX_FIELD_BYTES:
         raise HTTPException(413, TOO_LARGE)
     try:
         data = json.loads(raw)
     except ValueError:
-        raise HTTPException(422, "submission must be JSON")
+        raise HTTPException(422, f"{name} must be JSON")
+    if not isinstance(data, dict):
+        raise HTTPException(422, f"{name} must be JSON")
+    return data
+
+
+async def read_pdf(form, name: str) -> tuple[str, bytes] | None:
+    """The upload in field `name` as (filename, bytes), or None if none was sent. At most 10 MB, and a PDF."""
+    upload = form.get(name)
+    if not (isinstance(upload, UploadFile) and upload.filename):
+        return None
+    content = b""
+    while len(content) <= MAX_FILE_BYTES:  # in chunks: stops one byte past the cap
+        chunk = await upload.read(min(CHUNK, MAX_FILE_BYTES + 1 - len(content)))
+        if not chunk:
+            break
+        content += chunk
+    if len(content) > MAX_FILE_BYTES:
+        raise HTTPException(413, TOO_LARGE)
+    if not content.startswith(b"%PDF"):
+        raise HTTPException(422, f"{upload.filename} is not a PDF")
+    return upload.filename, content
+
+
+async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
+    form = await request.form()
+    data = json_field(form, "submission")
     files = {}
     for doc_type in DOC_LABELS:
-        upload = form.get(doc_type)
-        if isinstance(upload, UploadFile) and upload.filename:
-            content = b""
-            while len(content) <= MAX_FILE_BYTES:  # in chunks: stops one byte past the cap
-                chunk = await upload.read(min(CHUNK, MAX_FILE_BYTES + 1 - len(content)))
-                if not chunk:
-                    break
-                content += chunk
-            if len(content) > MAX_FILE_BYTES:
-                raise HTTPException(413, TOO_LARGE)
-            if not content.startswith(b"%PDF"):
-                raise HTTPException(422, f"{upload.filename} is not a PDF")
-            files[doc_type] = (upload.filename, content)
+        found = await read_pdf(form, doc_type)
+        if found:
+            files[doc_type] = found
     return data, files
 
 

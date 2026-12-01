@@ -17,7 +17,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing, verify
+from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing, verify
 from app import checks as rules
 from app.pet.api import pet_router
 from app.security import SecurityHeaders
@@ -405,6 +405,71 @@ def _risk_drift(card, live: list[dict]) -> dict:
 @app.get("/api/vendors", dependencies=[Depends(auth.require_role("viewer"))])
 def vendors():
     return [dict(r) for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
+
+
+# ------------------------------------------------------------------ bank-detail changes (two people approve)
+
+class BankApproveIn(BaseModel):
+    called_vendor: bool = False
+    note: str = Field(default="", max_length=1000)
+
+
+class BankRejectIn(BaseModel):
+    note: str = Field(min_length=3, max_length=1000)
+
+
+@app.get("/api/bank-changes", dependencies=[Depends(auth.require_role("viewer"))])
+def bank_change_queue(status: str | None = None, limit: int = 200):
+    """Every request, newest first. Account numbers and IBANs are masked to their last 4 characters."""
+    return bank_changes.queue(status, limit)
+
+
+@app.get("/api/bank-changes/{change_id}", dependencies=[Depends(auth.require_role("viewer"))])
+def bank_change_detail(change_id: str):
+    try:
+        return bank_changes.staff_detail(change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
+
+
+@app.get("/api/bank-changes/{change_id}/letter", dependencies=[Depends(auth.require_role("viewer"))])
+def bank_change_letter(change_id: str):
+    try:
+        data = bank_changes.letter(change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{change_id}-bank-letter.pdf"'})
+
+
+@app.post("/api/bank-changes/{change_id}/approve")
+def bank_change_approve(change_id: str, body: BankApproveIn, user: dict = Depends(auth.require_role("reviewer"))):
+    if not body.called_vendor:
+        raise HTTPException(422, "Call the vendor on the phone number we already hold, and tick the box once "
+                                 "they have confirmed this change.")
+    try:
+        bank_changes.approve(change_id, user, body.note)
+        return bank_changes.staff_detail(change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
+
+
+@app.post("/api/bank-changes/{change_id}/confirm")
+def bank_change_confirm(change_id: str, user: dict = Depends(auth.require_role("reviewer"))):
+    try:
+        bank_changes.confirm(change_id, user)
+        return bank_changes.staff_detail(change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
+
+
+@app.post("/api/bank-changes/{change_id}/reject")
+def bank_change_reject(change_id: str, body: BankRejectIn, user: dict = Depends(auth.require_role("reviewer"))):
+    try:
+        bank_changes.reject(change_id, user, body.note)
+        return bank_changes.staff_detail(change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
 
 
 @app.get("/api/outbox", dependencies=[Depends(auth.require_role("viewer"))])

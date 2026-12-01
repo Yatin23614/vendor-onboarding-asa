@@ -6,8 +6,9 @@ status words and the emails already sent to the vendor: no checks, scores, stage
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
-from app import auth, db, drafts, intake, site
+from app import auth, bank_changes, db, drafts, intake, site
 
 router = APIRouter(prefix="/api/portal")
 
@@ -160,3 +161,34 @@ def put_draft(body: DraftIn, user: dict = Depends(auth.require_vendor)):
 def delete_draft(user: dict = Depends(auth.require_vendor)):
     drafts.delete(user["id"])
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ bank-detail changes
+
+@router.post("/bank-changes", status_code=201)
+async def request_bank_change(request: Request, user: dict = Depends(auth.require_vendor)):
+    """New bank fields (`bank`, JSON) and a bank letter (`bank_letter`, PDF) for the account's approved vendor
+    record. The answer is always "Received": what the checks found shows later, and never why."""
+    form = await request.form()
+    bank = bank_changes.parse_bank(intake.json_field(form, "bank"))
+    letter = await intake.read_pdf(form, "bank_letter")
+    if letter is None:
+        raise HTTPException(422, "Please attach a letter from your bank (PDF).")
+    try:
+        made = await run_in_threadpool(bank_changes.create, user, bank, letter)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
+    return {"id": made["id"], "status_word": bank_changes.RECEIVED}
+
+
+@router.get("/bank-changes")
+def list_bank_changes(user: dict = Depends(auth.require_vendor)):
+    return bank_changes.own(user)
+
+
+@router.get("/bank-changes/{change_id}")
+def get_bank_change(change_id: str, user: dict = Depends(auth.require_vendor)):
+    try:
+        return bank_changes.own(user, change_id)
+    except bank_changes.ERRORS as error:
+        raise bank_changes.http_error(error)
