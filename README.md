@@ -38,11 +38,12 @@ The two `-e` settings turn on the demo accounts over plain http, as Compose does
 
 ## Signing in
 
-Only procurement staff sign in. There are three roles, and each role can do everything the one before it can:
+Procurement staff sign in with one of three roles, and each role can do everything the one before it can. Vendors are a fourth, separate kind of account (see "Vendors and Pip" below):
 
 - **Viewer:** reads everything (dashboard, runs, documents, models). Changes nothing.
 - **Reviewer:** also submits vendors, sends corrections, and approves or rejects runs waiting on review.
 - **Admin:** also adds and manages users and verifies the audit trail.
+- **Vendor:** signs up on their own and sees only their own submissions.
 
 **Try it locally.** `docker compose up` turns on demo mode (`VO_DEMO_USERS=1`), with three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0` (see "Run it without Docker"). The demo accounts sign in only while demo mode is on: turn it off and they are refused, even if they are still in the database. Never use demo mode outside your own machine.
 
@@ -59,6 +60,20 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 - **Temporary passwords.** A password an admin chooses (for a new person, or with "Set temporary password") works only once: after signing in, the person is taken to their account page and must choose their own password before anything else opens.
 - **Lockout.** Five wrong tries on one email within 15 minutes lock that email for 15 minutes. To let someone in sooner, an admin sets a temporary password for them (a new password lifts the lock), or, from the command line, `docker compose exec app python -m scripts.unlock <email>` (outside Docker: `cd backend && ../.venv/bin/python -m scripts.unlock <email>`). The sign-in history is kept, and the unlock is in the audit trail.
 - **Sessions.** A session ends after 12 hours of no use, or 7 days at most.
+
+## Vendors and Pip
+
+**Vendors sign up themselves.** On the sign-in page a vendor chooses "Create an account" (name, company name, email, password of at least 12 characters). They then get the vendor portal: a step-by-step form (Company, Tax, Bank, Contact and spend, Documents, Check and send), a list of their submissions, and a status page for each. Their status words are: Received, Being checked, We need something from you, Approved, Not approved. A vendor never sees internal checks, scores or reasons, and another vendor's submission answers "not found". Each vendor can have 3 submissions in progress and 10 a day. Sign-up is on by default; set `VO_VENDOR_SIGNUP=0` to close it. It is limited to 5 tries per address per hour. A duplicate email gets "An account with this email already exists. Sign in instead.", which tells a stranger that the email is registered. I accepted that on purpose (ADR-0006). In demo mode there is a demo vendor: `vendor@example.test` / `demo-password-vendor`.
+
+**Pip is a small helper beside the form.** It reacts to each step, warns about likely problems before the vendor sends, and answers questions. Pip only advises. It never approves or rejects, and it never says why a fraud or sanctions check failed. The rules still decide after sending. Pip stores only one thing in the browser: whether it is minimised.
+
+**How Pip works, in plain words.**
+
+- **Question router (a small neural network, live).** It reads a question, in English, Hindi in Latin letters, or a mix, and guesses which help page it is about. Off-topic chat, other companies, "why did my check fail" and tricks are filed under "other" and refused. On 80 questions written separately it is right 90.0% of the time (macro-F1 0.898).
+- **Problem spotter (a small neural network, shadow).** It guesses from one step of the form whether that step will need a correction. It did not clear its bar on forms from sample vendors it had never seen (its worst step scored AUC 0.403, below a simple baseline), so it is **not used**. Pip warns from simple form rules only. I kept its card, with the bad score, on the Models page instead of lowering the bar.
+- **Help search (RAG).** Pip answers only from the app's own help pages (`backend/help/*.md`), split at each `## ` heading. A search method called BM25 finds the best three passages. If none is good enough, Pip says "I don't know that one yet. Ask the procurement team." and the LLM is never called. Otherwise the LLM (Gemini) rewrites the passages as a short answer in plain text, at most 80 words, and the answer names its source. A check before the call refuses off-topic questions, and a check after it blocks banned words. Without the LLM, Pip shows the best passage and its source.
+
+Both networks are plain Python with no new package. They are trained on small made-up data, so the scores say little about real vendors' wording. Check Pip's search with `cd backend && ../.venv/bin/python -m scripts.eval_pet retrieval`.
 
 ## Run it without Docker
 
@@ -211,6 +226,8 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 | **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Read the tilted German scan at 94% confidence |
 | **Names across scripts** (transliteration + Jaro-Winkler) | "मीरा अय्यर" vs "Meera Iyer": sends possible matches to a reviewer, never passes them alone | F1 0.96 on 89 labelled pairs |
 | **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.69 on later months; its riskiest tenth has 3.7x the average problem rate |
+| **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 90.0% right and macro-F1 0.898 on 80 questions written separately |
+| **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.403 (bar 0.85) |
 | **Follow-up timing** (90th percentile) | When to chase a vendor (9 days) or a review (2 days) | Learned from 968 replies and 352 reviews |
 
 Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
@@ -260,7 +277,10 @@ backend/
     files.py      file store: local folder or S3, named and checked by content
     analytics.py  Parquet export and DuckDB history
     confirm.py    when a local reading can be trusted without the LLM
+    portal.py     the vendor portal API (own submissions only)
+    pet/          Pip: router, spotter, BM25 help search, answer and guards
     main.py       the API, and serves the built frontend
+  help/           the help pages Pip answers from
   data/           synthetic registry, sanctions list, vendor master
   samples/        the demo vendors (form + PDFs)
   models/         trained model cards (JSON) and the LightGBM model
@@ -270,7 +290,7 @@ backend/
   tests/
 frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step
-docs/adr/             architecture decisions (local-first reading, storage, interface)
+docs/adr/             architecture decisions (local-first reading, storage, interface, sign-in, vendor portal and Pip)
 deploy/               Postgres role for the app (audit is insert-only)
 Dockerfile            one image: interface, API, Tesseract, models
 docker-compose.yml    the app alone (SQLite), or with Postgres + S3 (--profile full)

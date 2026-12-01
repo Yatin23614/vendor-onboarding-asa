@@ -21,6 +21,8 @@ x-app: &app
     # With demo mode off, the demo accounts can't sign in even if they are still in the database.
     VO_DEMO_USERS: ${VO_DEMO_USERS:-1}
     VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-0}
+    # Vendors can sign up themselves (1). Set to 0 to close sign-up.
+    VO_VENDOR_SIGNUP: ${VO_VENDOR_SIGNUP:-1}
 
 services:
   app:

@@ -3,6 +3,7 @@
 **Status:** Accepted (built 2026-11-29)
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
+**Superseded in part by ADR-0006: vendor logins.**
 
 ## Context
 
