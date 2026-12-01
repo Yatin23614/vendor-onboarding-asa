@@ -10,6 +10,8 @@ GRANT USAGE ON SCHEMA public TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON runs, documents, vendors TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON users TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON bank_changes TO vo_app;  -- requests move through statuses; never deleted
+GRANT SELECT, INSERT, UPDATE, DELETE ON drafts TO vo_app;  -- saved, replaced, deleted on send and after 30 days
+GRANT SELECT, INSERT, UPDATE, DELETE ON verifications TO vo_app;  -- verifier cache: upserted; old rows pruned
 GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON login_events TO vo_app;  -- a sign-in is recorded as a failure, then marked ok
 GRANT SELECT, INSERT, DELETE ON signup_attempts TO vo_app;  -- sign-up limit; old rows are pruned

@@ -68,7 +68,7 @@ Rules:
   - **First approver** (role reviewer or admin): approves after ticking "I called the vendor on the phone number we already hold and they confirmed this change". The status becomes `awaiting_second`.
   - **Second approver:** a different reviewer or admin confirms. Then the new details replace the old in the vendor record (`vendors.bank_key` plus the new bank JSON on the vendor), and the status becomes `applied`.
   - **Rejecting:** either person can reject at any time, with a note, and the status becomes `rejected`.
-  - The same user can never act twice on one request.
+  - The same user can never both approve and confirm one request; anyone may reject.
 - **Old details stay in use until `applied`.** Every action writes an audit line, and the writes for each action happen in one transaction.
 - **What the vendor sees:** "Received", "Being checked", "We need something from you", "Changed" or "Not changed". A rejection never says why beyond "Contact <procurement contact> if you have questions".
 - **Limits:** at most 1 open request per vendor record, and 3 requests per day per vendor account.

@@ -678,6 +678,15 @@ def _screen_sanctions(c: Checks, who: str, name: str | None):
                      list=hit[1]["list"])
 
 
+def bank_shared_with_another_vendor(conn, bank: dict, country: str | None, legal_name: str | None) -> bool:
+    """The "bank account not used by another vendor" rule, on its own: True when it would block. Used again
+    when a bank-detail change is confirmed, in case another vendor got the account since it was requested."""
+    c = Checks("bank_change")
+    _check_shared_bank(c, Ctx(sub={"company": {"country": country, "legal_name": legal_name}, "bank": bank},
+                              docs={}, conn=conn))
+    return any(item["result"] == "failed" for item in c.items)
+
+
 def _check_vendor_master(c: Checks, ctx: Ctx):
     tax_id = get(ctx.sub, "tax.tax_id")
     same_tax = registry.vendors_with_tax_id(ctx.conn, tax_id) if tax_id else []

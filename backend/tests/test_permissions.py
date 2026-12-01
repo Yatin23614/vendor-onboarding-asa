@@ -11,7 +11,7 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
           ("POST", "/api/runs/R-X/review", "reviewer"), ("GET", "/api/audit/verify", "admin"),
           ("GET", "/api/models", "viewer"), ("GET", "/api/verifiers", "admin"), ("GET", "/api/documents/x", "viewer"),
           ("GET", "/api/bank-changes", "viewer"), ("GET", "/api/bank-changes/x", "viewer"),
-          ("GET", "/api/bank-changes/x/letter", "viewer"), ("POST", "/api/bank-changes/x/approve", "reviewer"),
+          ("GET", "/api/bank-changes/x/letter", "reviewer"), ("POST", "/api/bank-changes/x/approve", "reviewer"),
           ("POST", "/api/bank-changes/x/confirm", "reviewer"), ("POST", "/api/bank-changes/x/reject", "reviewer")]
 # The portal is for vendors only: staff roles are refused, and a vendor is allowed.
 PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),

@@ -146,7 +146,8 @@ CREATE TABLE IF NOT EXISTS bank_changes (
     second_by INTEGER,
     second_at TEXT,
     rejected_by INTEGER,
-    note TEXT,
+    note TEXT,                         -- the first approver's note
+    reject_note TEXT,                  -- why it was stopped (staff only, never shown to the vendor)
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bank_changes_owner ON bank_changes(owner_user_id, created_at);
@@ -313,6 +314,7 @@ def _connect_sqlite(path: str):
             _add_missing_owner_column(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")})
             _add_missing_purpose_column(c, {r[1] for r in c.execute("PRAGMA table_info(llm_calls)")})
             _add_missing_vendor_bank_column(c, {r[1] for r in c.execute("PRAGMA table_info(vendors)")})
+            _add_missing_reject_note_column(c, {r[1] for r in c.execute("PRAGMA table_info(bank_changes)")})
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
             _seed_vendor_master(c)
@@ -342,6 +344,9 @@ def _connect_postgres(dsn: str):
                 _add_missing_vendor_bank_column(c, {r["column_name"] for r in c.execute(
                     "SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema = current_schema() AND table_name = 'vendors'").fetchall()})
+                _add_missing_reject_note_column(c, {r["column_name"] for r in c.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() AND table_name = 'bank_changes'").fetchall()})
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
                 _seed_vendor_master(c)
@@ -400,6 +405,12 @@ def _add_missing_vendor_bank_column(c, columns: set) -> None:
     NULL: their bank is read from the approved run's submission when needed (bank_changes.vendor_bank)."""
     if "bank" not in columns:
         c.execute("ALTER TABLE vendors ADD COLUMN bank TEXT")
+
+
+def _add_missing_reject_note_column(c, columns: set) -> None:
+    """bank_changes tables made before the reject note had its own column (both stores)."""
+    if "reject_note" not in columns:
+        c.execute("ALTER TABLE bank_changes ADD COLUMN reject_note TEXT")
 
 
 def _add_missing_owner_column(c, columns: set) -> None:

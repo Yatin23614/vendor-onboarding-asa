@@ -30,12 +30,22 @@ RECEIVED, CHECKING, NEEDS_YOU, CHANGED, NOT_CHANGED = (
 WORDS = {"blocked": NOT_CHANGED, "rejected": NOT_CHANGED, "needs_vendor": NEEDS_YOU,
          "awaiting_first": CHECKING, "awaiting_second": CHECKING, "applied": CHANGED}
 OPEN = ("needs_vendor", "awaiting_first", "awaiting_second")
+WAITING_ON_STAFF = ("awaiting_first", "awaiting_second")
+REPLACED = "Replaced by a newer request from the vendor"
+# The only rows whose `request` text a vendor may read (Ruling BF): the bank fields' format and the bank letter.
+# Never the holder, sanctions, registry or shared-account rows, whatever they say.
+VENDOR_REQUEST_ROWS = ("required_fields", "bank_format:", "bank_letter_date", "doc_type:bank_letter",
+                       "scan_quality:bank_letter")
+FALLBACK_REQUEST = "Please check your bank details and your bank letter, then send the request again."
 MAX_PER_DAY = 3
 MAX_FIELD_CHARS = 100
 IN_PROGRESS = "You already have a change in progress."
 TOO_MANY = "You have asked for 3 bank changes today. Please try again tomorrow."
 NOT_FOUND = "Not found"
 SELF_CONFIRM = "You approved this; another person must confirm it."
+NOT_WAITING = "This request is no longer waiting for confirmation."
+NOW_SHARED = "This bank account is now on file for another vendor, so the change can't be applied."
+NOT_ACTIVE = "This vendor record is no longer active, so the change can't be applied."
 
 
 class NotFound(Exception):
@@ -115,9 +125,11 @@ def _midnight() -> str:
 
 
 def _check_limits(c, user_id: int, vendor_id: str) -> None:
-    placeholders = ", ".join("?" for _ in OPEN)
+    """A request waiting on staff blocks a new one. A `needs_vendor` request does not: the new request replaces
+    it (Ruling BF). Every request sent today counts towards the daily limit, replaced ones included."""
+    placeholders = ", ".join("?" for _ in WAITING_ON_STAFF)
     busy = c.execute(f"SELECT COUNT(*) FROM bank_changes WHERE vendor_id = ? AND status IN ({placeholders})",
-                     (vendor_id, *OPEN)).fetchone()[0]
+                     (vendor_id, *WAITING_ON_STAFF)).fetchone()[0]
     if busy:
         raise Conflict(IN_PROGRESS)
     today = c.execute("SELECT COUNT(*) FROM bank_changes WHERE owner_user_id = ? AND created_at >= ?",
@@ -150,17 +162,23 @@ def _status_from(items: list[dict]) -> str:
     return "awaiting_first"
 
 
-def _is_unique_violation(error: Exception) -> bool:
+ONE_OPEN_INDEX = "bank_changes_one_open"
+
+
+def _is_one_open_violation(error: Exception) -> bool:
+    """Only the "one open request per vendor record" index; any other integrity error is a real fault."""
     import sqlite3
 
     if isinstance(error, sqlite3.IntegrityError):
-        return True
+        # SQLite names a column index by its columns; vendor_id is unique only through this index.
+        text = str(error)
+        return "UNIQUE constraint failed" in text and (ONE_OPEN_INDEX in text or "bank_changes.vendor_id" in text)
     try:
         import psycopg
-
-        return isinstance(error, psycopg.errors.UniqueViolation)
     except ImportError:
         return False
+    return (isinstance(error, psycopg.errors.UniqueViolation)
+            and getattr(error.diag, "constraint_name", None) == ONE_OPEN_INDEX)
 
 
 def create(user: dict, bank: dict, letter: tuple[str, bytes]) -> dict:
@@ -184,6 +202,15 @@ def create(user: dict, bank: dict, letter: tuple[str, bytes]) -> dict:
                 if isinstance(t, db.PgConnection):  # one request per account at a time decides the limits
                     t.raw.execute("SELECT pg_advisory_xact_lock(7703, %s)", (int(user["id"]),))
                 _check_limits(t, user["id"], vendor["id"])
+                # The vendor's own request that waits on them is replaced by this one (Ruling BF), before the
+                # insert, so the one-open index sees a single open request.
+                for old in t.execute("SELECT id FROM bank_changes WHERE vendor_id = ? AND status = 'needs_vendor'",
+                                     (vendor["id"],)).fetchall():
+                    replaced = t.execute("UPDATE bank_changes SET status = 'rejected', reject_note = ? "
+                                         "WHERE id = ? AND status = 'needs_vendor'", (REPLACED, old["id"])).rowcount
+                    if replaced == 1:
+                        db.audit(old["id"], "bank_change_replaced", actor=user["email"], by=change_id,
+                                 note=REPLACED)
                 t.execute("INSERT INTO bank_changes (id, vendor_id, owner_user_id, bank, document_key, checks, status, "
                           "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                           (change_id, vendor["id"], user["id"], db.dumps(bank), key, db.dumps(items), status,
@@ -199,7 +226,7 @@ def create(user: dict, bank: dict, letter: tuple[str, bytes]) -> dict:
                                  "have for you.\n\nIf you did not ask for this, contact "
                                  f"{site.procurement_contact()} straight away.\n\nProcurement team")
         except Exception as error:
-            if _is_unique_violation(error):  # another request for this vendor was opened at the same moment
+            if _is_one_open_violation(error):  # another request for this vendor was opened at the same moment
                 raise Conflict(IN_PROGRESS) from error
             raise
     except BaseException:
@@ -257,11 +284,21 @@ def confirm(change_id: str, user: dict) -> dict:
     key = registry.bank_key(bank, vendor.get("country")) or ""
     email, name = _contact(vendor["submission"])
     with db.transaction() as t:
+        # Re-checked here, not only at request time (Ruling BH): the record may have closed, or another vendor
+        # may have been given this account since. Either refuses and leaves the request awaiting_second.
+        current = t.execute("SELECT status, legal_name FROM vendors WHERE id = ?", (row["vendor_id"],)).fetchone()
+        if current is None or current["status"] != "active":
+            raise Conflict(NOT_ACTIVE)
+        if rules.bank_shared_with_another_vendor(t, bank, vendor.get("country"), current["legal_name"]):
+            raise Conflict(NOW_SHARED)
         moved = t.execute("UPDATE bank_changes SET status = 'applied', second_by = ?, second_at = ? "
                           "WHERE id = ? AND status = 'awaiting_second' AND first_by <> ?",
                           (user["id"], db.now(), change_id, user["id"])).rowcount
         if moved != 1:
-            raise Conflict(SELF_CONFIRM) if row["first_by"] == user["id"] else Conflict()
+            now = t.execute("SELECT status FROM bank_changes WHERE id = ?", (change_id,)).fetchone()
+            if now is not None and now["status"] == "awaiting_second" and row["first_by"] == user["id"]:
+                raise Conflict(SELF_CONFIRM)
+            raise Conflict(NOT_WAITING)
         t.execute("UPDATE vendors SET bank = ?, bank_key = ? WHERE id = ?", (row["bank"], key, row["vendor_id"]))
         db.audit(change_id, "bank_change_applied", actor=user["email"], vendor_id=row["vendor_id"],
                  first_by=row["first_by"])
@@ -282,7 +319,7 @@ def reject(change_id: str, user: dict, note: str) -> dict:
     vendor = _vendor_for(row)
     email, name = _contact(vendor["submission"])
     with db.transaction() as t:
-        moved = t.execute("UPDATE bank_changes SET status = 'rejected', rejected_by = ?, note = ? "
+        moved = t.execute("UPDATE bank_changes SET status = 'rejected', rejected_by = ?, reject_note = ? "
                           "WHERE id = ? AND status = ?", (user["id"], note, change_id, row["status"])).rowcount
         if moved != 1:
             raise Conflict()
@@ -297,8 +334,29 @@ def reject(change_id: str, user: dict, note: str) -> dict:
 
 # ------------------------------------------------------------------ what each side sees
 
+def vendor_requests(items: list[dict]) -> list[str]:
+    """What a vendor is asked to fix on a `needs_vendor` request (Ruling BF): the `request` text of the failed
+    fixable rows about the bank fields' format and the bank letter, once per group. Every other row stays with
+    staff, and any line that would use one of Pip's banned words is dropped as a last guard."""
+    from app.pet.guard import BANNED
+
+    out, seen = [], set()
+    for item in items or []:
+        if item.get("result") != "failed" or item.get("severity") != "fixable" or not item.get("request"):
+            continue
+        if not item["id"].startswith(VENDOR_REQUEST_ROWS) or BANNED.search(item["request"]):
+            continue
+        group = item.get("group") or item["id"]
+        if group not in seen:
+            seen.add(group)
+            out.append(item["request"])
+    return out or [FALLBACK_REQUEST]
+
+
 def vendor_view(row: dict, detail: bool = False) -> dict:
     out = {"id": row["id"], "status_word": status_word(row["status"]), "created_at": row["created_at"]}
+    if row["status"] == "needs_vendor":
+        out["requests"] = vendor_requests(db.loads(row["checks"]))
     if detail:
         out["status_line"] = rejection_line() if out["status_word"] == NOT_CHANGED else None
     return out
@@ -307,10 +365,10 @@ def vendor_view(row: dict, detail: bool = False) -> dict:
 def own(user: dict, change_id: str | None = None):
     """The account's own requests (newest first), or one of them. Anyone else's id is NotFound."""
     if change_id is None:
-        rows = db.conn().execute("SELECT id, status, created_at FROM bank_changes WHERE owner_user_id = ? "
+        rows = db.conn().execute("SELECT id, status, created_at, checks FROM bank_changes WHERE owner_user_id = ? "
                                  "ORDER BY created_at DESC, id DESC", (user["id"],)).fetchall()
         return [vendor_view(dict(r)) for r in rows]
-    row = db.conn().execute("SELECT id, status, created_at FROM bank_changes WHERE id = ? AND owner_user_id = ?",
+    row = db.conn().execute("SELECT id, status, created_at, checks FROM bank_changes WHERE id = ? AND owner_user_id = ?",
                             (change_id, user["id"])).fetchone()
     if row is None:
         raise NotFound()
@@ -328,15 +386,32 @@ def mask(value: str | None) -> str | None:
     return "•••• " + clean[-4:]
 
 
-def mask_text(value):
-    """Every account number or IBAN inside a value (checks' reasons and evidence), down to its last 4."""
+def secrets_of(*banks: dict) -> list[str]:
+    """The exact spellings of each bank's account number and IBAN to mask (as given, without spaces or dashes,
+    and an IBAN in groups of 4), longest first so a longer spelling is replaced before a part of it."""
+    found = set()
+    for bank in banks:
+        for key in ("account_number", "iban"):
+            value = (bank or {}).get(key)
+            if not value:
+                continue
+            clean = re.sub(r"[\s-]", "", value)
+            found.update({value.strip(), clean, " ".join(clean[i:i + 4] for i in range(0, len(clean), 4))})
+    return sorted((f for f in found if f), key=len, reverse=True)
+
+
+def mask_text(value, secrets: list[str] = ()):
+    """Every account number or IBAN inside a value (checks' reasons and evidence), down to its last 4: first
+    each exact `secrets` spelling, whatever its length (Ruling BI), then anything shaped like one."""
     if isinstance(value, str):
+        for secret in secrets:
+            value = value.replace(secret, mask(secret))
         value = _IBAN.sub(lambda m: mask(m.group(0)), value)
         return _LONG_NUMBER.sub(lambda m: mask(m.group(0)), value)
     if isinstance(value, list):
-        return [mask_text(v) for v in value]
+        return [mask_text(v, secrets) for v in value]
     if isinstance(value, dict):
-        return {k: mask_text(v) for k, v in value.items()}
+        return {k: mask_text(v, secrets) for k, v in value.items()}
     return value
 
 
@@ -355,18 +430,20 @@ def _names(ids: set) -> dict:
 
 def staff_view(row: dict, people: dict, history: list | None = None) -> dict:
     vendor = _vendor_for(row)
+    secrets = secrets_of(db.loads(row["bank"]), vendor_bank(vendor))
     out = {"id": row["id"], "vendor_id": row["vendor_id"], "legal_name": vendor.get("legal_name"),
            "status": row["status"], "status_word": status_word(row["status"]), "created_at": row["created_at"],
            "bank": masked_bank(db.loads(row["bank"])),
            "old_bank": masked_bank(vendor_bank(vendor)) if row["status"] != "applied" else None,
-           "checks": mask_text(db.loads(row["checks"]) or []), "has_letter": bool(row["document_key"]),
-           "called_vendor": bool(row["called_vendor"]), "note": row["note"],
+           "checks": mask_text(db.loads(row["checks"]) or [], secrets), "has_letter": bool(row["document_key"]),
+           "called_vendor": bool(row["called_vendor"]), "note": mask_text(row["note"], secrets),
+           "reject_note": mask_text(row["reject_note"], secrets),
            "first_by": row["first_by"], "first_at": row["first_at"], "second_by": row["second_by"],
            "second_at": row["second_at"], "rejected_by": row["rejected_by"]}
     for field in ("first_by", "second_by", "rejected_by"):
         out[f"{field}_name"] = (people.get(row[field]) or {}).get("name") if row[field] is not None else None
     if history is not None:
-        out["history"] = history
+        out["history"] = [{**h, "detail": mask_text(h["detail"], secrets)} for h in history]
     return out
 
 
@@ -382,7 +459,7 @@ def queue(status: str | None = None, limit: int = 200) -> list[dict]:
 def staff_detail(change_id: str) -> dict:
     row = _row(change_id)
     people = _names({row["first_by"], row["second_by"], row["rejected_by"]})
-    history = [{"at": h["at"], "actor": h["actor"], "action": h["action"], "detail": mask_text(db.loads(h["detail"]))}
+    history = [{"at": h["at"], "actor": h["actor"], "action": h["action"], "detail": db.loads(h["detail"])}
                for h in db.conn().execute("SELECT at, actor, action, detail FROM audit WHERE run_id = ? ORDER BY id",
                                           (change_id,)).fetchall()]
     return staff_view(row, people, history)

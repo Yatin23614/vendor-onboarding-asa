@@ -122,6 +122,7 @@ def test_the_same_reviewer_cannot_confirm_their_own_approval(as_role):
     assert reviewer.post(f"/api/bank-changes/{change_id}/approve", json=APPROVE).status_code == 200
     again = reviewer.post(f"/api/bank-changes/{change_id}/confirm")
     assert again.status_code == 409
+    assert again.json() == {"detail": "You approved this; another person must confirm it."}
     assert change_row(change_id)["status"] == "awaiting_second"
     assert vendor_row(vendor_id)["bank_key"] == OLD_KEY
     assert vendor_row(vendor_id)["bank"] is None
@@ -176,7 +177,9 @@ def test_two_reviewers_confirming_at_once_apply_it_exactly_once(as_role):
 def test_approve_needs_called_vendor(as_role):
     _, _, change_id = created(as_role)
     reviewer = as_role("reviewer")
-    for body in ({"note": "looks fine"}, {"called_vendor": False, "note": "looks fine"}):
+    for body in ({"note": "looks fine"}, {"called_vendor": False, "note": "looks fine"},
+                 {"called_vendor": "yes", "note": "looks fine"}, {"called_vendor": 1, "note": "looks fine"},
+                 {"called_vendor": "true", "note": "looks fine"}):
         response = reviewer.post(f"/api/bank-changes/{change_id}/approve", json=body)
         assert response.status_code == 422, response.text
     assert change_row(change_id)["status"] == "awaiting_first"
@@ -311,11 +314,61 @@ def test_staff_queue_masks_account_numbers(as_role):
     detail = viewer.get(f"/api/bank-changes/{first}")
     assert detail.status_code == 200
     assert NEW_BANK["account_number"] not in detail.text and bad not in detail.text
-    letter_pdf = viewer.get(f"/api/bank-changes/{first}/letter")
+    assert viewer.get(f"/api/bank-changes/{first}/letter").status_code == 403  # the letter shows it in full
+    letter_pdf = as_role("reviewer").get(f"/api/bank-changes/{first}/letter")
     assert letter_pdf.status_code == 200 and letter_pdf.content.startswith(b"%PDF")
 
 
 # ------------------------------------------------------------------ limits
+
+def bad_iban() -> str:
+    good = iban("DE", "370400440000001234")
+    return good[:2] + f"{(int(good[2:4]) + 1) % 100:02d}" + good[4:]
+
+
+def test_a_new_request_replaces_the_one_that_needs_the_vendor(as_role):
+    from app.pet.guard import BANNED as PIP_BANNED
+
+    vendor, _, old = created(as_role, {**NEW_BANK, "iban": bad_iban()})
+    assert change_row(old)["status"] == "needs_vendor"
+    listed = vendor.get("/api/portal/bank-changes").json()
+    assert listed[0]["status_word"] == "We need something from you"
+    assert any("IBAN" in line for line in listed[0]["requests"])
+    detail = vendor.get(f"/api/portal/bank-changes/{old}")
+    assert detail.json()["requests"] == listed[0]["requests"]
+    assert not PIP_BANNED.search(detail.text) and not BANNED.search(detail.text)
+
+    again = request_change(vendor)
+    assert again.status_code == 201, again.text
+    row = change_row(old)
+    assert row["status"] == "rejected" and row["reject_note"] == "Replaced by a newer request from the vendor"
+    assert change_row(again.json()["id"])["status"] == "awaiting_first"
+    actions = [r[0] for r in db.conn().execute("SELECT action FROM audit WHERE run_id = ?", (old,)).fetchall()]
+    assert "bank_change_replaced" in actions
+    words = {r["id"]: r for r in vendor.get("/api/portal/bank-changes").json()}
+    assert words[old]["status_word"] == "Not changed" and "requests" not in words[old]
+    assert "requests" not in words[again.json()["id"]]
+
+
+def test_the_vendor_sees_only_format_and_letter_requests(as_role):
+    """A personal account holder is a fixable row too, but its text stays with staff: the vendor gets the
+    general line instead, and nothing from the holder, sanctions or shared-account rows."""
+    from app import bank_changes
+    from app.pet.guard import BANNED as PIP_BANNED
+
+    bank = {**NEW_BANK, "account_holder": "Ravi Kumar Sharma"}
+    vendor, _ = approved_vendor(as_role)
+    response = request_change(vendor, bank, letter(bank, holder="Ravi Kumar Sharma"))
+    change_id = response.json()["id"]
+    row = change_row(change_id)
+    assert row["status"] == "needs_vendor", row["checks"]
+    rows = {c["id"]: c for c in json.loads(row["checks"])}
+    assert rows["holder:form"]["severity"] == "fixable"
+    detail = vendor.get(f"/api/portal/bank-changes/{change_id}")
+    assert detail.json()["requests"] == [bank_changes.FALLBACK_REQUEST]
+    assert "Ravi" not in detail.text
+    assert not PIP_BANNED.search(detail.text)
+
 
 def test_one_open_request_at_a_time(as_role):
     vendor, _, change_id = created(as_role)
@@ -428,3 +481,102 @@ def test_a_failed_request_leaves_no_file_behind(as_role, monkeypatch):
     assert response.status_code == 500
     assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 0
     assert not files.exists(f"uploads/{files.sha256(pdf)}.pdf")
+
+
+# ------------------------------------------------------------------ fix round 1
+
+def test_confirm_after_it_was_applied_says_so(as_role):
+    _, _, change_id = created(as_role)
+    reviewer = as_role("reviewer")
+    reviewer.post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    assert as_role("admin").post(f"/api/bank-changes/{change_id}/confirm").status_code == 200
+    late = reviewer.post(f"/api/bank-changes/{change_id}/confirm")
+    assert late.status_code == 409
+    assert late.json() == {"detail": "This request is no longer waiting for confirmation."}
+
+
+def test_reject_keeps_the_approvers_note(as_role):
+    _, _, change_id = created(as_role)
+    reviewer = as_role("reviewer")
+    reviewer.post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    # the first approver may stop it later (Ruling BJ)
+    response = reviewer.post(f"/api/bank-changes/{change_id}/reject", json={"note": "The letterhead looks wrong."})
+    assert response.status_code == 200, response.text
+    row = change_row(change_id)
+    assert row["status"] == "rejected"
+    assert row["note"] == APPROVE["note"] and row["reject_note"] == "The letterhead looks wrong."
+    assert response.json()["note"] == APPROVE["note"]
+    assert response.json()["reject_note"] == "The letterhead looks wrong."
+
+
+def test_confirm_refuses_an_account_another_vendor_got_since(as_role):
+    from app import registry
+
+    _, vendor_id, change_id = created(as_role)
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    with db.transaction() as t:
+        registry.add_vendor(t, "V-9901", "Example Unrelated Traders Ltd", "IN", "27AAACE0000A1Z5", NEW_KEY, None,
+                            db.now())
+    response = as_role("admin").post(f"/api/bank-changes/{change_id}/confirm")
+    assert response.status_code == 409
+    assert "another vendor" in response.json()["detail"]
+    assert change_row(change_id)["status"] == "awaiting_second"
+    assert vendor_row(vendor_id)["bank_key"] == OLD_KEY
+
+
+def test_confirm_refuses_a_vendor_record_that_is_no_longer_active(as_role):
+    _, vendor_id, change_id = created(as_role)
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    db.conn().execute("UPDATE vendors SET status = 'inactive' WHERE id = ?", (vendor_id,))
+    response = as_role("admin").post(f"/api/bank-changes/{change_id}/confirm")
+    assert response.status_code == 409
+    assert "no longer active" in response.json()["detail"]
+    assert change_row(change_id)["status"] == "awaiting_second"
+    assert vendor_row(vendor_id)["bank_key"] == OLD_KEY
+
+
+def test_only_the_one_open_index_counts_as_a_request_in_progress():
+    from app import bank_changes
+
+    def insert(change_id, status="awaiting_first"):
+        db.conn().execute("INSERT INTO bank_changes (id, vendor_id, owner_user_id, bank, checks, status, created_at) "
+                          "VALUES (?, 'V-1', 1, '{}', '[]', ?, ?)", (change_id, status, db.now()))
+
+    insert("BC-A")
+    with pytest.raises(Exception) as second_open:
+        insert("BC-B")
+    assert bank_changes._is_one_open_violation(second_open.value)
+    with pytest.raises(Exception) as same_id:
+        insert("BC-A", status="rejected")
+    assert not bank_changes._is_one_open_violation(same_id.value)
+
+
+def test_exact_account_numbers_are_masked_whatever_their_length():
+    from app import bank_changes
+
+    secrets = bank_changes.secrets_of({"account_number": "12345", "iban": "GB82 TEST 1234 5698 7654 32"})
+    text = bank_changes.mask_text({"reason": "account 12345, IBAN GB82TEST12345698765432 and GB82 TEST 1234 5698 "
+                                             "7654 32", "list": ["12345"]}, secrets)
+    flat = json.dumps(text)
+    assert "12345" not in flat.replace("•••• 2345", "") and "TEST" not in flat
+    assert "2345" in flat and "5432" in flat
+
+
+def test_staff_never_see_the_full_number_even_in_notes(as_role):
+    _, _, change_id = created(as_role)
+    note = f"Vendor read back {NEW_BANK['account_number']} on the phone."
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json={"called_vendor": True, "note": note})
+    detail = as_role("viewer").get(f"/api/bank-changes/{change_id}")
+    assert NEW_BANK["account_number"] not in detail.text
+    assert "7766" in detail.json()["note"]
+
+
+def test_the_vendors_list_does_not_return_bank_json(as_role):
+    _, vendor_id, change_id = created(as_role)
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    as_role("admin").post(f"/api/bank-changes/{change_id}/confirm")
+    listed = as_role("viewer").get("/api/vendors")
+    assert listed.status_code == 200
+    mine = [v for v in listed.json() if v["id"] == vendor_id][0]
+    assert "bank" not in mine
+    assert NEW_BANK["account_number"] not in json.dumps({k: v for k, v in mine.items() if k != "bank_key"})

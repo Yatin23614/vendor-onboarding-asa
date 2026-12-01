@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictBool, ValidationError
 from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing, verify
@@ -404,13 +404,15 @@ def _risk_drift(card, live: list[dict]) -> dict:
 
 @app.get("/api/vendors", dependencies=[Depends(auth.require_role("viewer"))])
 def vendors():
-    return [dict(r) for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
+    # Not the raw `bank` JSON (full account numbers); bank_key stays, as it always has, for matching.
+    return [{k: v for k, v in dict(r).items() if k != "bank"}
+            for r in db.conn().execute("SELECT * FROM vendors ORDER BY onboarded_at DESC").fetchall()]
 
 
 # ------------------------------------------------------------------ bank-detail changes (two people approve)
 
 class BankApproveIn(BaseModel):
-    called_vendor: bool = False
+    called_vendor: StrictBool = False  # exactly true: "yes" or 1 is a 422, never a tick
     note: str = Field(default="", max_length=1000)
 
 
@@ -432,7 +434,7 @@ def bank_change_detail(change_id: str):
         raise bank_changes.http_error(error)
 
 
-@app.get("/api/bank-changes/{change_id}/letter", dependencies=[Depends(auth.require_role("viewer"))])
+@app.get("/api/bank-changes/{change_id}/letter", dependencies=[Depends(auth.require_role("reviewer"))])
 def bank_change_letter(change_id: str):
     try:
         data = bank_changes.letter(change_id)
