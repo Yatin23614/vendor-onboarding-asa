@@ -1,10 +1,12 @@
 """A size bound on every request body, checked before the body is read.
 
-A pure ASGI middleware, so nothing is buffered here. A form (multipart or url-encoded) is refused with 413
+A pure ASGI middleware, so nothing is buffered here. On an upload route (`UPLOAD_PATHS`) a form (multipart or url-encoded) is refused with 413
 when its Content-Length is missing or above the room for every document slot plus 1 MB of other fields.
-Any other body (JSON) is refused above 64 KB: at once when its Content-Length says so, or, when it is sent
+Any other body, and any body on another route, is refused above 64 KB: at once when its Content-Length says so, or, when it is sent
 without one, as soon as the bytes that arrive pass the limit. The bytes are counted in both cases, in case
 the header lied. (Pip's routes keep their own, smaller 32 KB cap.)"""
+
+import re
 
 from starlette.responses import JSONResponse
 
@@ -16,6 +18,18 @@ MAX_JSON_BYTES = 64 * 1024
 TOO_LARGE = "This upload is too large."
 REQUEST_TOO_LARGE = "This request is too large."
 FORM_TYPES = (b"multipart/form-data", b"application/x-www-form-urlencoded")
+# The only routes that take documents. Every other route gets the 64 KB limit, whatever its Content-Type says.
+UPLOAD_PATHS = tuple(re.compile(p) for p in (
+    r"^/api/runs/?$",
+    r"^/api/runs/[^/]+/resubmit/?$",
+    r"^/api/portal/runs/?$",
+    r"^/api/portal/runs/[^/]+/resubmit/?$",
+    r"^/api/portal/bank-changes/?$",
+))
+
+
+def is_upload_path(path: str) -> bool:
+    return any(p.match(path) for p in UPLOAD_PATHS)
 
 
 class _TooLarge(Exception):
@@ -33,7 +47,7 @@ class UploadGuard:
         headers = dict(scope["headers"])
         kind = headers.get(b"content-type", b"").lower()
         length = headers.get(b"content-length")
-        if kind.startswith(FORM_TYPES):
+        if kind.startswith(FORM_TYPES) and is_upload_path(scope.get("path", "")):
             limit, words = MAX_FORM_BYTES, TOO_LARGE
             refuse = length is None or not length.isdigit() or int(length) > limit
         else:

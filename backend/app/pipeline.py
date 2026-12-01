@@ -4,6 +4,7 @@ Each stage writes a 'started' and a 'done' event; the live run view streams thes
 stops half-way on bad input: missing data makes later checks 'skipped', not crash.
 """
 
+import collections
 import copy
 import json
 import os
@@ -57,21 +58,44 @@ def stage_delay() -> float:
     return float(os.environ.get("VO_STAGE_DELAY", "0.5"))
 
 
-def _put_upload(content: bytes, new_keys: list[str]) -> str:
-    """Store the bytes; a key this call made for the first time goes on `new_keys`, so it can be removed again."""
+# Files are content-addressed, so two requests with the same bytes share one key. A key a request is still
+# using is counted here, and a failing request's cleanup leaves it alone.
+_in_flight: collections.Counter = collections.Counter()
+_in_flight_lock = threading.Lock()
+
+
+def _put_upload(content: bytes, new_keys: list[str], held: list[str] | None = None) -> str:
+    """Store the bytes; a key this call made for the first time goes on `new_keys`, so it can be removed again.
+    The key is held (counted as in flight) until `_release_uploads` lets it go."""
     key = f"uploads/{files.sha256(content)}.pdf"
-    if not files.exists(key):
-        new_keys.append(key)
-    return files.put(content, "uploads", "pdf")
+    with _in_flight_lock:
+        _in_flight[key] += 1
+        if held is not None:
+            held.append(key)
+        if not files.exists(key):
+            new_keys.append(key)
+        return files.put(content, "uploads", "pdf")
+
+
+def _release_uploads(keys: list[str]) -> None:
+    with _in_flight_lock:
+        for key in keys:
+            _in_flight[key] -= 1
+            if _in_flight[key] <= 0:
+                del _in_flight[key]
+    keys.clear()
 
 
 def _remove_unreferenced(keys: list[str]) -> None:
     """After a refused submission: delete the files it stored first, unless a document row now uses them
-    (another submission may have sent the same bytes meanwhile). Never fails the request that is already failing."""
+    or another request is still storing them. Never fails the request that is already failing."""
     for key in keys:
         try:
-            if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] == 0:
-                files.delete(key)
+            with _in_flight_lock:  # held across the delete, so no request can take the key in between
+                if _in_flight.get(key, 0) > 0:
+                    continue
+                if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] == 0:
+                    files.delete(key)
         except Exception:
             traceback.print_exc()
 
@@ -100,8 +124,9 @@ def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], so
     # If anything inside fails (a lost correction race included), the rows roll back and the files this
     # call stored for the first time are deleted again, so a refused submission leaves nothing behind.
     new_keys: list[str] = []
+    held: list[str] = []
     try:
-        stored = {doc_type: (filename, files.sha256(content), _put_upload(content, new_keys))
+        stored = {doc_type: (filename, files.sha256(content), _put_upload(content, new_keys, held))
                   for doc_type, (filename, content) in uploads.items()}
         with db.transaction() as t:
             if parent:
@@ -127,8 +152,11 @@ def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], so
                      actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
                      source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
     except BaseException:
+        _release_uploads(held)  # our own hold first, or the cleanup would see this very request as in flight
         _remove_unreferenced(new_keys)
         raise
+    finally:
+        _release_uploads(held)
     if background:
         _executor.submit(execute, run_id)
     else:

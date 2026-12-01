@@ -339,3 +339,25 @@ def test_the_procurement_contact_is_shown_to_vendors(as_role, monkeypatch):
     assert vendor.get("/api/portal/contact").json() == {"email": "procurement@example.test"}
     monkeypatch.setenv("VO_PROCUREMENT_CONTACT", "buying@example.test")
     assert vendor.get("/api/portal/contact").json() == {"email": "buying@example.test"}
+
+
+def test_cleanup_keeps_a_key_another_request_is_storing(monkeypatch):
+    from app import files, pipeline
+
+    content = b"%PDF-1.4 two requests send the same bytes"
+    key = f"uploads/{files.sha256(content)}.pdf"
+    other_request_keys: list[str] = []
+    pipeline._put_upload(content, other_request_keys)  # a second request has stored it and is still going
+
+    def broken_audit(*args, **kwargs):
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(db, "audit", broken_audit)
+    with pytest.raises(RuntimeError):
+        pipeline.create_run(pipeline.submission({}), {"tax_certificate": ("t.pdf", content)}, source="form",
+                            background=False)
+    assert files.exists(key)  # the failing run must not delete what the other request depends on
+    pipeline._release_uploads([key])
+    pipeline._remove_unreferenced(other_request_keys)  # once the other request lets go, it can be cleaned up
+    assert not files.exists(key)
+    assert not pipeline._in_flight
