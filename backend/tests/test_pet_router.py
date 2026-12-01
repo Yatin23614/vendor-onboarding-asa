@@ -1,0 +1,34 @@
+import pytest
+
+from app.ml import cards
+from app.pet import router
+
+BAR_ACCURACY, BAR_MACRO_F1 = 0.85, 0.80
+
+
+def test_router_card_meets_bar_or_is_shadow():
+    card = cards.load_card(router.CARD)
+    assert card is not None and card.kind == "mlp"
+    m = card.metrics
+    assert set(m["confusion"]) == set(router.INTENTS)
+    assert "majority_accuracy" in m["baseline"] and "centroid_accuracy" in m["baseline"]
+    passes = m["held_out_accuracy"] >= BAR_ACCURACY and m["macro_f1"] >= BAR_MACRO_F1
+    assert card.status == ("live" if passes else "shadow")
+    if card.status == "shadow":
+        assert router.route("my IBAN keeps failing") is None
+
+
+def test_route_examples():
+    if cards.live(router.CARD) is None:
+        pytest.skip("router card is shadow, route() returns None")
+    assert router.route("my IBAN keeps failing")[0] == "bank-details"
+    assert router.route("how long until I hear back")[0] == "after-you-send"
+
+
+def test_features_are_stable():
+    a = router.features("My IBAN keeps failing, why?")
+    assert a == router.features("My IBAN keeps failing, why?")
+    assert a == router.features("my iban keeps FAILING why")
+    assert all(0 <= int(k) < 512 for k in a)
+    assert abs(sum(v * v for v in a.values()) - 1.0) < 1e-9
+    assert router.features("") == {}

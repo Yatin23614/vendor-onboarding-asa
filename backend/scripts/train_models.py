@@ -353,8 +353,112 @@ def train_pet_spotter():
     print(f"pet spotter ({'live' if live else 'shadow'}): network {auc_net}; logistic {auc_logistic}")
 
 
+ROUTER_HIDDEN, ROUTER_SEED = 32, 7
+ROUTER_EPOCH_CHOICES, ROUTER_L2_CHOICES = (20, 40, 80), (1e-4, 1e-3)  # chosen on every 5th TRAIN line, never the test file
+ROUTER_MIN_ACCURACY, ROUTER_MIN_MACRO_F1 = 0.85, 0.80
+
+
+def _intent_rows(name: str) -> list[dict]:
+    import json
+    path = Path(__file__).resolve().parents[1] / "evals" / "pet" / name
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def _macro_f1(truth: list[str], guess: list[str], labels) -> tuple[float, dict]:
+    per = {}
+    for c in labels:
+        tp = sum(t == c and g == c for t, g in zip(truth, guess))
+        fp = sum(t != c and g == c for t, g in zip(truth, guess))
+        fn = sum(t == c and g != c for t, g in zip(truth, guess))
+        per[c] = round(2 * tp / (2 * tp + fp + fn), 3) if tp else 0.0
+    return sum(per.values()) / len(per), per
+
+
+def train_pet_router():
+    from collections import Counter
+
+    from app.ml.mlp import fit_mlp, mlp_predict
+    from app.pet import router
+
+    labels = router.INTENTS
+    train, test = _intent_rows("intents_train.jsonl"), _intent_rows("intents_test.jsonl")
+
+    def vec(r):
+        return router.features(r["text"])
+
+    def onehot(r):
+        return [1.0 if r["intent"] == c else 0.0 for c in labels]
+
+    def fit(rows, epochs, l2):
+        return rounded(fit_mlp([(vec(r), onehot(r)) for r in rows], router.INPUTS, hidden=ROUTER_HIDDEN,
+                               outputs=len(labels), head="softmax", epochs=epochs, seed=ROUTER_SEED, l2=l2))
+
+    def guess(params, rows):
+        out = []
+        for r in rows:
+            p = mlp_predict(params, vec(r))
+            out.append(labels[max(range(len(labels)), key=lambda i: p[i])])
+        return out
+
+    check = [r for i, r in enumerate(train) if i % 5 == 0]
+    fit_rows = [r for i, r in enumerate(train) if i % 5 != 0]
+
+    def validation(choice):
+        epochs, l2 = choice
+        return sum(g == r["intent"] for g, r in zip(guess(fit(fit_rows, epochs, l2), check), check)) / len(check)
+
+    choices = [(e, l) for e in ROUTER_EPOCH_CHOICES for l in ROUTER_L2_CHOICES]
+    epochs, l2 = max(choices, key=lambda c: (validation(c), -c[0]))
+    params = fit(train, epochs, l2)
+
+    truth = [r["intent"] for r in test]
+    got = guess(params, test)
+    accuracy = round(sum(t == g for t, g in zip(truth, got)) / len(test), 3)
+    macro, per_intent = _macro_f1(truth, got, labels)
+    confusion = {t: {g: sum(a == t and b == g for a, b in zip(truth, got)) for g in labels} for t in labels}
+
+    majority = Counter(r["intent"] for r in train).most_common(1)[0][0]
+    majority_guess = [majority] * len(test)
+    centroids = {c: {} for c in labels}
+    for r in train:
+        for k, v in vec(r).items():
+            centroids[r["intent"]][k] = centroids[r["intent"]].get(k, 0.0) + v
+    for c in labels:
+        norm = sum(v * v for v in centroids[c].values()) ** 0.5 or 1.0
+        centroids[c] = {k: v / norm for k, v in centroids[c].items()}
+    centroid_guess = [max(labels, key=lambda c: sum(centroids[c].get(k, 0.0) * v for k, v in vec(r).items())) for r in test]
+    centroid_macro, _ = _macro_f1(truth, centroid_guess, labels)
+    majority_macro, _ = _macro_f1(truth, majority_guess, labels)
+
+    live = accuracy >= ROUTER_MIN_ACCURACY and macro >= ROUTER_MIN_MACRO_F1
+    cards.save_card(cards.Card(
+        name=router.CARD, title="Question router (Pip)", kind="mlp", status="live" if live else "shadow",
+        purpose="A small network that reads a vendor's question (English, Hindi in Latin letters, or a mix) and guesses "
+                "which help page it is about, so Pip can look in the right page first. Questions it files under "
+                "'other' (off-topic chat, other companies, why a check failed, approve me, prompt tricks, questions "
+                "about Pip itself) are refused.",
+        allowed_to="Choose which help page Pip searches first, or send a question to 'other'. Never answers, approves, "
+                   "rejects or decides.",
+        trained_on=f"{len(train)} hand-written made-up questions ({', '.join(f'{c}: {sum(r['intent'] == c for r in train)}' for c in labels)}), "
+                   f"tested on {len(test)} questions (10 per intent) written separately by another person who had not "
+                   f"seen the code or the help pages. The test file was never used to choose settings: epochs and "
+                   f"weight decay were picked on every 5th training line. Both files are small and made up, so the "
+                   f"scores say little about real vendors' wording.",
+        metrics={"held_out_accuracy": accuracy, "macro_f1": round(macro, 3), "per_intent_f1": per_intent,
+                 "confusion": confusion,
+                 "baseline": {"majority_class": majority, "majority_accuracy": round(sum(t == majority for t in truth) / len(truth), 3),
+                              "majority_macro_f1": round(majority_macro, 3),
+                              "centroid_accuracy": round(sum(t == g for t, g in zip(truth, centroid_guess)) / len(truth), 3),
+                              "centroid_macro_f1": round(centroid_macro, 3)},
+                 "train_rows": len(train), "held_out_rows": len(test), "hidden_units": ROUTER_HIDDEN, "epochs": epochs,
+                 "l2": l2, "buckets": router.BUCKETS, "bar": {"accuracy": ROUTER_MIN_ACCURACY, "macro_f1": ROUTER_MIN_MACRO_F1}},
+        params={**params, "intents": list(labels)}, trained_at=TODAY))
+    print(f"pet router ({'live' if live else 'shadow'}): accuracy {accuracy}, macro-F1 {round(macro, 3)}; "
+          f"centroid {round(sum(t == g for t, g in zip(truth, centroid_guess)) / len(truth), 3)}")
+
+
 TRAINERS = {"quality": train_quality, "forgery": train_forgery, "names": train_names, "risk": train_risk,
-            "timing": train_timing, "pet": train_pet_spotter}
+            "timing": train_timing, "pet": lambda: (train_pet_spotter(), train_pet_router())}
 
 
 if __name__ == "__main__":
