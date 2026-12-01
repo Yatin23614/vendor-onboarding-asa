@@ -2,6 +2,9 @@
 // Start the server first:
 //   cd backend && VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
 // Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
+// The vendor email is unique per run, but sign-up allows 5 attempts per IP per hour (this run uses 3), and the
+// "users page" block adds new.viewer@example.test, so use a fresh VO_VAR_DIR for a clean re-run.
+// The Users-page vendor checks (and the vendor temporary-password check) depend on the sign-up block before them.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -13,6 +16,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:8000'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const VAR = process.env.VO_VAR_DIR || path.join(here, '../../backend/var')
 const PY = path.join(here, '../../.venv/bin/python')
+const VENDOR_EMAIL = `new.vendor.${Date.now()}@example.test`
 const failures = []
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`)
@@ -160,6 +164,8 @@ check('made a run to look at', !!runId)
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.waitForURL(/\/login/)
   check('sign out goes to login', true)
+  await page.getByRole('link', { name: 'New vendor? Create an account' }).waitFor()
+  check('after sign out the sign-up link is still on /login', true)
   await page.goto(`${BASE}/`)
   await page.waitForURL(/\/login\?next=/)
   check('after sign out the app is guarded', true)
@@ -248,7 +254,6 @@ check('made a run to look at', !!runId)
 {
   const { context, page, allow } = await newPage({ width: 380, height: 900 })
   allow(422, /^\/api\/auth\/signup$/)    // a short password
-  allow(409, /^\/api\/auth\/signup$/)    // the duplicate email
   await page.goto(`${BASE}/login`)
   await page.getByRole('link', { name: 'New vendor? Create an account' }).click()
   await page.waitForURL(`${BASE}/signup`)
@@ -263,7 +268,7 @@ check('made a run to look at', !!runId)
     (await page.locator('input[autocomplete="new-password"]').count()) === 2)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/signup-380.png`, fullPage: true })
 
-  const fill = async (password, again = password, email = 'new.vendor@example.test') => {
+  const fill = async (password, again = password, email = VENDOR_EMAIL) => {
     await page.getByLabel('Your name').fill('Nina Vendor')
     await page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
     await page.getByLabel('Email', { exact: true }).fill(email)
@@ -308,7 +313,7 @@ check('made a run to look at', !!runId)
   await dup.page.goto(`${BASE}/signup`)
   await dup.page.getByLabel('Your name').fill('Nina Again')
   await dup.page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
-  await dup.page.getByLabel('Email', { exact: true }).fill('new.vendor@example.test')
+  await dup.page.getByLabel('Email', { exact: true }).fill(VENDOR_EMAIL)
   await dup.page.getByLabel('Password', { exact: true }).fill('a-long-enough-password')
   await dup.page.getByLabel('Repeat password').fill('a-long-enough-password')
   await dup.page.getByRole('button', { name: 'Create account' }).click()
@@ -344,6 +349,9 @@ check('made a run to look at', !!runId)
   await page.goto(`${BASE}/login`)
   await signIn(page, 'reviewer')
   await page.waitForURL(`${BASE}/`)
+  await page.goto(`${BASE}/signup`)
+  await page.waitForURL(`${BASE}/`)
+  check('a signed-in reviewer opening /signup lands on /', true)
   await page.goto(`${BASE}/portal`)
   await page.getByText("Your role can't open this page").waitFor()
   check('a reviewer on /portal sees the role panel', true)
@@ -357,13 +365,31 @@ check('made a run to look at', !!runId)
   await signIn(page, 'admin')
   await page.waitForURL(`${BASE}/`)
   await page.goto(`${BASE}/users`)
-  const row = page.locator('tr', { hasText: 'new.vendor@example.test' })
+  const row = page.locator('tr', { hasText: VENDOR_EMAIL })
   await row.waitFor()
   check('Users shows the vendor as Vendor', /Vendor/.test(await row.locator('td').nth(1).innerText()))
   check('Users shows the company', (await row.innerText()).includes('Nina Supplies Pvt Ltd'))
-  check('the vendor role select is disabled', await row.getByLabel('Role for new.vendor@example.test').isDisabled())
+  check('the vendor role select is disabled', await row.getByLabel(`Role for ${VENDOR_EMAIL}`).isDisabled())
   check('an admin can still set a vendor temporary password', (await row.getByRole('button', { name: 'Set temporary password' }).count()) === 1)
-  check('an admin can still switch a vendor off', await row.getByLabel('Active for new.vendor@example.test').isEnabled())
+  check('an admin can still switch a vendor off', await row.getByLabel(`Active for ${VENDOR_EMAIL}`).isEnabled())
+
+  // a temporary password sends the vendor to /account, like staff
+  await row.getByRole('button', { name: 'Set temporary password' }).click()
+  await row.getByLabel('New temporary password').fill('vendor-temporary-pass')
+  await row.getByRole('button', { name: 'Save password' }).click()
+  await row.getByText('Temporary password set').waitFor()
+  const v = await newPage()
+  await v.page.goto(`${BASE}/login`)
+  await v.page.getByLabel('Email').fill(VENDOR_EMAIL)
+  await v.page.getByLabel('Password').fill('vendor-temporary-pass')
+  await v.page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await v.page.waitForURL(`${BASE}/account`)
+  await v.page.getByText('Choose a new password before you go on').waitFor()
+  check('a vendor with a temporary password lands on /account', true)
+  await v.page.goto(`${BASE}/portal`)
+  await v.page.waitForURL(`${BASE}/account`)
+  check('and the portal sends them back to /account', true)
+  await v.context.close()
   await context.close()
 }
 

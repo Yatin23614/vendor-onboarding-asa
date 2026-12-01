@@ -1,26 +1,30 @@
 // A vendor makes their own account. A solid card like the sign-in page (glass is for controls only).
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth.jsx'
+import { isVendor, useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 
 export default function Signup() {
   const { user, loading, signUp } = useAuth()
   const navigate = useNavigate()
   const [f, setF] = useState({ name: '', company_name: '', email: '', password: '', again: '' })
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(null)   // { text, n }: n changes on every failure so the same text is announced again
   const [busy, setBusy] = useState(false)
   const live = useRef(null)
+  const sending = useRef(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   // Move focus to the message so a screen reader reads it and a keyboard user is next to the form.
   useEffect(() => { if (error) live.current?.focus() }, [error])
+  const fail = (text) => setError((e) => ({ text, n: (e?.n || 0) + 1 }))
 
-  if (!loading && user) return <Navigate to={landing(user, '/portal')} replace />
+  if (!loading && user) return <Navigate to={isVendor(user) ? '/portal' : '/'} replace />
 
   async function submit(event) {
     event.preventDefault()
-    if (f.password !== f.again) { setError('The two passwords do not match'); return }
+    if (sending.current) return
+    if (f.password !== f.again) { fail('The two passwords do not match'); return }
+    sending.current = true
     setBusy(true)
     setError(null)
     try {
@@ -28,7 +32,8 @@ export default function Signup() {
       const created = await signUp(fields)
       navigate(landing(created, '/portal'), { replace: true })
     } catch (e) {
-      setError(e.message)
+      fail(e.message)
+      sending.current = false
       setBusy(false)
     }
   }
@@ -39,7 +44,7 @@ export default function Signup() {
         <h1>Create your vendor account</h1>
         <p className="lede">Make an account to send your company's documents and follow your onboarding.</p>
         <div className="live" aria-live="polite" ref={live} tabIndex={-1}>
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error">{error.text}</p>}
         </div>
         <label><span>Your name</span>
           <input name="name" autoComplete="name" required maxLength={120} value={f.name} onChange={set('name')} /></label>

@@ -12,11 +12,11 @@ const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
 
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ user: null, demo: false, signup: true, loading: true })
+  const [state, setState] = useState({ user: null, demo: false, signup: false, loading: true })
 
   const apply = useCallback((body) => {
     setCsrf(body?.csrf)
-    setState((s) => ({ user: body?.user || null, demo: body ? !!body.demo : s.demo, loading: false }))
+    setState((s) => ({ ...s, user: body?.user || null, demo: body ? !!body.demo : s.demo, loading: false }))
   }, [])
 
   // Only a 401 signs the person out (the api handler does that). A network blip or a 500 keeps the session.
