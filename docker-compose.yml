@@ -27,6 +27,8 @@ x-app: &app
     FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     # The address vendors open (links in their messages) and the procurement team's email shown to them.
     VO_PUBLIC_URL: ${VO_PUBLIC_URL:-http://localhost:8000}
+    # Free official look-ups (VIES, Companies House, GLEIF, IFSC): live, fake or off (README, Outside checks).
+    VO_VERIFIERS: ${VO_VERIFIERS:-live}
     VO_PROCUREMENT_CONTACT: ${VO_PROCUREMENT_CONTACT:-procurement@example.test}
 
 services:

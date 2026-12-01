@@ -8,7 +8,10 @@
 | [0004](0004-ui-glass-layer-over-calm-content.md) | Apple-style interface: glass controls over solid content | Accepted |
 | [0005](0005-login-and-roles.md) | Sign-in with three roles: scrypt, cookie sessions, checks on the server | Accepted |
 | [0006](0006-vendor-portal-and-pet.md) | Vendor sign-up, a vendor portal, and the helper pet Pip: two small networks and BM25 help search | Accepted |
+| [0007](0007-real-data-checks-and-bank-changes.md) | Real-data checks that only report facts, drafts, two-person bank changes and expiry reminders | Accepted |
 
 0002 to 0004 were built on 2026-11-29, in this order: 0002 first (biggest gain, and the demo stops needing a warm cache), then 0004 (what the video shows), then 0003 (matters for production, invisible in a demo). 0005 (sign-in) came last, because a live site needs it.
 
 0006 (vendor portal and Pip) was built on 2026-12-01.
+
+0007 (outside checks, drafts, bank changes and reminders) was built on 2026-12-01, after 0006.

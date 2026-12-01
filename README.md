@@ -81,6 +81,18 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 
 Both networks are plain Python with no new package. They are trained on small made-up data, so the scores say little about real vendors' wording. Check Pip's search with `cd backend && ../.venv/bin/python -m scripts.eval_pet retrieval`.
 
+## Outside checks, drafts and bank changes
+
+**Four outside checks (free, official).** After the documents are read, the app can ask four public services whether an ID is real: EU VIES (VAT numbers), Companies House (UK company numbers), GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has two new optional fields: a UK company number (UK vendors only) and an LEI. Admins see the latest answer of each service in the **Outside checks** table on the Models page.
+
+`VO_VERIFIERS` is `live` (call the real services), `fake` (made-up answers, for demos and tests) or `off`. If you do not set it, it is `off` when `VO_LLM=off` and `live` otherwise. Docker Compose sets `live`. Tests never call a real service; a separate group does, only if you ask: `cd backend && VO_LIVE_TESTS=1 VO_VERIFIERS=live ../.venv/bin/python -m pytest -m live -q`.
+
+**The Companies House key.** Companies House needs a key. The key is never in the code or in a file in this repo. It is a **network secret** on the environment: the network proxy adds it to each request. It must be saved as an HTTP Basic credential for `api.company-information.service.gov.uk`, with the key as the user name and an empty password. If it is saved in another format, Companies House answers "invalid authorization" and the row says "couldn't check", so the run goes to a person and nothing breaks. At the moment it is in the wrong format; saving it again in the right format fixes it.
+
+**Drafts.** A vendor's half-filled form is saved on the server 2 seconds after they stop typing, so they can leave and come back. A draft holds form values only (no files, at most 32 KB), nothing is kept in the browser, and it is deleted when they send the form, or after 30 days.
+
+**Changing bank details takes two people.** A vendor asks for a change in the portal and attaches a new bank letter. The usual bank rules check it. Then one reviewer approves it, after ticking that they **called the vendor** on the number already on file. A second, different reviewer confirms. Nobody can do both steps, and either may reject. **The old bank account stays in use until the change is applied.** At the final step the app checks again that the account is not now used by another vendor and that the vendor is still active. A vendor can have 1 open request and ask 3 times a day. Messages go only to the contact already on file, and account numbers show only their last 4 characters.
+
 ## Run it without Docker
 
 You need Python 3.12+ and Node 20+.
@@ -131,7 +143,7 @@ pip install -r backend/requirements-prod.txt
 
 Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store other than AWS, `VO_S3_ENDPOINT`.
 
-**Upgrading a Postgres database.** If the app runs as a limited role (`VO_DB_MIGRATE=0`), run `python -m scripts.migrate` as the owner after each upgrade, then run `deploy/postgres-roles.sql` again, so the app's role gets the new tables, columns and sequences (this version adds the sign-in tables and lets the app update `login_events`). To run the tests on Postgres:
+**Upgrading a Postgres database.** If the app runs as a limited role (`VO_DB_MIGRATE=0`), run `python -m scripts.migrate` as the owner after each upgrade, then run `deploy/postgres-roles.sql` again, so the app's role gets the new tables, columns and sequences (this version adds the tables for drafts, outside-check answers, bank changes and reminders, and lets the app use them). To run the tests on Postgres:
 
 ```bash
 cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.venv/bin/python -m pytest -q
@@ -139,7 +151,15 @@ cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.ve
 
 ## Expiry reminders and daily clean-up
 
-Run once a day (cron or a scheduler): `docker compose exec app python -m scripts.send_reminders` (outside Docker: `cd backend && ../.venv/bin/python -m scripts.send_reminders`). It queues one outbox email per vendor, document and threshold (30 days before, 7 days before, and on the day) for an approved vendor's liability insurance and for a bank letter that turns a year old, and it deletes verifier answers older than 90 days and drafts untouched for 30 days. Running it twice in a day queues nothing twice. An admin can also run it from `POST /api/reminders/run`. `VO_TODAY` sets "today" for tests and demos. Staff see the list on the dashboard ("Expiring soon"); a vendor sees their own notices on the portal home page.
+For an approved vendor, the app watches two documents: the liability insurance certificate (its expiry date) and the bank letter (it counts as old 365 days after the letter date). It queues one email 30 days before, 7 days before and on the day. Each renewed document starts a new set. Running the job twice in a day queues nothing twice. The email says which document, the date, and who to contact. A vendor renews a **bank letter** on the bank-change page (still a two-person change). For **insurance**, the email asks them to send the new certificate to the procurement contact. Staff see the list on the dashboard ("Expiring soon"); a vendor sees their own notices on the portal home page.
+
+The same job also deletes drafts untouched for 30 days and outside-check answers older than 90 days. Run it once a day, for example with this cron line (at 06:10 every day):
+
+```
+10 6 * * * cd /path/to/vendor-onboarding && docker compose exec -T app python -m scripts.send_reminders
+```
+
+Outside Docker: `cd backend && ../.venv/bin/python -m scripts.send_reminders`. An admin can also run it from `POST /api/reminders/run`. `VO_TODAY` sets "today" for tests and demos. Without a daily run, no reminder is ever sent.
 
 ## The process
 
@@ -261,7 +281,8 @@ The risk history (3,000 past onboardings) is synthetic, with a known pattern pla
 
 ## What I'd build next
 
-- Real registry lookups (GST, VIES, IRS TIN matching) and a real sanctions feed.
+- A real GST portal look-up (VIES, Companies House, GLEIF and IFSC are in), IRS TIN matching and a real sanctions feed.
+- An upload page for a renewed insurance certificate (today the vendor emails it).
 - Penny-drop bank verification: send a small payment and check the name the bank returns.
 - A vendor-facing upload page behind the link in the email.
 - Login with roles, so only procurement can approve.
@@ -288,6 +309,8 @@ backend/
     analytics.py  Parquet export and DuckDB history
     confirm.py    when a local reading can be trusted without the LLM
     portal.py     the vendor portal API (own submissions only)
+    verify/       the four outside checks (VIES, Companies House, GLEIF, IFSC): facts only
+    drafts.py     saved drafts;  bank_changes.py  two-person bank changes;  reminders.py  expiry reminders
     pet/          Pip: router, spotter, BM25 help search, answer and guards
     main.py       the API, and serves the built frontend
   help/           the help pages Pip answers from
@@ -300,7 +323,7 @@ backend/
   tests/
 frontend/         React (Vite): dashboard, new submission, live run view
 docs/demo_script.md   the 5-minute demo, step by step
-docs/adr/             architecture decisions (local-first reading, storage, interface, sign-in, vendor portal and Pip)
+docs/adr/             architecture decisions (local-first reading, storage, interface, sign-in, vendor portal and Pip, outside checks and bank changes)
 deploy/               Postgres role for the app (audit is insert-only)
 Dockerfile            one image: interface, API, Tesseract, models
 docker-compose.yml    the app alone (SQLite), or with Postgres + S3 (--profile full)

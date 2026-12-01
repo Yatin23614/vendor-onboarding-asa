@@ -64,3 +64,14 @@ Show this after the staff story, in a private window so the staff session stays 
 3. Ask Pip a question, for example "What is a GSTIN?" The answer is short and names its help section as a source chip. Then ask "Why did my check fail?" and show the refusal: Pip never explains how checks work.
 4. Finish the form, upload the documents, and **Send**. Open the status page: "Received", then "Being checked", then an answer in plain words.
 5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (90.0% on 80 separate questions), and open the Models page as staff to show its card, and the problem spotter's **shadow** card with its honest bad score.
+
+## Outside checks, drafts and bank changes (about 90 s, optional)
+
+Start the server with `VO_VERIFIERS=fake` so the answers are the same every time.
+
+1. Open a run and show the **Outside checks** rows: "These ask free official services, like VIES and GLEIF, if an ID is real. A service only reports a fact. If it can't answer, the row says 'couldn't check' and a person looks. It never rejects anyone." Then open the Models page as admin and show the **Outside checks** table.
+2. As the vendor, start **Add your company**, type a few fields, wait 2 seconds and reload. The form comes back. "Saved on the server, no files, deleted when you send or after 30 days."
+3. As the vendor, open **Change bank details** and send a new account with a bank letter.
+4. As a reviewer, open the request: the account shows only its last 4 characters. Tick **I called the vendor**, approve. "The old bank is still in use."
+5. Try to confirm as the same reviewer: refused. Sign in as a second reviewer and confirm. "Two different people. Only now does the new account take effect."
+6. Show **Expiring soon** on the dashboard, and say: "A daily job emails the vendor 30, 7 and 0 days before the insurance or the bank letter runs out."
