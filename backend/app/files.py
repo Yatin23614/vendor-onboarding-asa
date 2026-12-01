@@ -55,6 +55,9 @@ class LocalFiles:
     def exists(self, key: str) -> bool:
         return self._path(key).exists()
 
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
+
     def local_path(self, key: str) -> Path:
         return self._path(key)
 
@@ -94,6 +97,11 @@ class S3Files:
             return True
         except Exception:  # botocore raises a generic ClientError with a 404 inside
             return False
+
+    def delete(self, key: str) -> None:
+        self.s3.delete_object(Bucket=self.bucket, Key=self._key(key))
+        if self.cache is not None:
+            (self.cache / key).unlink(missing_ok=True)
 
     def local_path(self, key: str) -> Path:
         """PDF and image libraries need a file on disk: keep a local copy (safe, keys never change meaning)."""
@@ -136,6 +144,15 @@ def put(data: bytes, folder: str, ext: str) -> str:
 
 def get(key: str) -> bytes | None:
     return store().get(key)
+
+
+def exists(key: str) -> bool:
+    return store().exists(key)
+
+
+def delete(key: str) -> None:
+    """Only for a file this request stored and nothing refers to (a submission that was refused half way)."""
+    store().delete(key)
 
 
 def local_path(key: str) -> Path:

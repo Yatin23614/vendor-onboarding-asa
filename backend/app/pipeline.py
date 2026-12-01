@@ -57,13 +57,23 @@ def stage_delay() -> float:
     return float(os.environ.get("VO_STAGE_DELAY", "0.5"))
 
 
-def store_document(run_id: str, doc_type: str, filename: str, content: bytes) -> str:
-    key = files.put(content, "uploads", "pdf")  # bytes in the file store; the row keeps the key
-    digest = files.sha256(content)
-    doc_id = uuid.uuid4().hex[:12]
-    db.conn().execute("INSERT INTO documents (id, run_id, declared_type, filename, sha256, path) VALUES (?,?,?,?,?,?)",
-                      (doc_id, run_id, doc_type, filename, digest, key))
-    return doc_id
+def _put_upload(content: bytes, new_keys: list[str]) -> str:
+    """Store the bytes; a key this call made for the first time goes on `new_keys`, so it can be removed again."""
+    key = f"uploads/{files.sha256(content)}.pdf"
+    if not files.exists(key):
+        new_keys.append(key)
+    return files.put(content, "uploads", "pdf")
+
+
+def _remove_unreferenced(keys: list[str]) -> None:
+    """After a refused submission: delete the files it stored first, unless a document row now uses them
+    (another submission may have sent the same bytes meanwhile). Never fails the request that is already failing."""
+    for key in keys:
+        try:
+            if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] == 0:
+                files.delete(key)
+        except Exception:
+            traceback.print_exc()
 
 
 def _new_run_id() -> str:
@@ -74,7 +84,7 @@ class AlreadyCorrected(Exception):
     """The run being corrected already has a newer run (someone corrected it first)."""
 
 
-def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], source: str,
+def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], source: str,
                parent: dict | None = None, background: bool = True, actor: str | None = None,
                owner_user_id: int | None = None) -> str:
     run_id = _new_run_id()
@@ -83,28 +93,42 @@ def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], sour
     if parent:
         for doc_type, doc_id in (parent["submission"].get("documents") or {}).items():
             docs[doc_type] = doc_id  # unchanged documents carry over from the earlier attempt
-    for doc_type, (filename, content) in files.items():
-        docs[doc_type] = store_document(run_id, doc_type, filename, content)
-    sub["documents"] = docs
-
     if owner_user_id is None and parent:
         owner_user_id = parent.get("owner_user_id")  # a correction stays with the vendor who made the run
-    with db.transaction() as t:
-        if parent:
-            # Claim the parent first: of two corrections sent at once, only one finds it still unreplaced.
-            claimed = t.execute("UPDATE runs SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL",
-                                (run_id, parent["id"])).rowcount
-            if claimed != 1:
-                raise AlreadyCorrected(parent["id"])
-        t.execute(
-            "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, "
-            "submission, owner_user_id) VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, db.now(), rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"), source,
-             parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
-             owner_user_id),
-        )
-        db.audit(run_id, "submission_received", actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
-                 source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
+
+    # The bytes go to the file store first (ADR-0003); their rows, the claim and the run commit together.
+    # If anything inside fails (a lost correction race included), the rows roll back and the files this
+    # call stored for the first time are deleted again, so a refused submission leaves nothing behind.
+    new_keys: list[str] = []
+    try:
+        stored = {doc_type: (filename, files.sha256(content), _put_upload(content, new_keys))
+                  for doc_type, (filename, content) in uploads.items()}
+        with db.transaction() as t:
+            if parent:
+                # Claim the parent first: of two corrections sent at once, only one finds it still unreplaced.
+                claimed = t.execute("UPDATE runs SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL",
+                                    (run_id, parent["id"])).rowcount
+                if claimed != 1:
+                    raise AlreadyCorrected(parent["id"])
+            for doc_type, (filename, digest, key) in stored.items():
+                doc_id = uuid.uuid4().hex[:12]
+                t.execute("INSERT INTO documents (id, run_id, declared_type, filename, sha256, path) "
+                          "VALUES (?,?,?,?,?,?)", (doc_id, run_id, doc_type, filename, digest, key))
+                docs[doc_type] = doc_id
+            sub["documents"] = docs
+            t.execute(
+                "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, "
+                "submission, owner_user_id) VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, db.now(), rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"), source,
+                 parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
+                 owner_user_id),
+            )
+            db.audit(run_id, "submission_received",
+                     actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
+                     source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
+    except BaseException:
+        _remove_unreferenced(new_keys)
+        raise
     if background:
         _executor.submit(execute, run_id)
     else:
