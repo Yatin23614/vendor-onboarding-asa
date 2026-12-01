@@ -17,6 +17,7 @@ export default function Dashboard() {
   const [filter, setFilter] = useState('all')
   const [order, setOrder] = useState('newest')
   const [mine, setMine] = useState(null)
+  const [expiring, setExpiring] = useState(null)
   const [error, setError] = useState(null)
   const { user } = useAuth()
   const isReviewer = can(user, 'reviewer')
@@ -25,8 +26,8 @@ export default function Dashboard() {
   useEffect(() => {
     let alive = true
     const load = () =>
-      Promise.all([api.runs(), api.stats(), isReviewer ? api.myDashboard() : null])
-        .then(([r, s, m]) => alive && (setRuns(r), setStats(s), setMine(m), setError(null)))
+      Promise.all([api.runs(), api.stats(), isReviewer ? api.myDashboard() : null, api.reminders().catch(() => null)])
+        .then(([r, s, m, x]) => alive && (setRuns(r), setStats(s), setMine(m), setExpiring(x), setError(null)))
         .catch((e) => alive && setError(e.message))
     // Refresh every 3 s while the page is visible. A dashboard left open in a background tab
     // asks for nothing, and catches up the moment it is shown again.
@@ -103,6 +104,30 @@ export default function Dashboard() {
             )}
           </section>
         </div>
+      )}
+
+      {expiring && (
+        <section className="mine expiring" aria-label="Expiring soon">
+          <h2>Expiring soon</h2>
+          {expiring.length === 0 ? (
+            <p className="muted">No vendor document runs out in the next 30 days.</p>
+          ) : (
+            <ul>
+              {expiring.slice(0, 8).map((x) => (
+                <li key={`${x.vendor_id}-${x.kind}`}>
+                  <span>
+                    {x.legal_name} <span className="sub">{x.vendor_id}</span>
+                    <span className="sub">{x.kind === 'insurance' ? 'Insurance certificate' : 'Bank letter'}</span>
+                  </span>
+                  <span className={x.days_left <= 7 ? 'sub overdue-text' : 'sub'}>
+                    {x.days_left < 0 ? `ran out ${x.due_on}` : x.days_left === 0 ? 'runs out today' : `${x.days_left} day${x.days_left === 1 ? '' : 's'} left, ${x.due_on}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {expiring.length > 8 && <p className="muted small">and {expiring.length - 8} more</p>}
+        </section>
       )}
 
       {decided > 0 && (

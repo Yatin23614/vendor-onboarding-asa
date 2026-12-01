@@ -265,6 +265,14 @@ input[type='file'] { padding: 8px; }
 .mine li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
 .mine li:last-child { border-bottom: 0; }
 .mine .sub { margin: 0; white-space: nowrap; }
+.expiring { margin: 0 0 24px; }
+.expiring li { flex-wrap: wrap; }
+.expiring li > span:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.expiring .sub { white-space: normal; }
+.expiring li > .sub:last-child { text-align: right; }
+.notice-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.expiry-notice { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.expiry-notice p { margin: 0; flex: 1 1 240px; min-width: 0; }
 .signed-as { align-self: center; margin: 0; }
 .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
 .runs { overflow-x: auto; }

@@ -155,6 +155,14 @@ CREATE INDEX IF NOT EXISTS bank_changes_status ON bank_changes(status, created_a
 -- At most one open request per vendor record, held by the database itself (two requests sent at once).
 CREATE UNIQUE INDEX IF NOT EXISTS bank_changes_one_open ON bank_changes(vendor_id)
     WHERE status IN ('needs_vendor', 'awaiting_first', 'awaiting_second');
+CREATE TABLE IF NOT EXISTS reminders (
+    vendor_id TEXT NOT NULL,
+    kind TEXT NOT NULL,                -- insurance | bank_letter
+    threshold INTEGER NOT NULL,        -- days before the due date: 30, 7 or 0
+    due_on TEXT NOT NULL,              -- the date the document expires (ISO)
+    queued_at TEXT NOT NULL,
+    PRIMARY KEY (vendor_id, kind, threshold)  -- one email per vendor, document and threshold, ever
+);
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions

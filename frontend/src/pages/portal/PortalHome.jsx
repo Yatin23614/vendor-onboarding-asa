@@ -4,16 +4,29 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api.js'
 import PortalChip, { dateOf } from '../../components/PortalStatus.jsx'
 
+// What the vendor is told, in plain words. The link is the existing "Add your company" form for both documents:
+// a new bank letter for the same account is not a bank change (that is for a different account, and needs two people).
+export function noticeText(n) {
+  const past = n.days_left < 0
+  if (n.kind === 'insurance') {
+    return `Your insurance certificate ${past ? 'expired' : 'expires'} on ${n.due_on}. Send the new one.`
+  }
+  return `Your bank letter ${past ? 'was' : 'will be'} more than a year old on ${n.due_on}. Send a recent one.`
+}
+
 export default function PortalHome() {
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
   const [canChangeBank, setCanChangeBank] = useState(false)
+  const [notices, setNotices] = useState([])
 
   useEffect(() => {
     let alive = true
     api.portalRuns().then((r) => alive && setRuns(r)).catch((e) => alive && setError(e.message))
     // Only a vendor with an approved record can ask for a bank change. If this fails, the link is simply left out.
     api.portalBankRecord().then((r) => alive && setCanChangeBank(!!r.approved)).catch(() => null)
+    // Documents on the vendor's own approved record that run out soon. If this fails, no notice is shown.
+    api.portalNotices().then((n) => alive && setNotices(n)).catch(() => null)
     return () => { alive = false }
   }, [])
 
@@ -23,6 +36,16 @@ export default function PortalHome() {
         <h1>Your submissions</h1>
         {runs?.length > 0 && <Link className="button primary" to="/portal/new">Add your company</Link>}
       </div>
+      {notices.length > 0 && (
+        <ul className="notice-list" aria-label="Documents to renew">
+          {notices.map((n) => (
+            <li key={n.kind} className="panel expiry-notice">
+              <p>{noticeText(n)}</p>
+              <Link className="button primary" to="/portal/new">Send it</Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {!runs && !error && <p className="empty" role="status">Loading…</p>}
       {runs?.length === 0 && (

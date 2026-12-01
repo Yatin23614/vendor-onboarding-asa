@@ -1,6 +1,8 @@
 // Browser check for sign-in, route guards and role-aware navigation.
 // Start the server first:
-//   cd backend && VO_VERIFIERS=fake VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
+//   cd backend && VO_VERIFIERS=fake VO_TODAY=2027-03-24 VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
+// VO_TODAY=2027-03-24 is 7 days before sample 03's insurance expiry (2027-03-31, after its correction), so that vendor sees an
+// expiry notice and the staff dashboard lists it. Every sample document is still in date that day, so the runs stay Approved.
 // Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
 // The vendor email is unique per run, but sign-up allows 5 attempts per IP per hour (this run uses 3), and the
 // "users page" block adds new.viewer@example.test, so use a fresh VO_VAR_DIR for a clean re-run.
@@ -805,6 +807,21 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('sending the correction opens the new submission', true)
   await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
   check('the corrected submission ends as Approved', true)
+
+  // ---- expiry notice: VO_TODAY is a week before the corrected sample's insurance certificate runs out
+  {
+    await page.goto(`${BASE}/portal`)
+    const note = page.locator('.expiry-notice')
+    await note.first().waitFor()
+    const text = await note.first().innerText()
+    check('the vendor sees the insurance notice', text.includes('Your insurance certificate expires on 2027-03-31. Send the new one.'), text)
+    check('the notice has one link to send it', (await note.first().getByRole('link', { name: 'Send it' }).getAttribute('href')) === '/portal/new')
+    check('no bank letter notice yet (the letter is recent)', (await note.count()) === 1)
+    await page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px on the portal home with a notice', (await overflow(page)) <= 0, String(await overflow(page)))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-notice-380.png`, fullPage: true })
+    await page.setViewportSize({ width: 1100, height: 900 })
+  }
   await context.close()
 }
 {
@@ -1021,6 +1038,23 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('sign out everywhere signs the other browser out', true)
   await a.context.close()
   await b.context.close()
+}
+
+// ---- the staff dashboard lists documents that expire soon
+{
+  const s = await newPage()
+  await s.page.goto(`${BASE}/login`)
+  await signIn(s.page, 'viewer')
+  await s.page.waitForURL(`${BASE}/`)
+  const panel = s.page.getByRole('region', { name: 'Expiring soon' })
+  await panel.waitFor()
+  const text = await panel.innerText()
+  check('the dashboard lists the expiring insurance certificate', text.includes(sampleSub('03_edge_personal_bank_account').company.legal_name) && /Insurance certificate/.test(text) && /7 days left, 2027-03-31/.test(text), text)
+  await s.page.setViewportSize({ width: 380, height: 900 })
+  const over = await s.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check('no horizontal scroll at 380px on the dashboard with the panel', over <= 0, `overflow ${over}`)
+  if (process.env.SHOTS) await s.page.screenshot({ path: `${process.env.SHOTS}/dashboard-expiring-380.png`, fullPage: true })
+  await s.context.close()
 }
 
 await browser.close()

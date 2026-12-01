@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, db, drafts, intake, site
+from app import auth, bank_changes, db, drafts, intake, reminders, site
 
 router = APIRouter(prefix="/api/portal")
 
@@ -190,6 +190,14 @@ def bank_record(user: dict = Depends(auth.require_vendor)):
     if vendor is None:
         return {"approved": False}
     return {"approved": True, "legal_name": vendor["legal_name"], "country": vendor["country"]}
+
+
+@router.get("/notices")
+def notices(user: dict = Depends(auth.require_vendor)):
+    """Documents on this account's own approved record that expire within 30 days (or already have): the kind,
+    the date and the days left. Nothing about anyone else, and no reasons."""
+    vendor = bank_changes.approved_vendor(user["id"])
+    return reminders.notices(vendor["id"]) if vendor else []
 
 
 @router.get("/bank-changes")

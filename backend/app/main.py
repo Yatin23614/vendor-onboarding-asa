@@ -17,7 +17,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, StrictBool, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing, verify
+from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, reminders, risk, run_rows, samples, scan, timing, verify
 from app import checks as rules
 from app.pet.api import pet_router
 from app.security import SecurityHeaders
@@ -472,6 +472,22 @@ def bank_change_reject(change_id: str, body: BankRejectIn, user: dict = Depends(
         return bank_changes.staff_detail(change_id)
     except bank_changes.ERRORS as error:
         raise bank_changes.http_error(error)
+
+
+# ------------------------------------------------------------------ document expiry reminders
+
+@app.get("/api/reminders/upcoming", dependencies=[Depends(auth.require_role("viewer"))])
+def reminders_upcoming():
+    """Approved vendors' documents that expire within 30 days (or already have), soonest first."""
+    return reminders.upcoming()
+
+
+@app.post("/api/reminders/run")
+def reminders_run(user: dict = Depends(auth.require_role("admin"))):
+    """The daily job, on demand. Safe to repeat: a reminder already queued is never queued twice."""
+    result = reminders.run().as_dict()
+    db.audit(None, "reminders_run", actor=user["email"], **result)
+    return result
 
 
 @app.get("/api/outbox", dependencies=[Depends(auth.require_role("viewer"))])

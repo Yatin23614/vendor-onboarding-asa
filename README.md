@@ -137,6 +137,10 @@ Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store o
 cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.venv/bin/python -m pytest -q
 ```
 
+## Expiry reminders and daily clean-up
+
+Run once a day (cron or a scheduler): `docker compose exec app python -m scripts.send_reminders` (outside Docker: `cd backend && ../.venv/bin/python -m scripts.send_reminders`). It queues one outbox email per vendor, document and threshold (30 days before, 7 days before, and on the day) for an approved vendor's liability insurance and for a bank letter that turns a year old, and it deletes verifier answers older than 90 days and drafts untouched for 30 days. Running it twice in a day queues nothing twice. An admin can also run it from `POST /api/reminders/run`. `VO_TODAY` sets "today" for tests and demos. Staff see the list on the dashboard ("Expiring soon"); a vendor sees their own notices on the portal home page.
+
 ## The process
 
 ```
