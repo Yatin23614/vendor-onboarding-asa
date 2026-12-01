@@ -1,33 +1,34 @@
 import { useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
-import { safeNext } from '../safeNext.js'
+import { landing } from '../safeNext.js'
 
 const DEMO = [
   ['Admin', 'admin@example.test', 'demo-password-admin'],
   ['Reviewer', 'reviewer@example.test', 'demo-password-reviewer'],
   ['Viewer', 'viewer@example.test', 'demo-password-viewer'],
+  ['Vendor', 'vendor@example.test', 'demo-password-vendor'],
 ]
 
 export default function Login() {
-  const { user, demo, loading, signIn } = useAuth()
+  const { user, demo, signup, loading, signIn } = useAuth()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const next = safeNext(params.get('next'))
+  const asked = params.get('next')
 
-  if (!loading && user) return <Navigate to={next} replace />
+  if (!loading && user) return <Navigate to={landing(user, asked)} replace />
 
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      await signIn(email, password)
-      navigate(next, { replace: true })
+      const who = await signIn(email, password)
+      navigate(landing(who, asked), { replace: true })
     } catch (e) {
       setError(e.message)
       setBusy(false)
@@ -51,6 +52,7 @@ export default function Login() {
                  onChange={(e) => setPassword(e.target.value)} />
         </label>
         <button className="button primary" type="submit" disabled={busy}>Sign in</button>
+        {signup && <p className="muted small"><Link to="/signup">New vendor? Create an account</Link></p>}
         {demo && (
           <div className="demo-accounts">
             <h2>Demo accounts</h2>

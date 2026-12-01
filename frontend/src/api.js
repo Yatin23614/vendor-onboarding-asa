@@ -36,6 +36,7 @@ export const api = {
   demo: () => request('/api/auth/demo'),
   me: () => request('/api/auth/me'),
   login: (email, password) => request('/api/auth/login', { method: 'POST', ...json({ email, password }) }),
+  signup: (body) => request('/api/auth/signup', { method: 'POST', ...json(body) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   logoutAll: () => request('/api/auth/logout-all', { method: 'POST' }),
   users: () => request('/api/users'),

@@ -68,8 +68,8 @@ def signup(body: SignupBody, request: Request, response: Response) -> dict:
 
 @router.get("/demo")
 def demo() -> dict:
-    """Open to everyone: tells the sign-in page whether to list the demo accounts."""
-    return {"demo": auth.demo_mode()}
+    """Open to everyone: tells the sign-in page whether to list the demo accounts and offer sign-up."""
+    return {"demo": auth.demo_mode(), "signup": os.environ.get("VO_VENDOR_SIGNUP") != "0"}
 
 
 @router.post("/logout")

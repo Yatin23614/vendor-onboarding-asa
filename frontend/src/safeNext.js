@@ -6,3 +6,11 @@ export function safeNext(next) {
   if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/'
   return next
 }
+
+// Where a person goes after signing in or signing up. A vendor only has the portal, so a staff path
+// (or none) becomes /portal; staff keep the path they asked for.
+export function landing(user, next) {
+  const path = safeNext(next)
+  if (user?.role !== 'vendor') return path
+  return path === '/portal' || path.startsWith('/portal/') || path.startsWith('/portal?') || path === '/account' ? path : '/portal'
+}

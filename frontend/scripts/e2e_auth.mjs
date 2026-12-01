@@ -244,6 +244,129 @@ check('made a run to look at', !!runId)
   await context.close()
 }
 
+// vendor sign-up, vendor-only navigation, staff kept out of /portal, vendor rows on the Users page
+{
+  const { context, page, allow } = await newPage({ width: 380, height: 900 })
+  allow(422, /^\/api\/auth\/signup$/)    // a short password
+  allow(409, /^\/api\/auth\/signup$/)    // the duplicate email
+  await page.goto(`${BASE}/login`)
+  await page.getByRole('link', { name: 'New vendor? Create an account' }).click()
+  await page.waitForURL(`${BASE}/signup`)
+  check('login links to sign-up', true)
+  await page.getByRole('heading', { name: 'Create your vendor account' }).waitFor()
+  check('sign-up shows the password rule up front',
+    (await page.getByText('At least 12 characters, and not the same as your email').count()) === 1)
+  check('sign-up links back to sign in', (await page.getByRole('link', { name: 'Sign in' }).count()) >= 1)
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  check('no horizontal scroll at 380px on /signup', over <= 0, `overflow ${over}`)
+  check('both password boxes ask for a new password',
+    (await page.locator('input[autocomplete="new-password"]').count()) === 2)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/signup-380.png`, fullPage: true })
+
+  const fill = async (password, again = password, email = 'new.vendor@example.test') => {
+    await page.getByLabel('Your name').fill('Nina Vendor')
+    await page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByLabel('Repeat password').fill(again)
+    await page.getByRole('button', { name: 'Create account' }).click()
+  }
+  await fill('a-long-enough-password', 'a-different-password')
+  await page.getByText('The two passwords do not match').waitFor()
+  check('repeat mismatch is caught in the browser', true)
+  check('focus moves to the error', await page.evaluate(() => document.activeElement?.closest('[aria-live]') !== null
+    && /do not match/.test(document.activeElement.textContent)))
+  await fill('short')
+  await page.getByText(/at least 12 characters/i).nth(1).waitFor()
+  check('a short password shows the server message in the live region',
+    /12 characters/.test(await page.locator('[aria-live]').first().innerText()))
+  await fill('a-long-enough-password')
+  await page.waitForURL(`${BASE}/portal`)
+  await page.getByRole('heading', { name: 'Your company' }).waitFor()
+  check('sign-up lands on /portal', true)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-380.png`, fullPage: true })
+
+  // vendor navigation: only Your company and Account, on top and on the phone bar
+  const links = await page.locator('nav a').evaluateAll((els) => els.map((e) => e.textContent.trim()))
+  check('vendor nav is only Your company and Account', links.length > 0 && links.every((t) => t === 'Your company' || t === 'Account'), JSON.stringify(links))
+  check('vendor has no Dashboard link', (await page.getByRole('link', { name: 'Dashboard' }).count()) === 0)
+  for (const staffPath of ['/', '/new', '/models', '/users', '/runs/R-1']) {
+    await page.goto(`${BASE}${staffPath}`)
+    await page.waitForURL(`${BASE}/portal`)
+  }
+  check('a vendor opening a staff page lands on /portal', true)
+  await page.goto(`${BASE}/signup`)
+  await page.waitForURL(`${BASE}/portal`)
+  check('a signed-in vendor opening /signup lands on /portal', true)
+  await page.goto(`${BASE}/account`)
+  await page.getByRole('heading', { name: 'Your account' }).waitFor()
+  check('a vendor can open /account', true)
+
+  // the duplicate, from a signed-out browser
+  const dup = await newPage({ width: 380, height: 900 })
+  dup.allow(409, /^\/api\/auth\/signup$/)
+  await dup.page.goto(`${BASE}/signup`)
+  await dup.page.getByLabel('Your name').fill('Nina Again')
+  await dup.page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
+  await dup.page.getByLabel('Email', { exact: true }).fill('new.vendor@example.test')
+  await dup.page.getByLabel('Password', { exact: true }).fill('a-long-enough-password')
+  await dup.page.getByLabel('Repeat password').fill('a-long-enough-password')
+  await dup.page.getByRole('button', { name: 'Create account' }).click()
+  await dup.page.getByText('An account with this email already exists. Sign in instead.').waitFor()
+  check('a duplicate shows the 409 text', true)
+  check('the sign-up button is back after an error', await dup.page.getByRole('button', { name: 'Create account' }).isEnabled())
+  await dup.context.close()
+  await context.close()
+}
+{
+  // sign-in sends a vendor to /portal; the demo vendor is listed
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login?next=%2Fruns%2FR-1`)
+  await page.getByRole('button', { name: 'Vendor' }).click()
+  check('demo vendor fills the form', (await page.getByLabel('Email').inputValue()) === 'vendor@example.test')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL(`${BASE}/portal`)
+  check('a vendor signing in with a staff next lands on /portal', true)
+  await context.close()
+}
+{
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login?next=%2Fportal`)
+  await signIn(page, 'vendor', 'demo-password-vendor')
+  await page.waitForURL(`${BASE}/portal`)
+  await page.getByRole('heading', { name: 'Your company' }).waitFor()
+  check('a vendor signing in with next=/portal stays there', true)
+  await context.close()
+}
+{
+  // staff do not get the portal
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'reviewer')
+  await page.waitForURL(`${BASE}/`)
+  await page.goto(`${BASE}/portal`)
+  await page.getByText("Your role can't open this page").waitFor()
+  check('a reviewer on /portal sees the role panel', true)
+  check('staff have no Your company link', (await page.getByRole('link', { name: 'Your company' }).count()) === 0)
+  await context.close()
+}
+{
+  // the Users page lists vendors as Vendor, with the company and a disabled role select
+  const { context, page } = await newPage()
+  await page.goto(`${BASE}/login`)
+  await signIn(page, 'admin')
+  await page.waitForURL(`${BASE}/`)
+  await page.goto(`${BASE}/users`)
+  const row = page.locator('tr', { hasText: 'new.vendor@example.test' })
+  await row.waitFor()
+  check('Users shows the vendor as Vendor', /Vendor/.test(await row.locator('td').nth(1).innerText()))
+  check('Users shows the company', (await row.innerText()).includes('Nina Supplies Pvt Ltd'))
+  check('the vendor role select is disabled', await row.getByLabel('Role for new.vendor@example.test').isDisabled())
+  check('an admin can still set a vendor temporary password', (await row.getByRole('button', { name: 'Set temporary password' }).count()) === 1)
+  check('an admin can still switch a vendor off', await row.getByLabel('Active for new.vendor@example.test').isEnabled())
+  await context.close()
+}
+
 // users page: add a user, last-admin refusal, temporary password
 {
   const { context, page, allow } = await newPage()

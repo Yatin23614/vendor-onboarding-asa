@@ -4,6 +4,7 @@ import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 
 const ROLES = [['viewer', 'Viewer'], ['reviewer', 'Reviewer'], ['admin', 'Admin']]
+const VENDOR = [['vendor', 'Vendor']]
 
 function seen(iso) {
   if (!iso) return 'Never'
@@ -49,11 +50,12 @@ function UserRow({ u, onChanged }) {
       <td data-label="Person">
         <span className="vendor-name">{u.name}{u.id === me?.id && <span className="muted"> (you)</span>}</span>
         <span className="sub">{u.email}</span>
+        {u.role === 'vendor' && u.company_name && <span className="sub">{u.company_name}</span>}
       </td>
       <td data-label="Role">
-        <select aria-label={`Role for ${u.email}`} value={u.role} disabled={busy}
+        <select aria-label={`Role for ${u.email}`} value={u.role} disabled={busy || u.role === 'vendor'}
                 onChange={(e) => change({ role: e.target.value })}>
-          {ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {(u.role === 'vendor' ? VENDOR : ROLES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </td>
       <td data-label="Active">

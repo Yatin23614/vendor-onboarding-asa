@@ -191,9 +191,16 @@ def test_the_cookie_holds_a_token_the_database_does_not(api, reviewer):
 
 def test_demo_flag_is_open_without_a_session(api, monkeypatch):
     monkeypatch.setenv("VO_DEMO_USERS", "1")
-    assert api.get("/api/auth/demo").json() == {"demo": True}
+    assert api.get("/api/auth/demo").json() == {"demo": True, "signup": True}
     monkeypatch.delenv("VO_DEMO_USERS")
-    assert api.get("/api/auth/demo").json() == {"demo": False}
+    assert api.get("/api/auth/demo").json() == {"demo": False, "signup": True}
+
+
+def test_demo_flag_says_whether_signup_is_on(api, monkeypatch):
+    monkeypatch.setenv("VO_VENDOR_SIGNUP", "0")
+    assert api.get("/api/auth/demo").json()["signup"] is False
+    monkeypatch.setenv("VO_VENDOR_SIGNUP", "1")
+    assert api.get("/api/auth/demo").json()["signup"] is True
 
 
 # ---------------------------------------------------------------- demo accounts outside demo mode

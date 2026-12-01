@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import Account from './pages/Account.jsx'
+import Signup from './pages/Signup.jsx'
+import PortalHome from './pages/portal/PortalHome.jsx'
 import Login from './pages/Login.jsx'
 import Users from './pages/Users.jsx'
-import { can, RequireRole, useAuth } from './auth.jsx'
+import { can, isVendor, RequireRole, RequireVendor, useAuth } from './auth.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
@@ -20,9 +22,16 @@ const LINKS = [
     icon: <path d="M16 20v-1.5a3.5 3.5 0 00-3.5-3.5h-3A3.5 3.5 0 006 18.5V20M11 12a3 3 0 100-6 3 3 0 000 6zm9 8v-1.5a3.5 3.5 0 00-2.5-3.3M15.5 6.2a3 3 0 010 5.6" /> },
 ]
 
+const VENDOR_LINKS = [
+  { to: '/portal', label: 'Your company',
+    icon: <path d="M4 20V8l8-4 8 4v12M9 20v-6h6v6M9 10h.01M15 10h.01" /> },
+  { to: '/account', label: 'Account',
+    icon: <path d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0" /> },
+]
+
 function Links({ icons }) {
   const { user } = useAuth()
-  return LINKS.filter((l) => !l.min || can(user, l.min)).map((l) => (
+  return (isVendor(user) ? VENDOR_LINKS : LINKS).filter((l) => !l.min || can(user, l.min)).map((l) => (
     <NavLink key={l.to} to={l.to} end={l.end} className={l.cta ? 'nav-cta' : undefined}>
       {icons && (
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"
@@ -68,8 +77,8 @@ function UserMenu() {
   )
 }
 
-function Guarded({ min, children }) {
-  return <RequireRole min={min}>{children}</RequireRole>
+function Guarded({ min, allowVendor, children }) {
+  return <RequireRole min={min} allowVendor={allowVendor}>{children}</RequireRole>
 }
 
 export default function App() {
@@ -78,6 +87,7 @@ export default function App() {
     return (
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
         <Route path="*" element={<RequireRole min="viewer" />} />
       </Routes>
     )
@@ -85,7 +95,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar glass">
-        <NavLink to="/" className="wordmark">
+        <NavLink to={isVendor(user) ? '/portal' : '/'} className="wordmark">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="6" fill="none" stroke="currentColor" strokeWidth="2" />
             <path d="M7.5 12.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -99,12 +109,14 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/portal/*" element={<RequireVendor><PortalHome /></RequireVendor>} />
           <Route path="/" element={<Guarded min="viewer"><Dashboard /></Guarded>} />
           <Route path="/new" element={<Guarded min="reviewer"><NewRun /></Guarded>} />
           <Route path="/runs/:id" element={<Guarded min="viewer"><Run /></Guarded>} />
           <Route path="/models" element={<Guarded min="viewer"><Models /></Guarded>} />
           <Route path="/users" element={<Guarded min="admin"><Users /></Guarded>} />
-          <Route path="/account" element={<Guarded min="viewer"><Account /></Guarded>} />
+          <Route path="/account" element={<Guarded min="viewer" allowVendor><Account /></Guarded>} />
           <Route path="*" element={<p className="empty">This page doesn't exist. Go back to the dashboard.</p>} />
         </Routes>
       </main>

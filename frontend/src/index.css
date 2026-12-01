@@ -155,6 +155,10 @@ a { color: var(--action); }
   padding: 28px 24px; display: grid; gap: 14px;
 }
 .login-card .button { width: 100%; }
+.signup-page { padding-top: 6vh; }
+.signup-page .rule { margin: -6px 0 0; }
+.live:focus { outline: none; }
+.live:empty { display: none; }
 .demo-accounts { border-top: 1px solid var(--line); padding-top: 14px; }
 .demo-accounts ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .demo-accounts li { display: block; }
