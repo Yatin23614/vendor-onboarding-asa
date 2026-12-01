@@ -9,10 +9,14 @@ The vendor's message never says why a fraud or sanctions check failed: telling a
 check caught them helps them get past it next time. Procurement sees every reason.
 """
 
-PORTAL = "https://vendors.example.com/onboarding"
+from app import site
+
 SAFE_TO_EXPLAIN = {"duplicate_vendor"}  # explained, but only in these words: never another business's name or ID
-DUPLICATE_LINE = ("These details match a vendor we already have on file. If you think this is a mistake, "
-                  "reply to this email or contact the procurement team.")
+
+
+def duplicate_line() -> str:
+    return ("These details match a vendor we already have on file. If you think this is a mistake, "
+            f"contact the procurement team at {site.procurement_contact()}.")
 
 
 def decide(checks: list[dict]) -> dict:
@@ -81,7 +85,7 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
         subject = f"Action needed: {'1 item' if n == 1 else f'{n} items'} to complete your vendor registration"
         body = (f"Hi {name},\n\nThanks for registering {company}. Before we can approve it we need the "
                 f"following:\n\n{items}\n\nYou can upload these and correct your details here: "
-                f"{PORTAL}/{run_id}\nEverything else you sent is fine; you don't need to send it again.\n\n"
+                f"{site.portal_run_url(run_id)}\nEverything else you sent is fine; you don't need to send it again.\n\n"
                 "Procurement team")
     elif status == "pending":
         subject = "We're reviewing your vendor registration"
@@ -91,10 +95,10 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
     else:
         ids = {b["id"] for b in decision["blockers"]}
         if ids and ids <= SAFE_TO_EXPLAIN:
-            detail = f". {DUPLICATE_LINE}"
-        else:
-            detail = (". If you'd like to discuss it, please reply to this email and a member of the procurement "
-                      "team will contact you.")
+            detail = f". {duplicate_line()}"
+        else:  # the same words whatever the reason: never which check failed
+            detail = (". If you'd like to discuss it, please contact the procurement team at "
+                      f"{site.procurement_contact()}.")
         subject = "Your vendor registration"
         body = f"Hi {name},\n\nWe're unable to approve the registration for {company}{detail}\n\nProcurement team"
     return {"to": email, "subject": subject, "body": body}

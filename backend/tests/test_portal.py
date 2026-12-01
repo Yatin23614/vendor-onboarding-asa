@@ -9,7 +9,7 @@ from app import auth, db, samples
 from tests.test_permissions import _settle
 
 NAMES = [s["name"] for s in samples.list_samples()]
-SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "messages"}
+SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "messages"}
 LIST_KEYS = {"id", "vendor_name", "created_at", "status_word", "needs_you"}
 BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk|borrow|belongs to", re.I)
 
@@ -129,7 +129,7 @@ def test_resubmit_only_when_asked(as_role):
     # and the list shows only the newest run of the chain
     ids = [r["id"] for r in vendor.get("/api/portal/runs").json()]
     assert new_id in ids and asked not in ids
-    assert vendor.get(f"/api/portal/runs/{asked}").status_code == 404
+    assert vendor.get(f"/api/portal/runs/{asked}").json() == {"moved_to": new_id}  # the owner is sent on
 
 
 def test_empty_legal_name_falls_back_to_account_company(as_role):
@@ -242,3 +242,100 @@ def test_second_correction_of_the_same_run_is_refused_in_the_database(as_role):
         pipeline.create_run(sub, files, source="resubmission", parent=parent, background=False)
     assert db.conn().execute("SELECT superseded_by FROM runs WHERE id = ?", (asked,)).fetchone()[0] == first
     assert db.conn().execute("SELECT COUNT(*) FROM runs WHERE parent_id = ?", (asked,)).fetchone()[0] == 1
+
+
+# ---------------------------------------------------------------- final review fixes
+
+def test_a_bad_submission_is_not_echoed_back(as_role):
+    vendor = as_role("vendor")
+    bad = {"bank": {"account_number": {"secret": "123456789012"}}, "annual_spend_usd": "SECRET-TEXT"}
+    response = vendor.post("/api/portal/runs", data={"submission": json.dumps(bad)})
+    assert response.status_code == 422, response.text
+    assert "123456789012" not in response.text and "SECRET-TEXT" not in response.text
+    detail = response.json()["detail"]
+    assert detail and all(set(e) <= {"loc", "msg", "type"} for e in detail), detail
+    assert {tuple(e["loc"]) for e in detail} >= {("bank", "account_number"), ("annual_spend_usd",)}
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def _stored_upload_keys() -> set[str]:
+    from app import files
+
+    root = files.store().root / "uploads"
+    return {f"uploads/{p.name}" for p in root.glob("*.pdf")} if root.exists() else set()
+
+
+def test_a_lost_correction_race_leaves_no_files_or_document_rows(as_role):
+    from app import files, pipeline
+    from app.main import _get_run
+
+    vendor = as_role("vendor")
+    asked = submit_and_wait(vendor, "09_edge_blurry_photo")
+    parent = _get_run(asked)
+    patch, sample_files = samples.load_patch("09_edge_blurry_photo")
+    sub = pipeline.submission(pipeline.merge(parent["submission"], patch))
+    first = pipeline.create_run(sub, sample_files, source="resubmission", parent=parent, background=False)
+    keys_before = _stored_upload_keys()
+    docs_before = db.conn().execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+    # the loser sends one document the winner also sent (shared bytes) and one nobody else has
+    shared_type, shared = next(iter(sample_files.items()))
+    late = {shared_type: shared, "bank_letter": ("late.pdf", b"%PDF-1.4 only the loser sent this")}
+    with pytest.raises(pipeline.AlreadyCorrected):
+        pipeline.create_run(sub, late, source="resubmission", parent=parent, background=False)
+    assert _stored_upload_keys() == keys_before  # the new file is gone, the shared one stays
+    assert files.get(f"uploads/{files.sha256(shared[1])}.pdf") is not None
+    assert db.conn().execute("SELECT COUNT(*) FROM documents").fetchone()[0] == docs_before
+    assert db.conn().execute("SELECT superseded_by FROM runs WHERE id = ?", (asked,)).fetchone()[0] == first
+
+
+def test_a_failure_inside_create_run_leaves_no_files_or_rows(monkeypatch):
+    from app import pipeline
+
+    def broken_audit(*args, **kwargs):
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(db, "audit", broken_audit)
+    sub = pipeline.submission({})
+    with pytest.raises(RuntimeError):
+        pipeline.create_run(sub, {"tax_certificate": ("t.pdf", b"%PDF-1.4 a fresh file")}, source="form",
+                            background=False)
+    assert _stored_upload_keys() == set()
+    assert db.conn().execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 0
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def test_an_errored_run_tells_the_vendor_we_are_looking_into_it(as_role):
+    from app import portal
+
+    vendor = as_role("vendor")
+    uid = auth.find_user("vendor@example.test")["id"]
+    db.conn().execute("INSERT INTO runs (id, created_at, status, vendor_name, submission, owner_user_id) "
+                      "VALUES ('R-BROKE', ?, 'error', 'Mine Ltd', '{}', ?)", (db.now(), uid))
+    detail = vendor.get("/api/portal/runs/R-BROKE").json()
+    assert detail["status_word"] == "Being checked"
+    assert detail["status_line"] == portal.PROBLEM_LINE == "We're looking into a problem with your submission."
+    ok = submit_and_wait(vendor, "01_happy_india")
+    assert vendor.get(f"/api/portal/runs/{ok}").json()["status_line"] is None
+
+
+def test_a_superseded_run_points_its_owner_to_the_newest(as_role):
+    vendor = as_role("vendor")
+    asked = submit_and_wait(vendor, "09_edge_blurry_photo")
+    patch, files = samples.load_patch("09_edge_blurry_photo")
+    again = vendor.post(f"/api/portal/runs/{asked}/resubmit", data={"submission": json.dumps(patch)},
+                        files={k: (v[0], v[1], "application/pdf") for k, v in files.items()})
+    assert again.status_code == 201, again.text
+    _settle()
+    newest = again.json()["run_id"]
+    response = vendor.get(f"/api/portal/runs/{asked}")
+    assert response.status_code == 200 and response.json() == {"moved_to": newest}
+    other = second_vendor()
+    assert other.get(f"/api/portal/runs/{asked}").status_code == 404
+    assert other.get(f"/api/portal/runs/{newest}").status_code == 404
+
+
+def test_the_procurement_contact_is_shown_to_vendors(as_role, monkeypatch):
+    vendor = as_role("vendor")
+    assert vendor.get("/api/portal/contact").json() == {"email": "procurement@example.test"}
+    monkeypatch.setenv("VO_PROCUREMENT_CONTACT", "buying@example.test")
+    assert vendor.get("/api/portal/contact").json() == {"email": "buying@example.test"}

@@ -4,7 +4,7 @@ export const STATUS_LINE = {
   'Being checked': "We are checking your details and documents. You don't need to do anything yet.",
   'We need something from you': 'Please send the correction described in the latest message below.',
   Approved: 'You are approved. Thank you for sending your details.',
-  'Not approved': "We couldn't approve this submission. If you have questions, reply to the email we sent you.",
+  'Not approved': "We couldn't approve this submission. If you have questions, contact the procurement team.",
 }
 const TONE = { Received: 'running', 'Being checked': 'running', 'We need something from you': 'vendor', Approved: 'approved', 'Not approved': 'rejected' }
 export const isWorking = (word) => word === 'Received' || word === 'Being checked'

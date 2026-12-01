@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import PipFace from './PipFace.jsx'
 import usePet from './usePet.js'
+import useContact, { ContactLine } from '../components/contact.jsx'
 
 export default function Pet({ step, intro, payload }) {
   const { mood, say, busy, log, minimised, setMinimised, ask } = usePet({ step, intro, payload })
@@ -11,8 +12,16 @@ export default function Pet({ step, intro, payload }) {
   const button = useRef(null)
   const input = useRef(null)
   const bottom = useRef(null)
+  const toggled = useRef(false)
+  const contact = useContact()
 
   useEffect(() => { if (open) input.current?.focus() }, [open])
+  // Minimise and restore swap the button for a new one: keep the keyboard focus on it (not on page load).
+  useEffect(() => {
+    if (toggled.current) button.current?.focus()
+    toggled.current = false
+  }, [minimised])
+  const toggle = (on) => { toggled.current = true; setOpen(false); setMinimised(on) }
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'nearest' }) }, [log.length])
 
   function onKeyDown(e) {
@@ -32,7 +41,7 @@ export default function Pet({ step, intro, payload }) {
   if (minimised) {
     return (
       <div className="pet minimised" data-mood={mood}>
-        <button ref={button} type="button" className="pet-button glass" aria-label="Show Pip" onClick={() => setMinimised(false)}>
+        <button ref={button} type="button" className="pet-button glass" aria-label="Show Pip" onClick={() => toggle(false)}>
           <PipFace mood="idle" size={34} />
         </button>
       </div>
@@ -49,6 +58,7 @@ export default function Pet({ step, intro, payload }) {
               <li key={m.id} className="pet-turn">
                 <p className="pet-q">{m.q}</p>
                 <p className="pet-answer">{m.a}</p>
+                {m.contact && <ContactLine email={contact} className="pet-contact small" />}
                 {m.sources.length > 0 && (
                   <ul className="pet-sources" aria-label="Sources">
                     {m.sources.map((s) => <li key={s.id} className="pet-source">{s.title}</li>)}
@@ -70,7 +80,7 @@ export default function Pet({ step, intro, payload }) {
       )}
       <div className="pet-speech">
         <p className="pet-bubble" aria-live="polite" aria-atomic="true">{say}</p>
-        <button type="button" className="pet-min" aria-label="Minimise Pip" onClick={() => { setOpen(false); setMinimised(true) }}>
+        <button type="button" className="pet-min" aria-label="Minimise Pip" onClick={() => toggle(true)}>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </div>

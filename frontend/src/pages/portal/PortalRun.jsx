@@ -7,6 +7,7 @@ import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../compon
 import { buildPatch, FIELDS, slot } from './patch.js'
 import PortalChip, { dateOf, isWorking, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
+import useContact, { ContactLine } from '../../components/contact.jsx'
 import useFiles from './useFiles.js'
 
 const POLL_MS = 5000
@@ -16,13 +17,22 @@ export default function PortalRun() {
   const { id } = useParams()
   const [run, setRun] = useState(null)
   const [error, setError] = useState(null)
+  const navigate = useNavigate()
+  const contact = useContact()
   const word = run?.status_word
+
+  // A correction replaced this submission (a link in an older message): go on to the newest one.
+  const show = (r) => {
+    if (r && typeof r.moved_to === 'string') { navigate(`/portal/runs/${encodeURIComponent(r.moved_to)}`, { replace: true }); return false }
+    setRun(r)
+    return true
+  }
 
   useEffect(() => {
     let alive = true
     setRun(null)
     setError(null)
-    api.portalRun(id).then((r) => alive && setRun(r)).catch((e) => alive && setError(e))
+    api.portalRun(id).then((r) => alive && show(r)).catch((e) => alive && setError(e))
     return () => { alive = false }
   }, [id])
 
@@ -38,8 +48,7 @@ export default function PortalRun() {
       timer = setTimeout(async () => {
         try {
           const next = await api.portalRun(id)
-          if (!alive) return
-          setRun(next)
+          if (!alive || !show(next)) return
           if (!isWorking(next.status_word)) return
         } catch { /* try again on the next tick */ }
         if (alive) schedule(POLL_MS)
@@ -71,7 +80,8 @@ export default function PortalRun() {
       <p className="muted">Sent {dateOf(run.created_at)}</p>
       <section className="panel status-panel" aria-live="polite">
         <PortalChip word={run.status_word} />
-        <p>{STATUS_LINE[run.status_word]}</p>
+        <p>{run.status_line || STATUS_LINE[run.status_word]}</p>
+        <ContactLine email={contact} />
       </section>
 
       <h2 className="group-title">Messages</h2>

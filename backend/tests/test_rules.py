@@ -143,3 +143,42 @@ def test_decision_priority_blocker_then_fixable_then_review():
     rows.append({"id": "c", "title": "c", "result": "failed", "severity": "blocker", "reason": "stop", "request": None})
     assert decide.decide(rows)["status"] == "rejected"
     assert decide.decide([])["status"] == "approved"
+
+
+# ---------------------------------------------------------------- vendor messages point somewhere real
+
+def _decision(status, kind=None, blockers=(), requests=()):
+    return {"status": status, "pending_kind": kind, "blockers": [{"id": b} for b in blockers],
+            "requests": list(requests)}
+
+
+SUB = {"contact": {"name": "Asha", "email": "asha@example.test"}, "company": {"legal_name": "Asha Supplies Ltd"}}
+
+
+def test_vendor_messages_never_ask_for_an_email_reply(monkeypatch):
+    for decision in (_decision("rejected", blockers=["sanctions:vendor"]),
+                     _decision("rejected", blockers=["duplicate_vendor"]),
+                     _decision("pending", "vendor_action", requests=["Send a bank letter."]),
+                     _decision("pending", "internal_review"), _decision("approved")):
+        body = decide.vendor_message(decision, SUB, "R-1", "V-1")["body"]
+        assert "reply" not in body.lower(), body
+
+
+def test_rejection_names_the_procurement_contact_but_not_the_reason(monkeypatch):
+    body = decide.vendor_message(_decision("rejected", blockers=["sanctions:vendor"]), SUB, "R-1", None)["body"]
+    assert "procurement@example.test" in body
+    assert "sanction" not in body.lower() and "watch" not in body.lower()
+    monkeypatch.setenv("VO_PROCUREMENT_CONTACT", "buying@example.test")
+    duplicate = decide.vendor_message(_decision("rejected", blockers=["duplicate_vendor"]), SUB, "R-1", None)["body"]
+    assert "match a vendor we already have on file" in duplicate and "buying@example.test" in duplicate
+
+
+def test_correction_link_is_the_portal_page_of_the_run(monkeypatch):
+    message = decide.vendor_message(_decision("pending", "vendor_action", requests=["Send a bank letter."]),
+                                    SUB, "R-ABC", None)
+    assert "http://localhost:8000/portal/runs/R-ABC" in message["body"]
+    monkeypatch.setenv("VO_PUBLIC_URL", "https://vendors.example.test/")
+    message = decide.vendor_message(_decision("pending", "vendor_action", requests=["Send a bank letter."]),
+                                    SUB, "R-ABC", None)
+    assert "https://vendors.example.test/portal/runs/R-ABC" in message["body"]
+    assert "vendors.example.com" not in message["body"]

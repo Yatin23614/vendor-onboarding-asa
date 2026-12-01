@@ -10,7 +10,7 @@ export const FOUND = 'Here is what I found.'
 const DEBOUNCE_MS = 600
 const REST_MS = 60 * 1000
 const FLAG = 'pip-minimised'
-const MOODS = ['idle', 'worried', 'happy']
+export const MOODS = ['idle', 'worried', 'happy', 'thinking'] // every mood the server sends (fallback answers are 'thinking')
 
 function readFlag() {
   try { return localStorage.getItem(FLAG) === '1' } catch { return false }
@@ -75,7 +75,8 @@ export default function usePet({ step, intro, payload }) {
     setSay(LOOKING)
     try {
       const r = await api.petAsk(q, step)
-      setLog((l) => [...l, { id: l.length, q, a: String(r.answer ?? ''), sources: Array.isArray(r.sources) ? r.sources : [] }])
+      // used "none": the fixed "ask the procurement team" answers; the page adds the team's address below them
+      setLog((l) => [...l, { id: l.length, q, a: String(r.answer ?? ''), sources: Array.isArray(r.sources) ? r.sources : [], contact: r.used === 'none' }])
       setMood(MOODS.includes(r.mood) ? r.mood : 'happy')
       setSay(FOUND)
     } catch (e) {

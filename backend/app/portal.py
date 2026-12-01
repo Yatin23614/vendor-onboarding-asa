@@ -6,7 +6,7 @@ status words and the emails already sent to the vendor: no checks, scores, stage
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app import auth, db, intake
+from app import auth, db, intake, site
 
 router = APIRouter(prefix="/api/portal")
 
@@ -33,6 +33,15 @@ def status_word(run: dict) -> str:
         done = run["stages_done"] if "stages_done" in run else _stages_done(run["id"])
         return CHECKING if done else RECEIVED
     return CHECKING  # internal review, or a run that hit an error and waits for a person
+
+
+PROBLEM_LINE = "We're looking into a problem with your submission."
+
+
+def status_line(run: dict) -> str | None:
+    """A plain line that replaces the usual one for the status word, or None for the usual one. A run that hit
+    a process error still says "Being checked", but tells the vendor we know about the problem."""
+    return PROBLEM_LINE if run["status"] == "error" else None
 
 
 MAX_IN_PROGRESS = 3
@@ -80,15 +89,36 @@ def list_runs(user: dict = Depends(auth.require_vendor)):
     return out
 
 
+def _newest_in_chain(row, user: dict) -> str:
+    """The newest run that replaced this one (the end of the superseded_by chain), within the vendor's own runs."""
+    run_id, seen = row["superseded_by"], {row["id"]}
+    while run_id not in seen:
+        seen.add(run_id)
+        nxt = db.conn().execute("SELECT superseded_by FROM runs WHERE id = ? AND owner_user_id = ?",
+                                (run_id, user["id"])).fetchone()
+        if nxt is None or not nxt[0]:
+            break
+        run_id = nxt[0]
+    return run_id
+
+
+@router.get("/contact")
+def contact(_user: dict = Depends(auth.require_vendor)):
+    """The procurement team's address, shown on the status page and under Pip's "ask the procurement team"."""
+    return {"email": site.procurement_contact()}
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
     row = _own_row(run_id, user)
     if row["superseded_by"]:
-        raise NOT_FOUND  # the newest run of the chain replaced it
+        # A correction replaced it (a link in an older message): the owner is sent on to the newest run.
+        return {"moved_to": _newest_in_chain(row, user)}
     messages = db.conn().execute("SELECT at, subject, body FROM outbox WHERE run_id = ? ORDER BY id",
                                  (run_id,)).fetchall()
     return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
-            "status_word": status_word(dict(row)), "messages": [dict(m) for m in messages]}
+            "status_word": status_word(dict(row)), "status_line": status_line(dict(row)),
+            "messages": [dict(m) for m in messages]}
 
 
 @router.post("/runs/{run_id}/resubmit", status_code=201)
