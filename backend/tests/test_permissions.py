@@ -10,6 +10,9 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
           ("POST", "/api/runs/R-X/resubmit-sample", "reviewer"),
           ("POST", "/api/runs/R-X/review", "reviewer"), ("GET", "/api/audit/verify", "admin"),
           ("GET", "/api/models", "viewer"), ("GET", "/api/documents/x", "viewer")]
+# The portal is for vendors only: staff roles are refused, and a vendor is allowed.
+PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),
+                 ("POST", "/api/portal/runs/R-X/resubmit")]
 # /api/users is checked in test_users_api.py
 ROLES = ("viewer", "reviewer", "admin")
 BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"}}
@@ -49,6 +52,17 @@ def test_each_route_needs_its_role(as_role, method, path, minimum):
             assert response.json()["detail"] == "Your role can't do this"
         else:
             assert response.status_code not in (401, 403), (role, response.status_code, response.text)
+    _settle()
+
+
+@pytest.mark.parametrize("method,path", PORTAL_ROUTES)
+def test_portal_routes_are_for_vendors_only(as_role, method, path):
+    for role in ROLES:
+        response = as_role(role).request(method, path)
+        assert response.status_code == 403, (role, response.text)
+        assert response.json()["detail"] == "Your role can't do this"
+    response = as_role("vendor").request(method, path, data={"submission": "{}"})
+    assert response.status_code not in (401, 403), (response.status_code, response.text)
     _settle()
 
 
@@ -120,3 +134,4 @@ def test_lowered_role_applies_on_next_request(as_role):
     assert client.post("/api/runs/sample/01_happy_india").status_code == 200
     db.conn().execute("UPDATE users SET role = 'viewer' WHERE email = 'reviewer@example.test'")
     assert client.post("/api/runs/sample/01_happy_india").status_code == 403
+    _settle()  # the first request started a run: it must not still be writing when the next test begins

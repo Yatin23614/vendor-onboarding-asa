@@ -17,7 +17,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import auth, auth_api, db, extract, files, llm, pipeline, risk, run_rows, samples, scan, timing
+from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing
 from app.security import SecurityHeaders
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
@@ -41,6 +41,7 @@ async def _validation_error(_request: Request, error: RequestValidationError) ->
                         status_code=422)
 app.include_router(auth_api.router)
 app.include_router(auth_api.users_router)
+app.include_router(portal.router)
 
 
 # Compress responses over 1 KB: the interface's JavaScript goes from 259 KB to 82 KB, which halved a
@@ -48,7 +49,6 @@ app.include_router(auth_api.users_router)
 # GZipMiddleware, so its events are never held back.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(SecurityHeaders)  # outermost: also covers gzip's and error responses
-MAX_FILE_BYTES = 10 * 1024 * 1024
 
 
 def _run_row(row) -> dict:
@@ -68,31 +68,8 @@ def _get_run(run_id: str) -> dict:
 _merge = pipeline.merge
 
 
-async def _read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
-    form = await request.form()
-    raw = form.get("submission") or "{}"
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        raise HTTPException(422, "submission must be JSON")
-    files = {}
-    for doc_type in DOC_LABELS:
-        upload = form.get(doc_type)
-        if isinstance(upload, UploadFile) and upload.filename:
-            content = await upload.read()
-            if len(content) > MAX_FILE_BYTES:
-                raise HTTPException(413, f"{upload.filename} is larger than 10 MB")
-            if not content.startswith(b"%PDF"):
-                raise HTTPException(422, f"{upload.filename} is not a PDF")
-            files[doc_type] = (upload.filename, content)
-    return data, files
-
-
-def _submission(data: dict) -> Submission:
-    try:
-        return pipeline.submission(data)
-    except ValidationError as error:
-        raise HTTPException(422, json.loads(error.json(include_url=False)))
+_read_files = intake.read_files
+_submission = intake.submission
 
 
 @app.get("/api/health")
@@ -116,8 +93,7 @@ def run_sample(name: str, user: dict = Depends(auth.require_role("reviewer"))):
 
 @app.post("/api/runs")
 async def create_run(request: Request, user: dict = Depends(auth.require_role("reviewer"))):
-    data, files = await _read_files(request)
-    return {"run_id": pipeline.create_run(_submission(data), files, source="form", actor=user["email"])}
+    return {"run_id": await intake.new_run(request, actor=user["email"])}
 
 
 @app.post("/api/runs/{run_id}/resubmit")
@@ -125,11 +101,7 @@ async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.requ
     parent = _get_run(run_id)
     if parent["status"] != "pending" or parent["superseded_by"]:
         raise HTTPException(409, "Only the latest pending run can be resubmitted")
-    patch, files = await _read_files(request)
-    merged = _merge(parent["submission"], {k: v for k, v in patch.items() if k != "documents"})
-    new_id = pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent,
-                                 actor=user["email"])
-    return {"run_id": new_id}
+    return {"run_id": await intake.correction(request, parent, actor=user["email"])}
 
 
 @app.post("/api/runs/{run_id}/resubmit-sample")

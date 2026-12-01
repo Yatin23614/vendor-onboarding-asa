@@ -71,7 +71,8 @@ def _new_run_id() -> str:
 
 
 def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], source: str,
-               parent: dict | None = None, background: bool = True, actor: str | None = None) -> str:
+               parent: dict | None = None, background: bool = True, actor: str | None = None,
+               owner_user_id: int | None = None) -> str:
     run_id = _new_run_id()
     sub = submission.model_dump()
     docs: dict[str, str] = {}
@@ -82,12 +83,15 @@ def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], sour
         docs[doc_type] = store_document(run_id, doc_type, filename, content)
     sub["documents"] = docs
 
+    if owner_user_id is None and parent:
+        owner_user_id = parent.get("owner_user_id")  # a correction stays with the vendor who made the run
     c = db.conn()
     c.execute(
-        "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, submission) "
-        "VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, submission, "
+        "owner_user_id) VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)",
         (run_id, db.now(), rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"), source,
-         parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub)),
+         parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
+         owner_user_id),
     )
     if parent:
         c.execute("UPDATE runs SET superseded_by = ? WHERE id = ?", (run_id, parent["id"]))

@@ -1,0 +1,60 @@
+"""Reading a submission form (JSON plus PDF uploads) into a Submission. Shared by the staff routes and the
+vendor portal, so both accept the same fields and apply the same limits."""
+
+import json
+
+from fastapi import HTTPException, Request
+from pydantic import ValidationError
+from starlette.datastructures import UploadFile
+
+from app import pipeline
+from app.schema import DOC_LABELS, Submission
+
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
+    form = await request.form()
+    raw = form.get("submission") or "{}"
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(422, "submission must be JSON")
+    files = {}
+    for doc_type in DOC_LABELS:
+        upload = form.get(doc_type)
+        if isinstance(upload, UploadFile) and upload.filename:
+            content = await upload.read()
+            if len(content) > MAX_FILE_BYTES:
+                raise HTTPException(413, f"{upload.filename} is larger than 10 MB")
+            if not content.startswith(b"%PDF"):
+                raise HTTPException(422, f"{upload.filename} is not a PDF")
+            files[doc_type] = (upload.filename, content)
+    return data, files
+
+
+def submission(data: dict) -> Submission:
+    try:
+        return pipeline.submission(data)
+    except ValidationError as error:
+        raise HTTPException(422, json.loads(error.json(include_url=False)))
+
+
+async def new_run(request: Request, *, actor: str, owner_user_id: int | None = None,
+                  default_legal_name: str | None = None) -> str:
+    """A first submission from a form. `default_legal_name` fills an empty legal name."""
+    data, files = await read_files(request)
+    if default_legal_name:
+        company = data.get("company")
+        if not isinstance(company, dict):
+            company = data["company"] = {}
+        if not str(company.get("legal_name") or "").strip():
+            company["legal_name"] = default_legal_name
+    return pipeline.create_run(submission(data), files, source="form", actor=actor, owner_user_id=owner_user_id)
+
+
+async def correction(request: Request, parent: dict, *, actor: str) -> str:
+    """A correction to `parent`: the new run keeps the parent's owner (create_run copies it)."""
+    patch, files = await read_files(request)
+    merged = pipeline.merge(parent["submission"], {k: v for k, v in patch.items() if k != "documents"})
+    return pipeline.create_run(submission(merged), files, source="resubmission", parent=parent, actor=actor)

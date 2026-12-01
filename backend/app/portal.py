@@ -1,0 +1,84 @@
+"""The vendor portal: a vendor submits and follows their own submissions, and nothing else.
+
+A vendor sees a run only if they made it through this portal (runs.owner_user_id). Any other run id,
+including a staff run, answers 404 "Not found", never 403, so ids can't be probed. Answers hold five plain
+status words and the emails already sent to the vendor: no checks, scores, stages or reasons."""
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from app import auth, db, intake
+
+router = APIRouter(prefix="/api/portal")
+
+RECEIVED, CHECKING, NEEDS_YOU, APPROVED, NOT_APPROVED = (
+    "Received", "Being checked", "We need something from you", "Approved", "Not approved")
+NOT_FOUND = HTTPException(404, "Not found")
+
+
+def _stages_done(run_id: str) -> int:
+    return db.conn().execute("SELECT COUNT(*) FROM events WHERE run_id = ? AND state = 'done'",
+                             (run_id,)).fetchone()[0]
+
+
+def status_word(run: dict) -> str:
+    """The vendor-facing state of a run. `run` has status, pending_kind and id; `stages_done` may be given."""
+    status = run["status"]
+    if status == "approved":
+        return APPROVED
+    if status == "rejected":
+        return NOT_APPROVED
+    if status == "pending" and run.get("pending_kind") == "vendor_action":
+        return NEEDS_YOU
+    if status == "running":
+        done = run["stages_done"] if "stages_done" in run else _stages_done(run["id"])
+        return CHECKING if done else RECEIVED
+    return CHECKING  # internal review, or a run that hit an error and waits for a person
+
+
+def _own_row(run_id: str, user: dict):
+    row = db.conn().execute("SELECT id, created_at, status, pending_kind, vendor_name, superseded_by, submission "
+                            "FROM runs WHERE id = ? AND owner_user_id = ?", (run_id, user["id"])).fetchone()
+    if row is None:
+        raise NOT_FOUND
+    return row
+
+
+@router.post("/runs", status_code=201)
+async def submit(request: Request, user: dict = Depends(auth.require_vendor)):
+    return {"run_id": await intake.new_run(request, actor=user["email"], owner_user_id=user["id"],
+                                           default_legal_name=user.get("company_name"))}
+
+
+@router.get("/runs")
+def list_runs(user: dict = Depends(auth.require_vendor)):
+    rows = db.conn().execute("SELECT id, created_at, status, pending_kind, vendor_name FROM runs "
+                             "WHERE owner_user_id = ? AND superseded_by IS NULL ORDER BY created_at DESC, id DESC",
+                             (user["id"],)).fetchall()
+    out = []
+    for row in rows:
+        word = status_word(dict(row))
+        out.append({"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
+                    "status_word": word, "needs_you": word == NEEDS_YOU})
+    return out
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
+    row = _own_row(run_id, user)
+    if row["superseded_by"]:
+        raise NOT_FOUND  # the newest run of the chain replaced it
+    messages = db.conn().execute("SELECT at, subject, body FROM outbox WHERE run_id = ? ORDER BY id",
+                                 (run_id,)).fetchall()
+    return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
+            "status_word": status_word(dict(row)), "messages": [dict(m) for m in messages]}
+
+
+@router.post("/runs/{run_id}/resubmit", status_code=201)
+async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.require_vendor)):
+    row = _own_row(run_id, user)
+    # A superseded run is the vendor's own, so it is a 409 ("already corrected"), not a 404.
+    if row["superseded_by"] or status_word(dict(row)) != NEEDS_YOU:
+        raise HTTPException(409, "There is nothing to correct right now.")
+    parent = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+    parent["submission"] = db.loads(parent["submission"])
+    return {"run_id": await intake.correction(request, parent, actor=user["email"])}

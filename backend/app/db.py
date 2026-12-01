@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS runs (
     submission {json} NOT NULL,
     result {json},
     risk_chance {real},
-    risk_band TEXT
+    risk_band TEXT,
+    owner_user_id INTEGER              -- the vendor account that submitted it through the portal, else NULL
 );
 CREATE TABLE IF NOT EXISTS events (
     id {serial},
@@ -270,6 +271,7 @@ def _connect_sqlite(path: str):
             _add_missing_columns(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")},
                                  {r[1] for r in c.execute("PRAGMA table_info(audit)")}, "REAL")
             _add_missing_user_columns(c, {r[1] for r in c.execute("PRAGMA table_info(users)")})
+            _add_missing_owner_column(c, {r[1] for r in c.execute("PRAGMA table_info(runs)")})
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
             _seed_vendor_master(c)
@@ -290,6 +292,9 @@ def _connect_postgres(dsn: str):
                 _add_missing_user_columns(c, {r["column_name"] for r in c.execute(
                     "SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema = current_schema() AND table_name = 'users'").fetchall()})
+                _add_missing_owner_column(c, {r["column_name"] for r in c.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() AND table_name = 'runs'").fetchall()})
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
                 _seed_vendor_master(c)
@@ -335,6 +340,12 @@ def _add_missing_user_columns(c, columns: set) -> None:
     for column, kind in USER_COLUMNS:
         if column not in columns:
             c.execute(f"ALTER TABLE users ADD COLUMN {column} {kind}")
+
+
+def _add_missing_owner_column(c, columns: set) -> None:
+    """Runs tables made before the vendor portal (both stores; scripts.migrate runs this too)."""
+    if "owner_user_id" not in columns:
+        c.execute("ALTER TABLE runs ADD COLUMN owner_user_id INTEGER")
 
 
 @contextlib.contextmanager

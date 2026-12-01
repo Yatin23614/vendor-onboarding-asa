@@ -10,7 +10,7 @@ check caught them helps them get past it next time. Procurement sees every reaso
 """
 
 PORTAL = "https://vendors.example.com/onboarding"
-SAFE_TO_EXPLAIN = {"duplicate_vendor", "tax_registry"}  # the vendor can check these against their own records
+SAFE_TO_EXPLAIN = {"duplicate_vendor"}  # the vendor can check this against their own records; a tax-registry mismatch names another business and says "borrowed", so it is not explained
 
 
 def decide(checks: list[dict]) -> dict:
