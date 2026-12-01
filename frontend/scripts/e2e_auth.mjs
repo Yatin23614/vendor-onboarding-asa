@@ -1,6 +1,6 @@
 // Browser check for sign-in, route guards and role-aware navigation.
 // Start the server first:
-//   cd backend && VO_VERIFIERS=fake VO_TODAY=2027-03-24 VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
+//   cd backend && VO_TODAY=2027-03-24 VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
 // VO_TODAY=2027-03-24 is 7 days before sample 03's insurance expiry (2027-03-31, after its correction), so that vendor sees an
 // expiry notice and the staff dashboard lists it. Every sample document is still in date that day, so the runs stay Approved.
 // Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
@@ -94,7 +94,7 @@ check('made a run to look at', !!runId)
   await page.waitForURL(`${BASE}/runs/${runId}`)
   check('viewer returns to the run', page.url() === `${BASE}/runs/${runId}`)
 
-  // the outside checks (VO_VERIFIERS=fake on the server): the DE sample's VAT ID gives an external:vies row
+  // the outside checks: a sample run is never sent out, so the DE sample's VAT ID gives a skipped external:vies row
   let detail
   for (let i = 0; i < 60; i++) {  // the run is still going when it is made in the background
     detail = await (await context.request.get(`${BASE}/api/runs/${runId}`)).json()
@@ -103,6 +103,8 @@ check('made a run to look at', !!runId)
   }
   const externalRow = (detail.result?.checks || []).find((c) => c.id.startsWith('external:'))
   check('a staff run shows an external: check row', externalRow?.id === 'external:vies' && externalRow.stage === 'risk', JSON.stringify(externalRow))
+  check('a sample run skips the outside checks with a plain reason',
+    externalRow?.result === 'skipped' && externalRow?.reason === 'Sample data — not checked against outside services.', JSON.stringify(externalRow))
   allow(403, /^\/api\/verifiers$/)
   check('the verifiers route is closed to a viewer', (await context.request.get(`${BASE}/api/verifiers`)).status() === 403)
 
@@ -415,6 +417,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     } else if (step === 'contact') {
       await f('Contact person', sub.contact.name)
       await f('Contact email', sub.contact.email)
+      await f('Contact phone', sub.contact.phone)
       await page.getByLabel('What will you supply?').selectOption(sub.category)
       await f('Expected spend per year (USD)', sub.annual_spend_usd)
     }
@@ -719,6 +722,10 @@ async function clearOfPip(page, selectors, which = 'all') {
     const approve = r.page.getByRole('button', { name: 'Approve', exact: true })
     check('Approve stays off until the call box is ticked', await approve.isDisabled())
     check('the call checkbox text is exact', (await r.page.getByLabel(called, { exact: true }).count()) === 1)
+    check('the number on file is shown by the checkbox', (await r.page.locator('.on-file').getByText(happy.contact.phone).count()) === 1)
+    check('with a link to the approved run', (await r.page.locator('.on-file').getByRole('link', { name: /approved run/ }).count()) === 1)
+    const box = await r.page.getByLabel(called, { exact: true }).boundingBox()
+    check('the call checkbox is at least 24px', box && box.width >= 24 && box.height >= 24, JSON.stringify(box))
     await r.page.getByLabel(called, { exact: true }).check()
     await r.page.getByLabel('Note for the record').fill('Phoned the number on file; they confirmed.')
     await approve.click()
@@ -736,6 +743,19 @@ async function clearOfPip(page, selectors, which = 'all') {
     await a.page.getByText('Applied', { exact: true }).first().waitFor()
     check('the admin confirms and the change is applied', true)
     check('the history lists the approval', (await a.page.getByText('First approval', { exact: true }).count()) >= 1)
+    // the approved run's page now says the bank changed, with the masked bank in use and a link to the change
+    const runLink = await a.page.evaluate(async () => {
+      const list = await (await fetch('/api/vendors', { credentials: 'same-origin' })).json()
+      return list.find((v) => v.bank_change_id)?.run_id
+    })
+    await a.page.goto(`${BASE}/runs/${runLink}`)
+    const note = a.page.locator('.bank-changed')
+    await note.waitFor()
+    const noteText = await note.innerText()
+    check('the run page notes the applied bank change', /Bank details changed on \d{4}-\d{2}-\d{2} — see BC-/.test(noteText) && noteText.includes('•••• 7766'), noteText)
+    check('the note links to the bank change', (await note.getByRole('link', { name: /^BC-/ }).count()) === 1)
+    await a.page.setViewportSize({ width: 380, height: 900 })
+    check('no horizontal scroll at 380px on the run page with the note', (await overflow(a.page)) <= 0, String(await overflow(a.page)))
     await a.context.close()
 
     // the vendor sees Changed, and never a full account number

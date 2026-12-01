@@ -5,7 +5,7 @@ import { buildPatch } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
 let bad = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) bad++ }
-const answer = (status, body, json = true) => async () => ({ ok: false, status, json: async () => { if (!json) throw new Error('not json'); return body } })
+const answer = (status, body, json = true) => async () => ({ ok: false, status, headers: { get: () => null }, json: async () => { if (!json) throw new Error('not json'); return body } })
 const message = async (fetchFn) => { globalThis.fetch = fetchFn; try { await request('/x', { method: 'POST' }); return '' } catch (e) { return e.message } }
 
 check('413 without a JSON body is plain', /too large.*10 MB/.test(await message(answer(413, null, false))))

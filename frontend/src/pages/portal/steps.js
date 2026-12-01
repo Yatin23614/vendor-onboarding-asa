@@ -97,7 +97,7 @@ export function fromSubmission(data) {
     tax_id: t.tax_id, pan: t.pan,
     account_holder: b.account_holder, bank_name: b.bank_name, account_number: b.account_number, iban: b.iban,
     ifsc: b.ifsc, routing_number: b.routing_number, sort_code: b.sort_code, swift: b.swift,
-    contact_name: k.name, email: k.email, category: d.category,
+    contact_name: k.name, email: k.email, phone: k.phone, category: d.category,
     spend: d.annual_spend_usd == null ? null : String(d.annual_spend_usd),
   }
   const out = { ...EMPTY_FORM }
@@ -141,7 +141,7 @@ export function summary(form, files) {
         ...(country === 'GB' ? ['registration_number'] : []), 'lei'])] },
     { step: 'tax', title: 'Tax', rows: rows(country === 'IN' ? ['tax_id', 'pan'] : ['tax_id']) },
     { step: 'bank', title: 'Bank', rows: rows(bankKeys) },
-    { step: 'contact', title: 'Contact and spend', rows: rows(['contact_name', 'email', 'category', 'spend']) },
+    { step: 'contact', title: 'Contact and spend', rows: rows(['contact_name', 'email', 'phone', 'category', 'spend']) },
     { step: 'documents', title: 'Documents',
       rows: Object.keys(DOC_LABELS).filter((d) => files[d]).map((d) => [DOC_LABELS[d], files[d].name]) },
   ]

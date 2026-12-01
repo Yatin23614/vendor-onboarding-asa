@@ -21,7 +21,7 @@ export const LABELS = {
   country: 'Country of registration', line1: 'Registered address', city: 'City', state: 'State / region',
   postal_code: 'Postal code', pan: 'PAN', account_holder: 'Account holder name', bank_name: 'Bank name',
   account_number: 'Account number', ifsc: 'IFSC code', routing_number: 'ABA routing number', sort_code: 'Sort code',
-  iban: 'IBAN', swift: 'BIC / SWIFT', contact_name: 'Contact person', email: 'Contact email',
+  iban: 'IBAN', swift: 'BIC / SWIFT', contact_name: 'Contact person', email: 'Contact email', phone: 'Contact phone',
   registration_number: 'Company number (Companies House)', lei: 'LEI (optional)',
   category: 'What will you supply?', spend: 'Expected spend per year (USD)',
 }
@@ -134,6 +134,8 @@ export function ContactFields({ bind = () => none }) {
     <>
       <Field name="contact_name" label={LABELS.contact_name} {...bind('contact_name')} />
       <Field name="email" label={LABELS.email} type="email" {...bind('email')} />
+      <Field name="phone" label={LABELS.phone} type="tel" maxLength={40}
+             hint="We call this number to confirm any change to your bank details." {...bind('phone')} />
       <Select name="category" label={LABELS.category} options={CATEGORIES} placeholder="Choose…"
               {...(bind('category').value === undefined ? { defaultValue: '' } : bind('category'))} />
       <Field name="spend" label={LABELS.spend} type="number" {...bind('spend')} />
@@ -153,7 +155,7 @@ export function buildSubmission(get, country) {
     },
     tax: { tax_id: get('tax_id'), pan: country === 'IN' ? get('pan') : null },
     bank,
-    contact: { name: get('contact_name'), email: get('email') },
+    contact: { name: get('contact_name'), email: get('email'), phone: get('phone') },
     category: get('category'),
     annual_spend_usd: get('spend') ? Number(get('spend')) : null,
   }
