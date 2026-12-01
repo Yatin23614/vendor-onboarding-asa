@@ -95,6 +95,10 @@ def _busy(key: str) -> bool:
         return _in_flight.get(key, 0) > 0
 
 
+def _referenced(key: str) -> bool:
+    return db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] != 0
+
+
 def _remove_unreferenced(keys: list[str]) -> None:
     """After a refused submission: delete the files it held, unless a document row uses them or another request
     is still storing them. Never fails the request that is already failing."""
@@ -102,10 +106,12 @@ def _remove_unreferenced(keys: list[str]) -> None:
         try:
             if _busy(key):
                 continue
-            if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] != 0:
+            if _referenced(key):  # a cheap early skip; the answer is checked again below
                 continue
-            with _in_flight_lock:  # a holder that arrived meanwhile keeps the file
-                if _in_flight.get(key, 0) == 0:
+            with _in_flight_lock:
+                # A holder may have arrived, committed its row and let go since the checks above (the count
+                # went 0, 1, 0), so the row is looked up again here. Failure paths only, so the query is short.
+                if _in_flight.get(key, 0) == 0 and not _referenced(key):
                     files.delete(key)
         except Exception:
             traceback.print_exc()

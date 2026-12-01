@@ -432,3 +432,32 @@ def test_two_identical_requests_that_both_fail_leave_no_orphan(monkeypatch):
     assert set(errors) == {"A", "B"}
     assert not files.exists(key)  # B is the last to let go, and it cleans up although it did not store first
     assert not pipeline._in_flight
+
+
+def test_cleanup_does_not_delete_a_file_a_run_committed_between_its_checks(monkeypatch):
+    from app import files, pipeline
+
+    content = b"%PDF-1.4 a holder commits while another request cleans up"
+    key = f"uploads/{files.sha256(content)}.pdf"
+    failing_keys: list[str] = []
+    pipeline._put_upload(content, failing_keys)  # request C stored it first ...
+    pipeline._release_uploads([key])  # ... and has let go, so the count is 0
+
+    real = pipeline._referenced
+    calls = []
+
+    def holder_commits_after_the_first_check(k):
+        answer = real(k)
+        calls.append(answer)
+        if len(calls) == 1:  # request H holds the same key, commits its document row, releases (count 0 again)
+            held: list[str] = []
+            pipeline._put_upload(content, [], held)
+            db.conn().execute("INSERT INTO documents (id, run_id, declared_type, filename, sha256, path) "
+                              "VALUES ('h1', 'R-H', 'tax_certificate', 't.pdf', ?, ?)", (files.sha256(content), key))
+            pipeline._release_uploads(held)
+        return answer
+
+    monkeypatch.setattr(pipeline, "_referenced", holder_commits_after_the_first_check)
+    pipeline._remove_unreferenced(failing_keys)
+    assert calls[0] is False  # the early check saw nothing
+    assert files.exists(key)  # but the committed run still has its file
