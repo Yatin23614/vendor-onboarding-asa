@@ -6,15 +6,37 @@ or gives anything unusable, Pip shows the best passage's first two sentences and
 
 import hashlib
 import re
+import threading
+import time
 import traceback
+from collections import deque
 
 from app import db, extract, llm
 from app.pet import guard, helpdocs, retrieve, router
+from app.pet.normalize import fold
 from app.pet.guard import REFUSAL
 
 UNKNOWN = "I don't know that one yet. Ask the procurement team."
 CONFIDENT = 0.6  # the router's confidence needed to boost a page, or to refuse as "other"
+OTHER_REFUSES_AT = 0.9  # the router alone refuses only when very sure; the guard is the main refusal
 MAX_WORDS = 80
+LLM_CALLS_PER_MINUTE = 30  # the whole process, every account together: above it Pip serves the fallback
+LLM_AT_ONCE = 4  # a burst can wait for at most this many threads; the rest get the fallback straight away
+
+_slots = threading.BoundedSemaphore(LLM_AT_ONCE)
+_budget: deque = deque()
+_budget_lock = threading.Lock()
+
+
+def _within_budget() -> bool:
+    now = time.monotonic()
+    with _budget_lock:
+        while _budget and _budget[0] <= now - 60:
+            _budget.popleft()
+        if len(_budget) >= LLM_CALLS_PER_MINUTE:
+            return False
+        _budget.append(now)
+        return True
 
 SYSTEM = """You are Pip, a friendly helper on a vendor onboarding form. Answer the vendor's question using only the numbered passages you are given.
 
@@ -85,7 +107,7 @@ def _usable(reply, chunks: list) -> dict | None:
     if not all(isinstance(s, str) and s in given for s in sources):
         return None
     text = text.strip()
-    if len(text.split()) > MAX_WORDS or guard.has_banned(text):
+    if len(text.split()) > MAX_WORDS or guard.unsafe_output(text):
         return None
     return {"answer": text, "sources": list(dict.fromkeys(sources))}
 
@@ -111,29 +133,39 @@ def _ask_llm(question: str, chunks: list) -> dict | None:
     cached = _usable(db.loads(row[0]), chunks) if row else None
     if cached:
         return cached
-    gate = llm.breaker(client.model)
+    gate = llm.breaker(client.model + ":pet")  # Pip's own breaker: vendor questions never pause document reading
     if gate.allow():
         return None
-    reply = client.complete_json(SYSTEM, build_user(question, chunks))
+    if not _within_budget() or not _slots.acquire(blocking=False):
+        gate.release()
+        return None
+    try:
+        reply = client.complete_json(SYSTEM, build_user(question, chunks))
+    finally:
+        _slots.release()
     usable = _usable(reply, chunks)
     outcome = (getattr(client, "last_call", None) or {}).get("outcome", "ok")
     if outcome == "ok" and usable is None:
         outcome = "unusable"
     _record(client, key, outcome)
-    gate.record(outcome, getattr(client, "last_error", None))
-    if usable:
-        extract.store_answers({key: usable})  # only good answers are kept
+    if outcome in ("unusable", "bad_answer"):
+        gate.release()  # the service answered: not a failure, and not a reason to forget earlier failures
+    else:
+        gate.record(outcome, getattr(client, "last_error", None))
+    if usable and not guard.id_shaped(usable["answer"]) and not guard.id_shaped(question):
+        extract.store_answers({key: usable})  # only good answers are kept, and never one holding an ID
     return usable
 
 
 def ask(question: str, step: str | None = None) -> dict:
     """Pip's answer. `step` is accepted for the page that asks; retrieval does not depend on it, so the same
     question gets the same answer (and the same cache entry) on every step."""
+    question = fold(question)
     if guard.refuses(question):
         return refusal()
     found = router.route(question)
     intent, confidence = found if found else ("other", 0.0)
-    if found and intent == "other" and confidence >= CONFIDENT:
+    if found and intent == "other" and confidence >= OTHER_REFUSES_AT:
         return refusal()
     boost = intent if confidence >= CONFIDENT and intent != "other" else None
     shown_intent = intent if confidence >= CONFIDENT else "other"
@@ -146,6 +178,6 @@ def ask(question: str, step: str | None = None) -> dict:
         by_id = {c.id: c for c in helpdocs.chunks()}
         return _result(reply["answer"], [by_id[s] for s in reply["sources"]], shown_intent, "happy", "llm")
     text = fallback_text(chunks[0])
-    if not text or guard.has_banned(text):
+    if not text or guard.unsafe_output(text):
         return _result(UNKNOWN, [], shown_intent, "thinking", "none")
     return _result(text, [chunks[0]], shown_intent, "thinking", "fallback")

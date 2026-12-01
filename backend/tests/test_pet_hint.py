@@ -7,11 +7,10 @@ import pytest
 from app import checks, db, ids, names, registry, risk
 from app.ml import cards
 from app.pet import api as pet_api
-from app.pet import spotter, steps
+from app.pet import guard, spotter, steps
 from scripts import pet_data, train_models
 
-BANNED = re.compile(r"sanction|fraud|forg|registry|watch ?list|risk score|scan model|blocklist|duplicate vendor|"
-                    r"shared bank|screening|compliance", re.I)
+BANNED = guard.BANNED  # the one shared list
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 
 

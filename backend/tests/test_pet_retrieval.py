@@ -2,11 +2,10 @@ import json
 import re
 from pathlib import Path
 
-from app.pet import helpdocs, retrieve
+from app.pet import guard, helpdocs, retrieve
 
 BACKEND = Path(__file__).resolve().parent.parent
-BANNED = re.compile(r"sanction|fraud|forger|forged|registry|watch ?list|risk score|scan model|blocklist|"
-                    r"duplicate vendor|shared bank|screening|compliance|internal check|\bmodel", re.I)
+BANNED = guard.BANNED  # the one shared list
 CASES = json.loads((BACKEND / "evals" / "pet" / "questions.json").read_text())
 PAGES = {"company-details", "tax-ids", "bank-details", "documents", "scan-quality", "after-you-send",
          "your-account"}

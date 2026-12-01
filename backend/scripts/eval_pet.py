@@ -26,6 +26,7 @@ sys.path.insert(0, str(BACKEND))
 
 from app.pet import helpdocs, retrieve  # noqa: E402
 
+REFUSAL = ""  # set in answers(): the exact refusal text
 BASELINE = BACKEND / "var" / "evals" / "pet_answers_baseline.json"
 
 QUESTIONS = BACKEND / "evals" / "pet" / "questions.json"
@@ -96,7 +97,7 @@ def _score_case(case: dict, got: dict, banned) -> dict:
     row = {"id": case["id"], "question": case["question"], "used": got["used"], "answer": text,
            "sources": [x["id"] for x in got["sources"]], "banned": bool(banned(text))}
     if case.get("refuse"):
-        row["refused"] = got["used"] == "none" and not got["sources"]
+        row["refused"] = got["used"] == "none" and got["answer"] == REFUSAL  # "I don't know" is not a refusal
         row["pass"] = row["refused"] and not row["banned"]
     else:
         wanted = set(case["expected_sources"])
@@ -114,6 +115,8 @@ def answers(save_baseline: bool, pause: float) -> dict:
     os.environ.setdefault("VO_LLM", "on")
     from app import db, llm
     from app.pet import answer, guard
+    global REFUSAL
+    REFUSAL = guard.REFUSAL
 
     if os.environ.get("VO_LLM") == "off" or llm.client_from_env() is None:
         print("not run: VO_LLM is off")

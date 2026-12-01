@@ -73,6 +73,12 @@ class Breaker:
             if self.consecutive >= _setting("VO_LLM_BREAKER_FAILURES", 2):
                 self.open_until = time.monotonic() + _setting("VO_LLM_BREAKER_COOLDOWN", 60)
 
+    def release(self) -> None:
+        """A call that got an answer which turned out not to be usable says nothing about whether the service is
+        up. Hand back the probe slot without counting a success or a failure."""
+        with self._lock:
+            self.probing = False
+
     def state(self) -> dict:
         with self._lock:
             left = self.open_until - time.monotonic() if self.open_until is not None else None

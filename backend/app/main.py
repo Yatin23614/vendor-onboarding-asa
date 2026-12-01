@@ -320,8 +320,11 @@ def llm_health(days: int = 7):
     """How the LLM reader is doing: failures, speed, tokens, cost. A failed call doesn't stop a run (the
     local reader takes over), so without this an outage would go unnoticed."""
     since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).isoformat()
+    # Document reading only: vendors' questions to Pip (purpose 'pet') have their own breaker and are counted apart.
     rows = [dict(r) for r in db.conn().execute(
-        "SELECT * FROM llm_calls WHERE at >= ? ORDER BY id DESC", (since,)).fetchall()]
+        "SELECT * FROM llm_calls WHERE at >= ? AND purpose = 'extract' ORDER BY id DESC", (since,)).fetchall()]
+    pet_rows = db.conn().execute(
+        "SELECT outcome FROM llm_calls WHERE at >= ? AND purpose = 'pet'", (since,)).fetchall()
     ok = [r for r in rows if r["outcome"] == "ok"]
     recent = rows[:RECENT_CALLS]
     recent_failures = sum(r["outcome"] != "ok" for r in recent)
@@ -357,6 +360,7 @@ def llm_health(days: int = 7):
         "prompt_versions": dict(Counter(r["prompt_version"] for r in rows)),
         "current_prompt_version": extract.prompt_version(),
         "breaker": _breaker_state(),
+        "pet": {"calls": len(pet_rows), "ok": sum(r[0] == "ok" for r in pet_rows)},
     }
 
 
