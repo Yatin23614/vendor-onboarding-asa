@@ -125,12 +125,13 @@ CREATE TABLE IF NOT EXISTS users (
     id {serial},
     email TEXT UNIQUE NOT NULL,        -- lower case, see auth.normalise_email
     name TEXT NOT NULL,
-    role TEXT NOT NULL,                -- viewer | reviewer | admin
+    role TEXT NOT NULL,                -- viewer | reviewer | admin | vendor
     password_hash TEXT NOT NULL,       -- scrypt$N$r$p$salt$hash, see auth.hash_password
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     password_changed_at TEXT NOT NULL, -- failed sign-ins before this moment no longer count (auth._locked)
-    must_change_password INTEGER NOT NULL DEFAULT 0  -- 1: an admin set the password, so only /account until it is changed
+    must_change_password INTEGER NOT NULL DEFAULT 0,  -- 1: an admin set the password, so only /account until it is changed
+    company_name TEXT                  -- vendors only (self sign-up)
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,               -- sha256 of the cookie token (the token itself is never stored)
@@ -150,6 +151,11 @@ CREATE TABLE IF NOT EXISTS login_events (
     ip TEXT,
     user_agent TEXT
 );
+CREATE TABLE IF NOT EXISTS signup_attempts (
+    ip TEXT,                           -- request.client.host, every attempt counts (auth.signup)
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS signup_attempts_ip ON signup_attempts(ip, at);
 CREATE INDEX IF NOT EXISTS login_events_email ON login_events(email, id);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
@@ -321,7 +327,7 @@ def _add_missing_columns(c, runs_columns: set, audit_columns: set, real: str):
             c.execute(f"ALTER TABLE audit ADD COLUMN {column} TEXT")
 
 
-USER_COLUMNS = (("must_change_password", "INTEGER NOT NULL DEFAULT 0"),)
+USER_COLUMNS = (("must_change_password", "INTEGER NOT NULL DEFAULT 0"), ("company_name", "TEXT"))
 
 
 def _add_missing_user_columns(c, columns: set) -> None:

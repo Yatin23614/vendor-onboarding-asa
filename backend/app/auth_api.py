@@ -40,6 +40,32 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
     return {"user": user, "csrf": _session_for(token)["csrf"]}
 
 
+class SignupBody(BaseModel):
+    name: str
+    company_name: str
+    email: str
+    password: str
+
+
+@router.post("/signup", status_code=201)
+def signup(body: SignupBody, request: Request, response: Response) -> dict:
+    """Open to everyone, like login (no CSRF token exists yet). Off with VO_VENDOR_SIGNUP=0."""
+    if os.environ.get("VO_VENDOR_SIGNUP") == "0":
+        raise HTTPException(404, "Not found")
+    ip = request.client.host if request.client else None
+    try:
+        token, user = auth.signup(body.name, body.company_name, body.email, body.password, ip,
+                                  request.headers.get("user-agent"))
+    except auth.TooManySignups as error:
+        raise HTTPException(429, str(error)) from error
+    except auth.AuthError as error:
+        if str(error) == "An account with this email already exists":
+            raise HTTPException(409, "An account with this email already exists. Sign in instead.") from error
+        raise _unprocessable(error) from error
+    _set_cookie(response, token)
+    return {"user": user, "csrf": _session_for(token)["csrf"]}
+
+
 @router.get("/demo")
 def demo() -> dict:
     """Open to everyone: tells the sign-in page whether to list the demo accounts."""
@@ -76,6 +102,7 @@ class NewUser(BaseModel):
     name: str
     role: str
     password: str
+    company_name: str | None = None
 
 
 class UserChange(BaseModel):
@@ -106,7 +133,7 @@ def list_users(_admin_user: dict = _admin) -> list[dict]:
 def create_user(body: NewUser, admin: dict = _admin) -> dict:
     try:
         user = auth.create_user(body.email, body.name, body.role, body.password, actor=admin["email"],
-                                must_change=True)  # a temporary password: they choose their own
+                                must_change=True, company_name=body.company_name)  # a temporary password: they choose their own
     except auth.AuthError as error:
         if str(error) == "An account with this email already exists":
             raise HTTPException(409, str(error)) from error
@@ -157,7 +184,7 @@ def my_sign_ins(user: dict = Depends(auth.current_user)) -> list[dict]:
 
 
 @users_router.get("/me/dashboard")
-def my_dashboard(user: dict = Depends(auth.current_user)) -> dict:
+def my_dashboard(user: dict = Depends(auth.require_role("viewer"))) -> dict:
     queue = []
     if auth.ROLES.index(user["role"]) >= auth.ROLES.index("reviewer"):
         queue = run_rows.run_rows("status = 'pending' AND pending_kind = 'internal_review' AND superseded_by IS NULL",

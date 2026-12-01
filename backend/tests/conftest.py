@@ -51,7 +51,8 @@ def as_role(api, monkeypatch):
 
         email = f"{role}@example.test"
         if auth.find_user(email) is None:
-            auth.create_user(email, f"Demo {role}", role, f"demo-password-{role}", actor="test")
+            auth.create_user(email, f"Demo {role}", role, f"demo-password-{role}", actor="test",
+                             company_name=auth.DEMO_VENDOR_COMPANY if role == "vendor" else None)
         client = TestClient(api.app)
         response = client.post("/api/auth/login", json={"email": email, "password": f"demo-password-{role}"})
         assert response.status_code == 200, response.text

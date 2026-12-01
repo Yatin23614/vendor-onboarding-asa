@@ -11,6 +11,7 @@ GRANT SELECT, INSERT, UPDATE ON runs, documents, vendors TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON users TO vo_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON login_events TO vo_app;  -- a sign-in is recorded as a failure, then marked ok
+GRANT SELECT, INSERT, DELETE ON signup_attempts TO vo_app;  -- sign-up limit; old rows are pruned
 GRANT SELECT, INSERT ON events, outbox, shadow_runs, registry_snapshots, audit, llm_calls, extraction_cache TO vo_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON audit, registry_snapshots FROM vo_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO vo_app;

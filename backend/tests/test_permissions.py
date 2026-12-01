@@ -13,7 +13,8 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
 # /api/users is checked in test_users_api.py
 ROLES = ("viewer", "reviewer", "admin")
 BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"}}
-OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo")}
+OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo"),
+        ("POST", "/api/auth/signup")}
 ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/")
 
 

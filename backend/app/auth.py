@@ -17,7 +17,11 @@ from app import db
 
 log = logging.getLogger(__name__)
 
-ROLES = ("viewer", "reviewer", "admin")
+ROLES = ("viewer", "reviewer", "admin")  # the staff ladder
+VENDOR = "vendor"  # a separate kind of account, outside the ladder
+ALL_ROLES = ROLES + (VENDOR,)
+SIGNUP_LIMIT = 5
+SIGNUP_WINDOW = datetime.timedelta(hours=1)
 MIN_PASSWORD_LENGTH = 12
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 16384, 8, 1
 
@@ -25,7 +29,9 @@ DEMO_USERS = (
     ("admin", "Demo admin"),
     ("reviewer", "Demo reviewer"),
     ("viewer", "Demo viewer"),
+    (VENDOR, "Demo vendor"),
 )
+DEMO_VENDOR_COMPANY = "Demo Vendor Pvt Ltd"
 DEMO_EMAILS = frozenset(f"{role}@example.test" for role, _ in DEMO_USERS)
 
 
@@ -48,6 +54,10 @@ class AuthError(ValueError):
 
 class LastAdmin(AuthError):
     """The change would leave no active admin."""
+
+
+class TooManySignups(AuthError):
+    """Too many sign-up attempts from this address."""
 
 
 class LockedOut(AuthError):
@@ -99,24 +109,34 @@ def _is_duplicate(error: Exception) -> bool:
     return False
 
 
-def create_user(email: str, name: str, role: str, password: str, *, actor: str, must_change: bool = False) -> dict:
+def create_user(email: str, name: str, role: str, password: str, *, actor: str, must_change: bool = False,
+                company_name: str | None = None, signup: bool = False) -> dict:
     """The audit line (by `actor`) is written in the same transaction as the new account.
-    `must_change`: the password is temporary (an admin chose it), see OPEN_WHILE_TEMPORARY."""
+    `must_change`: the password is temporary (an admin chose it), see OPEN_WHILE_TEMPORARY.
+    `signup`: the person made the account themselves; the line is `user_signed_up`, by the new email."""
     email = normalise_email(email)
-    if role not in ROLES:
+    if role not in ALL_ROLES:
         raise AuthError("Unknown role")
     if not email or not name.strip():
         raise AuthError("An email address and a name are needed")
+    company = (company_name or "").strip() or None
+    if role == VENDOR and company is None:
+        raise AuthError("A company name is needed")
+    if role != VENDOR:
+        company = None
     check_password_rules(password, email)
     now = _stamp(_now())
     try:
         with db.transaction() as c:
             c.execute(
                 "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at, "
-                "must_change_password) VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
-                (email, name.strip(), role, hash_password(password), now, now, 1 if must_change else 0),
+                "must_change_password, company_name) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)",
+                (email, name.strip(), role, hash_password(password), now, now, 1 if must_change else 0, company),
             )
-            db.audit(None, "user_created", actor, email=email, role=role)
+            if signup:
+                db.audit(None, "user_signed_up", email, email=email, company_name=company)
+            else:
+                db.audit(None, "user_created", actor, email=email, role=role)
     except Exception as error:
         if _is_duplicate(error):
             raise AuthError("An account with this email already exists") from error
@@ -124,6 +144,31 @@ def create_user(email: str, name: str, role: str, password: str, *, actor: str, 
     user = dict(find_user(email))
     user.pop("password_hash")
     return user
+
+
+def signup(name: str, company_name: str, email: str, password: str, ip: str | None,
+           user_agent: str | None) -> tuple[str, dict]:
+    """A vendor makes their own account and is signed in. Returns (cookie token, user).
+
+    Every attempt from an address counts toward SIGNUP_LIMIT per hour, whether it works or not.
+    The attempt is recorded in its own step, so a refused sign-up still counts. Refused (429) ones are not recorded."""
+    now = _now()
+    with db.transaction() as c:
+        if isinstance(c, db.PgConnection):
+            c.raw.execute("SELECT pg_advisory_xact_lock(7705)")
+        c.execute("DELETE FROM signup_attempts WHERE at < ?", (_stamp(now - datetime.timedelta(days=1)),))
+        recent = c.execute("SELECT COUNT(*) FROM signup_attempts WHERE ip IS NOT DISTINCT FROM ? AND at > ?",
+                           (ip, _stamp(now - SIGNUP_WINDOW))).fetchone()[0]
+        if recent >= SIGNUP_LIMIT:
+            raise TooManySignups("Too many sign-ups from here. Try again later.")
+        c.execute("INSERT INTO signup_attempts (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
+    if not name.strip():
+        raise AuthError("A name is needed")
+    if not company_name.strip():
+        raise AuthError("A company name is needed")
+    user = create_user(email, name, VENDOR, password, actor=normalise_email(email), company_name=company_name,
+                       signup=True)
+    return _open_session(user, ip, user_agent), _safe(user)
 
 
 def get_user(user_id: int) -> dict | None:
@@ -136,7 +181,7 @@ def find_user(email: str) -> dict | None:
     return dict(row) if row else None
 
 
-_PUBLIC = "id, email, name, role, active, created_at"
+_PUBLIC = "id, email, name, role, active, created_at, company_name"
 
 
 def _public(row, last_sign_in: str | None) -> dict:
@@ -164,7 +209,7 @@ def update_user(user_id: int, name: str | None = None, role: str | None = None,
 
     The last-admin check, the write and the audit line (by `actor`) share one transaction, so two changes
     cannot both pass the check and a change never exists without its audit line."""
-    if role is not None and role not in ROLES:
+    if role is not None and role not in ALL_ROLES:
         raise AuthError("Unknown role")
     if name is not None and not name.strip():
         raise AuthError("A name is needed")
@@ -174,6 +219,8 @@ def update_user(user_id: int, name: str | None = None, role: str | None = None,
         row = c.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None:
             return None
+        if role is not None and (role == VENDOR) != (row["role"] == VENDOR):
+            raise AuthError("Vendor accounts can't become staff accounts")
         new = {"name": name.strip() if name is not None else row["name"],
                "role": role if role is not None else row["role"],
                "active": (1 if active else 0) if active is not None else row["active"]}
@@ -250,7 +297,8 @@ def seed_demo_users() -> None:
     if db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0]:
         return
     for role, name in DEMO_USERS:
-        create_user(f"{role}@example.test", name, role, f"demo-password-{role}", actor="demo-seed")
+        create_user(f"{role}@example.test", name, role, f"demo-password-{role}", actor="demo-seed",
+                    company_name=DEMO_VENDOR_COMPANY if role == VENDOR else None)
 
 
 def demo_mode() -> bool:
@@ -342,16 +390,22 @@ def login(email: str, password: str, ip: str | None, user_agent: str | None) -> 
                 and (demo_mode() or email not in DEMO_EMAILS))
     if not good:
         raise AuthError(_BAD_LOGIN)
+    return _open_session(user, ip, user_agent, attempt=attempt), _safe(user)
+
+
+def _open_session(user: dict, ip: str | None, user_agent: str | None, attempt: int | None = None) -> str:
+    """Start a session; returns the cookie token. `attempt`: the login_events row to mark as signed in."""
     token = secrets.token_urlsafe(32)
     stamp = _stamp(_now())
     with db.transaction() as c:
-        c.execute("UPDATE login_events SET ok = 1 WHERE id = ?", (attempt,))
+        if attempt is not None:
+            c.execute("UPDATE login_events SET ok = 1 WHERE id = ?", (attempt,))
         c.execute(
             "INSERT INTO sessions (id, user_id, csrf, created_at, last_seen_at, ip, user_agent) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (_hash_token(token), user["id"], secrets.token_urlsafe(24), stamp, stamp, ip, user_agent),
         )
-    return token, _safe(user)
+    return token
 
 
 def _safe(user: dict) -> dict:
@@ -416,8 +470,15 @@ def require_role(minimum: str):
         raise ValueError(f"Unknown role: {minimum}")
 
     def check(user: dict = Depends(current_user)) -> dict:
-        if ROLES.index(user["role"]) < ROLES.index(minimum):
+        if user["role"] not in ROLES or ROLES.index(user["role"]) < ROLES.index(minimum):
             raise HTTPException(403, "Your role can't do this")
         return user
 
     return check
+
+
+def require_vendor(user: dict = Depends(current_user)) -> dict:
+    """FastAPI dependency: the signed-in vendor, or 403. Staff are refused here, as vendors are by require_role."""
+    if user["role"] != VENDOR:
+        raise HTTPException(403, "Your role can't do this")
+    return user
