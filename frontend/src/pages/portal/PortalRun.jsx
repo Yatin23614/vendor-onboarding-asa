@@ -6,9 +6,11 @@ import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
 import { buildPatch, FIELDS, slot } from './patch.js'
 import PortalChip, { dateOf, isWorking, STATUS_LINE } from '../../components/PortalStatus.jsx'
+import Pet from '../../pet/Pet.jsx'
 import useFiles from './useFiles.js'
 
 const POLL_MS = 5000
+const RUN_INTRO = 'This page updates by itself. Ask me what a status means or what happens next.'
 
 export default function PortalRun() {
   const { id } = useParams()
@@ -63,7 +65,7 @@ export default function PortalRun() {
   if (!run) return <p className="empty" role="status">Loading…</p>
 
   return (
-    <div className="page narrow">
+    <div className="page narrow has-pet">
       <Link className="back" to="/portal">Your submissions</Link>
       <h1>{run.vendor_name}</h1>
       <p className="muted">Sent {dateOf(run.created_at)}</p>
@@ -85,6 +87,7 @@ export default function PortalRun() {
       </div>
 
       {run.status_word === 'We need something from you' && <Correction id={run.id} />}
+      <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
   )
 }

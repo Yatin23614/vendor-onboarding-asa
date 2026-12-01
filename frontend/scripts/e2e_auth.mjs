@@ -398,6 +398,45 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   await page.getByRole('button', { name: 'Next' }).click()
   check('step 2 says Step 2 of 6: Tax', (await progress()) === 'Step 2 of 6: Tax', await progress())
   check('the step heading has focus after Next', await page.evaluate(() => document.activeElement?.tagName === 'H2'))
+  // Pip: says the step intro, turns worried at a wrong tax ID, happy once it is fixed. It only guides.
+  const pip = page.locator('.pet')
+  const bubble = page.locator('.pet-bubble')
+  check('Pip says the Tax step intro', /tax ID/.test(await bubble.innerText()), await bubble.innerText())
+  check('the bubble is a polite live region', (await bubble.getAttribute('aria-live')) === 'polite')
+  const taxLabel = page.getByLabel('GSTIN', { exact: true })
+  const goodGstin = happy.tax.tax_id
+  const badGstin = goodGstin.slice(0, -1) + (goodGstin.endsWith('A') ? 'B' : 'A')
+  await page.getByLabel('PAN', { exact: true }).fill(happy.tax.pan)
+  await taxLabel.fill(badGstin)
+  await page.waitForFunction(() => document.querySelector('.pet')?.dataset.mood === 'worried', null, { timeout: 5000 })
+  check('Pip turns worried at a wrong GSTIN check character', true)
+  check('the bubble names the tax ID', /tax id|gstin/i.test(await bubble.innerText()), await bubble.innerText())
+  await taxLabel.fill(goodGstin)
+  await page.waitForFunction(() => document.querySelector('.pet-bubble')?.textContent.includes('Looks good.'), null, { timeout: 5000 })
+  check('fixing it makes Pip say Looks good.', true)
+
+  // reduced motion stops every Pip animation
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  check('reduced motion: Pip has no running animations',
+    (await page.evaluate(() => document.querySelector('.pet').getAnimations({ subtree: true }).length)) === 0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+
+  // at 380px Pip does not cover the Back or Next buttons or the tab bar
+  await page.setViewportSize({ width: 380, height: 800 })
+  const nextBtn = page.getByRole('button', { name: 'Next' })
+  const backBtn = page.getByRole('button', { name: 'Back' })
+  const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+  const pipBox = await pip.boundingBox()
+  const nextBox = await nextBtn.boundingBox()
+  const backBox = await backBtn.boundingBox()
+  const tabsBox = await page.locator('.nav-tabs').boundingBox()
+  const where = JSON.stringify({ pipBox, nextBox, backBox, tabsBox })
+  check('at 380px Pip does not cover Next', apart(pipBox, nextBox), where)
+  check('at 380px Pip does not cover Back', apart(pipBox, backBox), where)
+  check('at 380px Pip does not cover the tab bar', !tabsBox || apart(pipBox, tabsBox), where)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pip-tax-380.png` })
+  await page.setViewportSize({ width: 1100, height: 900 })
+
   await fillStep(happy, 'tax')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Back' }).click()
@@ -408,6 +447,22 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   await fillStep(happy, 'contact')
   await page.getByRole('button', { name: 'Next' }).click()
   check('step 5 says Step 5 of 6: Documents', (await progress()) === 'Step 5 of 6: Documents', await progress())
+  // ask Pip a question: with VO_LLM=off the answer is the best help passage, with its page title as a chip
+  await page.locator('.pet-button').click()
+  const ask = page.getByLabel('Ask Pip a question')
+  await ask.fill('which documents do I need in Germany?')
+  await ask.press('Enter')
+  await page.locator('.pet-chat .pet-source').first().waitFor({ timeout: 10000 })
+  check('Pip answers with a source chip showing the help page title (the section heading in backend/help/documents.md)',
+    (await page.locator('.pet-chat .pet-source').first().innerText()) === 'Which documents do I need in Germany?', await page.locator('.pet-chat').innerText())
+  check('the answer is plain text', (await page.locator('.pet-chat .pet-answer').first().innerText()).length > 20)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pip-chat-1100.png` })
+  await page.keyboard.press('Escape')
+  check('Escape closes the chat and returns focus to Pip', await page.evaluate(() => !document.querySelector('.pet-chat') && document.activeElement?.classList.contains('pet-button')))
+  await page.getByRole('button', { name: 'Minimise Pip' }).click()
+  check('minimising stores one flag and nothing else', await page.evaluate(() => localStorage.length === 1 && localStorage.getItem('pip-minimised') === '1'))
+  await page.getByRole('button', { name: 'Show Pip' }).click()
+  await page.evaluate(() => localStorage.clear())
   check('logistics suppliers are told why insurance is needed', (await page.getByText(/work on our sites or carry our goods/).count()) === 1)
 
   // the browser checks the file type before sending

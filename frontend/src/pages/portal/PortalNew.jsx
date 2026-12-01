@@ -6,7 +6,8 @@ import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
 import { BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
-import { EMPTY_FORM, hasValues, insuranceReason, missing, requiredDocuments, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
+import Pet from '../../pet/Pet.jsx'
+import { EMPTY_FORM, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
 import useFiles from './useFiles.js'
 
 export default function PortalNew() {
@@ -82,7 +83,7 @@ export default function PortalNew() {
   const why = insuranceReason(form)
 
   return (
-    <div className="page narrow">
+    <div className="page narrow has-pet">
       <h1>Add your company</h1>
       <div className="step-pill glass" role="group" aria-label="Progress">
         <p className="step-text" aria-current="step">Step {index + 1} of {STEPS.length}: {STEPS[index].label}</p>
@@ -143,6 +144,8 @@ export default function PortalNew() {
           </div>
         )}
       </section>
+
+      <Pet step={step} intro={STEPS[index].intro} payload={step === 'review' ? null : hintPayload(step, form, files)} />
 
       {blocker.state === 'blocked' && (
         <div className="scrim">

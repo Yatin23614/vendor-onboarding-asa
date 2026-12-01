@@ -6,13 +6,15 @@
 import { COUNTRIES, DOC_LABELS } from '../../api.js'
 import { BANK_FIELDS, buildSubmission, labelOf } from '../../components/VendorFields.jsx'
 
+// `intro` is the one line Pip (the helper pet) says when a step opens. Pip only guides: it never says a step
+// will pass or fail.
 export const STEPS = [
-  { id: 'company', label: 'Company' },
-  { id: 'tax', label: 'Tax' },
-  { id: 'bank', label: 'Bank' },
-  { id: 'contact', label: 'Contact and spend' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'review', label: 'Check and send' },
+  { id: 'company', label: 'Company', intro: "Hi, I'm Pip. Tell me about your company and I'll point out anything that looks off." },
+  { id: 'tax', label: 'Tax', intro: 'Type your tax ID as it appears on your tax certificate. I can spot a typo.' },
+  { id: 'bank', label: 'Bank', intro: 'The account holder should match your company name. Ask me if you are unsure what to enter.' },
+  { id: 'contact', label: 'Contact and spend', intro: 'Who should we write to? Use an address you check often.' },
+  { id: 'documents', label: 'Documents', intro: 'Attach each PDF in its own box. Ask me which ones your company needs.' },
+  { id: 'review', label: 'Check and send', intro: 'Take a last look. Nothing is sent until you press Send for checking.' },
 ]
 export const STEP_IDS = STEPS.map((s) => s.id)
 

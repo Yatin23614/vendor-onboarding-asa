@@ -29,6 +29,10 @@
   --review-bg: #efebfc;
   --rejected: #b4231b;
   --rejected-bg: #fce9e7;
+  --pip: #f2b134;
+  --pip-edge: #9a6200;
+  --pip-ink: #3a2400;
+  --pip-cheek: #ee8f7a;
 
   --glass: rgb(255 255 255 / 0.58);
   --glass-strong: rgb(255 255 255 / 0.78);
@@ -79,6 +83,10 @@
     --review-bg: #241c45;
     --rejected: #ff8a80;
     --rejected-bg: #3a1513;
+    --pip: #f5c26b;
+    --pip-edge: #f2b155;
+    --pip-ink: #2a1c05;
+    --pip-cheek: #e98a78;
     --glass: rgb(32 37 52 / 0.55);
     --glass-strong: rgb(32 37 52 / 0.8);
     --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
@@ -529,6 +537,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .nav-tabs { display: none; }
 @media (max-width: 600px) {
   .page { padding-bottom: 120px; }
+  .page.has-pet { padding-bottom: 260px; }
   .topbar { justify-content: space-between; padding: 8px 8px 8px 16px; }
   .user-button { max-width: 150px; }
   .nav-top { display: none; }
@@ -594,18 +603,82 @@ button.link {
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .correction { margin-top: 28px; }
 
+/* ---------- Pip, the helper pet. The pet is the only glass part; the bubble and chat are solid. */
+@media (min-width: 601px) { .page.has-pet { padding-bottom: 170px; } }
+.pet {
+  position: fixed; z-index: 25; right: 16px; bottom: 16px; max-width: calc(100vw - 24px);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+}
+.pet > * { pointer-events: auto; }
+.pet-button {
+  width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--r-pill); cursor: pointer;
+  display: grid; place-items: center; color: var(--ink);
+}
+.pet.minimised .pet-button { width: 44px; height: 44px; }
+.pet-speech {
+  position: relative; max-width: min(280px, calc(100vw - 24px)); padding: 10px 40px 10px 14px;
+  background: var(--surface); color: var(--ink); border-radius: var(--r-panel) var(--r-panel) 6px var(--r-panel);
+  box-shadow: var(--surface-shadow), 0 0 0 1px var(--line);
+}
+.pet-bubble { margin: 0; font-size: 0.92rem; line-height: 1.4; overflow-wrap: anywhere; }
+.pet-min {
+  position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: var(--r-pill);
+  background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+}
+.pet-min:hover { background: var(--surface-2); color: var(--ink); }
+.pet-chat {
+  width: min(320px, calc(100vw - 24px)); max-height: min(52vh, 420px); display: flex; flex-direction: column;
+  background: var(--surface); color: var(--ink); border-radius: var(--r-panel); box-shadow: var(--surface-shadow), 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.pet-log { list-style: none; margin: 0; padding: 12px 14px; overflow-y: auto; display: grid; gap: 12px; flex: 1 1 auto; min-height: 60px; }
+.pet-empty { color: var(--muted); font-size: 0.9rem; }
+.pet-turn p { margin: 0; overflow-wrap: anywhere; }
+.pet-q { font-weight: 650; font-size: 0.88rem; }
+.pet-answer { font-size: 0.9rem; white-space: pre-wrap; margin-top: 2px !important; }
+.pet-sources { list-style: none; margin: 6px 0 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.pet-source { padding: 2px 10px; border-radius: var(--r-pill); background: var(--action-soft); color: var(--ink); font-size: 0.8rem; font-weight: 600; }
+.pet-end { height: 0; }
+.pet-form { display: grid; gap: 4px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+.pet-row { display: flex; gap: 8px; }
+.pet-row input { flex: 1 1 auto; min-width: 0; }
+
+/* On a phone, Pip sits above the tab bar (52px tall plus 6px padding on each side, 12px from the edge). */
+@media (max-width: 600px) {
+  .pet { right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px); }
+}
+
+/* Moods. The animations are short and calm; reduced motion stops them all (see the end of this file). */
+.pip-head { fill: var(--pip); stroke: var(--pip-edge); stroke-width: 2; }
+.pip-ear { fill: var(--pip); stroke: var(--pip-edge); stroke-width: 2; }
+.pip-cheek { fill: var(--pip-cheek); opacity: 0.55; }
+.pip-eye, .pip-mouth, .pip-dot { fill: var(--pip-ink); }
+.pip-line { fill: none; stroke: var(--pip-ink); stroke-width: 2.4; stroke-linecap: round; }
+.pip-body { transform-box: fill-box; transform-origin: 50% 90%; }
+.pip-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: pip-blink 5s infinite; }
+.pip-happy .pip-body { animation: pip-bounce 0.6s ease-out 2; }
+.pip-worried .pip-body { animation: pip-tilt 2.4s ease-in-out infinite; }
+.pip-dot { animation: pip-dot 1.1s ease-in-out infinite; }
+.pip-dot:nth-child(2) { animation-delay: 0.18s; }
+.pip-dot:nth-child(3) { animation-delay: 0.36s; }
+@keyframes pip-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes pip-bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-5px); } }
+@keyframes pip-tilt { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes pip-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
 /* ---------- accessibility: the system settings win */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass: var(--surface); --glass-strong: var(--surface-2); --glass-blur: none; }
 }
 @media (prefers-contrast: more) {
   :root { --glass: var(--surface); --glass-blur: none; --line: currentColor; --muted: var(--ink); }
-  .glass, .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit, .mine, .step-card, .dialog { outline: 1px solid var(--ink); }
+  .glass, .pet-speech, .pet-chat, .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit, .mine, .step-card, .dialog { outline: 1px solid var(--ink); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --glass: var(--surface); --glass-strong: var(--surface-2); }
 }
 @media (prefers-reduced-motion: reduce) {
   .stamp, .pulse, .st-running .marker { animation: none; }
+  .pet *, .pet *::before, .pet *::after { animation: none !important; transition: none !important; }
   .rail-light, .nav a, .button, tbody tr, .stage button { transition: none; }
 }

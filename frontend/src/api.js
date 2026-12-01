@@ -65,6 +65,8 @@ export const api = {
   portalRun: (id) => request(`/api/portal/runs/${id}`),
   portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
   portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
+  petHint: (body, signal) => request('/api/pet/hint', { method: 'POST', signal, ...json(body) }),
+  petAsk: (question, step) => request('/api/pet/ask', { method: 'POST', ...json({ question, step }) }),
   resubmitSample: (id) => request(`/api/runs/${id}/resubmit-sample`, { method: 'POST' }),
   review: (id, body) =>
     request(`/api/runs/${id}/review`, {
