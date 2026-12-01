@@ -1,14 +1,16 @@
 // The step-by-step company form. One `form` object, the attached `files` and the current `step` id live here
 // in React state only: nothing is written to browser storage (bank details can be typed on a shared computer).
 // The pet (Task 10) reads `{step, form}` through `hintPayload` in steps.js.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
 import { BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
 import Pet from '../../pet/Pet.jsx'
-import { EMPTY_FORM, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
+import { clock, EMPTY_FORM, fromSubmission, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, savedAt, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
 import useFiles from './useFiles.js'
+
+const AUTOSAVE_MS = 2000
 
 export default function PortalNew() {
   const { user } = useAuth()
@@ -25,8 +27,91 @@ export default function PortalNew() {
   const sent = useRef(false)
   const first = useRef(true)
 
+  // The draft kept on the server (values only, never files). `draftState`: loading | banner (a draft waits for
+  // the vendor's choice) | ready (saving on). `savedKey` is the form as last saved; a form that differs from it is unsaved.
+  const [draftState, setDraftState] = useState('loading')
+  const [offered, setOffered] = useState(null)
+  const [savedKey, setSavedKey] = useState(() => JSON.stringify({ ...EMPTY_FORM, legal_name: prefill }))
+  const [status, setStatus] = useState({ text: '', problem: false })
+  const base = useRef(null)      // the draft time (or, with no draft, the server time) the server last gave us
+  const formRef = useRef(form)
+  const chain = useRef(Promise.resolve())
+  const stopped = useRef(false)  // the form was sent from another window: saving stops
+  formRef.current = form
+
   const index = STEP_IDS.indexOf(step)
-  const dirty = !sent.current && hasValues({ ...form, legal_name: form.legal_name === prefill ? '' : form.legal_name }, files)
+  const formKey = JSON.stringify(form)
+  const typed = hasValues({ ...form, legal_name: form.legal_name === prefill ? '' : form.legal_name }, {})
+  const unsavedValues = typed && formKey !== savedKey
+  const dirty = !sent.current && (unsavedValues || Object.keys(files).length > 0)
+
+  useEffect(() => {
+    let live = true
+    api.portalDraft().then((draft) => {
+      if (!live) return
+      setOffered(draft)
+      setDraftState('banner')
+    }).catch((e) => {
+      if (!live) return
+      base.current = e.serverTime || null
+      setDraftState('ready')
+    })
+    return () => { live = false }
+  }, [])
+
+  // One save at a time, in order. Each takes the newest form when its turn comes.
+  const save = useCallback(() => {
+    const run = async () => {
+      const current = formRef.current
+      const key = JSON.stringify(current)
+      if (stopped.current) return false
+      try {
+        const { updated_at } = await api.portalSaveDraft(toSubmission(current), base.current)
+        base.current = updated_at
+        setSavedKey(key)
+        setStatus({ text: savedAt(updated_at), problem: false })
+        return true
+      } catch (e) {
+        if (e.status === 409) {
+          stopped.current = true
+          setStatus({ text: 'This form was already sent from another window.', problem: true })
+        } else {
+          setStatus({ text: e.message || "We couldn't save. We'll try again.", problem: true })
+        }
+        return false
+      }
+    }
+    const result = chain.current.then(run)
+    chain.current = result.catch(() => {})
+    return result
+  }, [])
+
+  // Two seconds after the last change.
+  useEffect(() => {
+    if (draftState !== 'ready' || !unsavedValues || sent.current || stopped.current) return undefined
+    const timer = setTimeout(save, AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [draftState, unsavedValues, formKey, save])
+
+  const resume = () => {
+    const restored = fromSubmission(offered.data)
+    base.current = offered.updated_at
+    setForm({ ...restored, legal_name: restored.legal_name || prefill })
+    setSavedKey(JSON.stringify({ ...restored, legal_name: restored.legal_name || prefill }))
+    setStatus({ text: savedAt(offered.updated_at), problem: false })
+    setDraftState('ready')
+  }
+  const startAgain = async () => {
+    try { await api.portalDeleteDraft() } catch { /* the next save replaces it anyway */ }
+    base.current = offered.updated_at
+    setStatus({ text: '', problem: false })
+    setDraftState('ready')
+  }
+  async function finishLater() {
+    if (typed && formKey !== savedKey && !(await save())) return  // a failed save keeps the vendor here
+    sent.current = true  // saved: the leave guard has nothing to ask about
+    navigate('/portal')
+  }
 
   // Unsent values: the browser asks before the tab closes or reloads, and the app asks before a route change.
   useEffect(() => {
@@ -69,6 +154,7 @@ export default function PortalNew() {
   async function send() {
     setSending(true)
     setSendError(null)
+    stopped.current = true  // no autosave races the send; a late one is refused by the server anyway
     try {
       const { run_id } = await api.portalSubmit(buildBody(toSubmission(form), (d) => files[d]))
       sent.current = true
@@ -76,6 +162,7 @@ export default function PortalNew() {
     } catch (e) {
       setSendError(e.message)
       setSending(false)
+      stopped.current = false
     }
   }
 
@@ -92,7 +179,21 @@ export default function PortalNew() {
         </div>
       </div>
 
-      <section className="step-card" aria-labelledby="step-title">
+      {draftState === 'banner' && (
+        <div className="banner draft-banner" role="group" aria-label="Saved draft">
+          <p>You have a saved draft from {clock(offered.updated_at)}.</p>
+          <div className="step-actions">
+            <button type="button" className="button primary" onClick={resume}>Continue where you left off</button>
+            <button type="button" className="button" onClick={startAgain}>Start again</button>
+          </div>
+        </div>
+      )}
+      <div className="draft-bar">
+        <p className={`draft-status${status.problem ? ' problem' : ''}`} role="status" aria-live="polite">{status.text}</p>
+        <button type="button" className="link" disabled={draftState !== 'ready' || sending} onClick={finishLater}>Save and finish later</button>
+      </div>
+
+      <section className="step-card" aria-labelledby="step-title" inert={draftState === 'banner' ? true : undefined}>
         <h2 id="step-title" ref={heading} tabIndex={-1}>{STEPS[index].label}</h2>
         {step !== 'review' && (
           <form className="step-fields" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
@@ -105,6 +206,7 @@ export default function PortalNew() {
             {step === 'documents' && (
               <>
                 <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked needed must be attached to go on.</p>
+                <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
                 {[...required, ...Object.keys(DOC_LABELS).filter((d) => !required.includes(d))].map((doc) => (
                   <FileField key={doc} name={doc} label={DOC_LABELS[doc]}
                              note={required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'}

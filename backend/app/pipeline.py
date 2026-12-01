@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from app import checks as rules
-from app import db, decide, extract, files, ids, registry, risk, verify
+from app import db, decide, drafts, extract, files, ids, registry, risk, verify
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
@@ -165,6 +165,8 @@ def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], so
                  parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
                  owner_user_id),
             )
+            if owner_user_id is not None and not parent:
+                drafts.delete(owner_user_id, t)  # a vendor's first send ends their saved draft, in the same commit
             db.audit(run_id, "submission_received",
                      actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
                      source=source, documents=sorted(docs), parent=parent["id"] if parent else None)

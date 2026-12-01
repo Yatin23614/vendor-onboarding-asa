@@ -589,6 +589,12 @@ button.link {
 .review-group dl > div { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 4px 12px; }
 .review-group dt { color: var(--muted); font-size: 0.9rem; }
 .review-group dd { margin: 0; overflow-wrap: anywhere; }
+.draft-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0 12px; }
+.draft-status { margin: 0; color: var(--muted); font-size: 0.9rem; min-height: 1.3em; }
+.draft-status.problem { color: var(--rejected); }
+.draft-bar .link:disabled { opacity: 0.5; cursor: default; }
+.draft-banner { display: grid; gap: 10px; margin: 0 0 12px; }
+.draft-banner p { margin: 0; }
 .scrim {
   position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px;
   background: rgb(15 23 42 / 0.5);

@@ -31,6 +31,7 @@ export async function request(path, options = {}) {
     const detail = body?.detail
     const error = new Error(readable(detail) || FALLBACK[response.status] || `Request failed (${response.status})`)
     error.status = response.status
+    error.serverTime = response.headers.get('X-Server-Time')  // the draft route's 404 sends it (see portal.get_draft)
     throw error
   }
   return body
@@ -67,6 +68,9 @@ export const api = {
   portalContact: () => request('/api/portal/contact'),
   portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
   portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
+  portalDraft: () => request('/api/portal/draft'),
+  portalSaveDraft: (data, base) => request('/api/portal/draft', { method: 'PUT', ...json({ data, base_updated_at: base }) }),
+  portalDeleteDraft: () => request('/api/portal/draft', { method: 'DELETE' }),
   petHint: (body, signal) => request('/api/pet/hint', { method: 'POST', signal, ...json(body) }),
   petAsk: (question, step) => request('/api/pet/ask', { method: 'POST', ...json({ question, step }) }),
   resubmitSample: (id) => request(`/api/runs/${id}/resubmit-sample`, { method: 'POST' }),

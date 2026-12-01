@@ -126,6 +126,11 @@ CREATE TABLE IF NOT EXISTS verifications (
     checked_at TEXT NOT NULL,
     PRIMARY KEY (service, key)
 );
+CREATE TABLE IF NOT EXISTS drafts (
+    user_id INTEGER PRIMARY KEY,       -- one half-filled company form per vendor account
+    data TEXT NOT NULL,                -- form values as JSON, at most 32 KB, never files
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
     source TEXT NOT NULL,              -- tax_registry | sanctions

@@ -4,9 +4,10 @@ A vendor sees a run only if they made it through this portal (runs.owner_user_id
 including a staff run, answers 404 "Not found", never 403, so ids can't be probed. Answers hold five plain
 status words and the emails already sent to the vendor: no checks, scores, stages or reasons."""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 
-from app import auth, db, intake, site
+from app import auth, db, drafts, intake, site
 
 router = APIRouter(prefix="/api/portal")
 
@@ -131,3 +132,31 @@ async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.requ
     parent = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
     parent["submission"] = db.loads(parent["submission"])
     return {"run_id": await intake.correction(request, parent, actor=user["email"])}
+
+
+# ------------------------------------------------------------------ drafts
+
+class DraftIn(BaseModel):
+    data: object
+    base_updated_at: str | None = None
+
+
+@router.get("/draft")
+def get_draft(user: dict = Depends(auth.require_vendor)):
+    """The vendor's saved form, or 404. The 404 carries the server's time, which the page sends back as
+    `base_updated_at` on its first save so a late save after a send can be told apart (see drafts.save)."""
+    found = drafts.load(user["id"])
+    if found is None:
+        raise HTTPException(404, "No draft", headers={"X-Server-Time": db.now()})
+    return found
+
+
+@router.put("/draft")
+def put_draft(body: DraftIn, user: dict = Depends(auth.require_vendor)):
+    return {"updated_at": drafts.save(user["id"], body.data, body.base_updated_at)}
+
+
+@router.delete("/draft", status_code=204)
+def delete_draft(user: dict = Depends(auth.require_vendor)):
+    drafts.delete(user["id"])
+    return Response(status_code=204)

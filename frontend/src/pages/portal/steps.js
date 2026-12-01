@@ -82,6 +82,33 @@ export function hasValues(form, files) {
 // The submission JSON the portal route reads.
 export const toSubmission = (form) => buildSubmission((key) => text(form, key) || null, form.country)
 
+// The form values back from a saved draft (the inverse of toSubmission). Missing values stay missing.
+export function fromSubmission(data) {
+  const d = data || {}
+  const c = d.company || {}
+  const a = c.address || {}
+  const b = d.bank || {}
+  const t = d.tax || {}
+  const k = d.contact || {}
+  const pairs = {
+    country: c.country, entity_type: c.entity_type, legal_name: c.legal_name, trade_name: c.trade_name,
+    registration_number: c.registration_number, lei: c.lei,
+    line1: a.line1, city: a.city, state: a.state, postal_code: a.postal_code,
+    tax_id: t.tax_id, pan: t.pan,
+    account_holder: b.account_holder, bank_name: b.bank_name, account_number: b.account_number, iban: b.iban,
+    ifsc: b.ifsc, routing_number: b.routing_number, sort_code: b.sort_code, swift: b.swift,
+    contact_name: k.name, email: k.email, category: d.category,
+    spend: d.annual_spend_usd == null ? null : String(d.annual_spend_usd),
+  }
+  const out = { ...EMPTY_FORM }
+  for (const [key, value] of Object.entries(pairs)) if (value != null && value !== '') out[key] = value
+  return out
+}
+
+// "Saved at 14:05": the draft's time as the vendor's own clock reads it.
+export const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+export const savedAt = (iso) => `Saved at ${clock(iso)}`
+
 // The `form` the hint route expects (backend/app/pet/steps.py normalize_form): the submission shape plus
 // `documents`, the NAMES of the attached document types. Nothing else leaves the browser.
 export function hintForm(form, files) {

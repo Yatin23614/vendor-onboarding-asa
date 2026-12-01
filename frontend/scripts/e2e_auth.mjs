@@ -372,6 +372,7 @@ async function clearOfPip(page, selectors, which = 'all') {
 }
 {
   const { context, page, allow } = await newPage()
+  allow(404, /^\/api\/portal\/draft$/)  // no saved draft yet: the form opens empty
   allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
   await page.goto(`${BASE}/login`)
   await page.getByLabel('Email').fill(VENDOR_EMAIL)
@@ -433,6 +434,46 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByText('Required').first().waitFor()
   check('an empty required field says Required', (await page.getByText('Required').count()) >= 4)
   check('focus moves to the first empty field', await page.evaluate(() => document.activeElement?.id === 'f-legal_name'))
+
+  // a draft: saved 2 s after typing stops, offered again after a reload, and never kept in the browser
+  await page.getByLabel('Legal company name').fill('Draft Test Traders Ltd')
+  await page.getByLabel('City').fill('Pune')
+  await page.getByText(/^Saved at \d\d:\d\d$/).waitFor({ timeout: 8000 })
+  check('typing shows "Saved at HH:MM" after a pause', true)
+  check('a saved form does not ask before leaving', await page.evaluate(() => {
+    const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented }))
+  await page.getByLabel('City').fill('Pune East')
+  await page.getByRole('link', { name: 'Account' }).first().click()
+  await page.getByRole('heading', { name: 'Leave without sending?' }).waitFor()
+  check('a change made since the last save still asks before leaving', true)
+  const resaved = page.waitForResponse((r) => r.url().endsWith('/api/portal/draft') && r.request().method() === 'PUT')
+  await page.getByRole('button', { name: 'Stay' }).click()
+  await resaved
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue where you left off' }).waitFor()
+  check('a reload offers Continue where you left off and Start again', (await page.getByRole('button', { name: 'Start again' }).count()) === 1)
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
+  const got = [await page.getByLabel('Legal company name').inputValue(), await page.getByLabel('City').inputValue()]
+  check('Continue brings the values back', got[0] === 'Draft Test Traders Ltd' && got[1] === 'Pune East', JSON.stringify(got))
+  check('drafts keep nothing in browser storage', await page.evaluate(() => localStorage.length + sessionStorage.length) === 0)
+  await page.getByRole('button', { name: 'Save and finish later' }).click()
+  await page.waitForURL(`${BASE}/portal`)
+  check('Save and finish later goes to the list without asking', true)
+  await page.goto(`${BASE}/portal/new`)
+  await page.getByRole('button', { name: 'Start again' }).click()
+  check('Start again leaves the form empty', (await page.getByLabel('City').inputValue()) === '')
+  check('and removes the draft', (await page.evaluate(() => fetch('/api/portal/draft').then((r) => r.status))) === 404)
+  await page.setViewportSize({ width: 380, height: 900 })
+  await page.getByLabel('City').fill('Pune')
+  await page.getByText(/^Saved at \d\d:\d\d$/).waitFor({ timeout: 8000 })
+  check('no horizontal scroll at 380px with the draft bar', (await overflow(page)) <= 0, String(await overflow(page)))
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/draft-bar-380.png` })
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue where you left off' }).waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/draft-banner-380.png` })
+  await page.getByRole('button', { name: 'Start again' }).click()
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await page.getByLabel('Legal company name').fill('')
 
   const happy = sampleSub('01_happy_india')
   await fillStep(happy, 'company')
@@ -533,6 +574,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('a non-PDF is refused in the browser', true)
   await page.getByRole('button', { name: 'Next' }).click()
   check('missing documents stop Next', (await progress()) === 'Step 5 of 6: Documents')
+  check("the Documents step says files aren't saved in drafts", (await page.getByText("Files aren't saved in drafts. Attach them again before you send.").count()) === 1)
   await attach('01_happy_india', happy.documents)
   await page.getByRole('button', { name: 'Next' }).click()
   check('step 6 says Step 6 of 6: Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
