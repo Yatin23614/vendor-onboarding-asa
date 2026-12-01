@@ -1,9 +1,10 @@
 // One submission: its status in plain words, the messages sent to the vendor and, when we need something,
 // a form to send the correction.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
-import { Field, FileField, LABELS } from '../../components/VendorFields.jsx'
+import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
+import { buildPatch, FIELDS, slot } from './patch.js'
 import PortalChip, { dateOf, isWorking, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import useFiles from './useFiles.js'
 
@@ -88,14 +89,6 @@ export default function PortalRun() {
   )
 }
 
-const PATCH_KEYS = [
-  ['tax', 'tax_id', 'Tax ID'], ['tax', 'pan', LABELS.pan],
-  ['bank', 'account_holder', LABELS.account_holder], ['bank', 'bank_name', LABELS.bank_name],
-  ['bank', 'account_number', LABELS.account_number], ['bank', 'iban', LABELS.iban], ['bank', 'sort_code', LABELS.sort_code],
-  ['bank', 'routing_number', LABELS.routing_number], ['bank', 'ifsc', LABELS.ifsc], ['bank', 'swift', LABELS.swift],
-  ['contact', 'name', LABELS.contact_name], ['contact', 'email', LABELS.email],
-]
-
 function Correction({ id }) {
   const [values, setValues] = useState({})
   const [sending, setSending] = useState(false)
@@ -103,18 +96,23 @@ function Correction({ id }) {
   const { files, fileErrors, choose, remove, clearError } = useFiles()
   const navigate = useNavigate()
 
+  const alertRef = useRef(null)
+  const fail = (message) => {
+    setError(message)
+    setTimeout(() => alertRef.current?.focus(), 0)
+  }
+
   async function submit(event) {
     event.preventDefault()
-    const patch = {}
-    for (const [group, key] of PATCH_KEYS) {
-      const value = (values[`${group}.${key}`] || '').trim()
-      if (value) patch[group] = { ...patch[group], [key]: value }
-    }
-    if (!Object.keys(patch).length && !Object.keys(files).length) {
-      setError('Add a change or a document first.')
+    const patch = buildPatch(values)
+    if (Object.keys(fileErrors).length) {
+      fail('One of the files cannot be sent. Choose a PDF up to 10 MB, or remove it.')
       return
     }
-    if (Object.keys(fileErrors).length) return
+    if (!Object.keys(patch).length && !Object.keys(files).length) {
+      fail('Add a change or a document first.')
+      return
+    }
     const body = new FormData()
     body.append('submission', JSON.stringify(patch))
     for (const doc of Object.keys(DOC_LABELS)) if (files[doc]) body.append(doc, files[doc])
@@ -124,7 +122,7 @@ function Correction({ id }) {
       const { run_id } = await api.portalResubmit(id, body)
       navigate(`/portal/runs/${run_id}`)
     } catch (e) {
-      setError(e.message)
+      fail(e.message)
       setSending(false)
     }
   }
@@ -137,17 +135,18 @@ function Correction({ id }) {
         new document, attach it here.
       </p>
       <form className="step-fields" noValidate onSubmit={submit}>
-        {PATCH_KEYS.map(([group, key, label]) => (
-          <Field key={`${group}.${key}`} name={`fix_${group}_${key}`} label={label}
-                 type={key === 'email' ? 'email' : 'text'}
-                 value={values[`${group}.${key}`] || ''}
-                 onChange={(e) => setValues((v) => ({ ...v, [`${group}.${key}`]: e.target.value }))} />
-        ))}
+        {FIELDS.map(([group, key, label, kind]) => {
+          const name = `fix_${group.replace('.', '_')}_${key}`
+          const bind = { value: values[slot(group, key)] || '', onChange: (e) => setValues((v) => ({ ...v, [slot(group, key)]: e.target.value })) }
+          if (kind === 'entity') return <Select key={name} name={name} label={label} options={ENTITY_TYPES} placeholder="Leave as it is" {...bind} />
+          if (kind === 'category') return <Select key={name} name={name} label={label} options={CATEGORIES} placeholder="Leave as it is" {...bind} />
+          return <Field key={name} name={name} label={label} type={kind === 'email' || kind === 'number' ? kind : 'text'} wide={key === 'line1'} {...bind} />
+        })}
         {Object.entries(DOC_LABELS).map(([doc, label]) => (
           <FileField key={doc} name={doc} label={label} error={fileErrors[doc]} chosen={files[doc]?.name}
                      onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }} />
         ))}
-        {error && <p className="error wide-row" role="alert">{error}</p>}
+        {error && <p className="error wide-row" role="alert" tabIndex={-1} ref={alertRef}>{error}</p>}
         <div className="step-actions wide-row">
           <button type="submit" className="button primary" disabled={sending}>{sending ? 'Sending…' : 'Send the correction'}</button>
         </div>

@@ -14,7 +14,13 @@ function readable(detail) {
   return ''
 }
 
-async function request(path, options = {}) {
+// When a refusal arrives without our JSON body (a proxy answered, for example), say it plainly anyway.
+const FALLBACK = {
+  413: 'That upload is too large. Each PDF can be up to 10 MB.',
+  429: 'You have sent a lot today. Try again tomorrow, or wait for your earlier submissions to finish.',
+}
+
+export async function request(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase()
   const headers = { ...(options.headers || {}) }
   if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf
@@ -23,7 +29,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     if (response.status === 401 && signedOutHandler) signedOutHandler()
     const detail = body?.detail
-    const error = new Error(readable(detail) || `Request failed (${response.status})`)
+    const error = new Error(readable(detail) || FALLBACK[response.status] || `Request failed (${response.status})`)
     error.status = response.status
     throw error
   }

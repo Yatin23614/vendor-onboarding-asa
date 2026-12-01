@@ -493,6 +493,17 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   check('the list highlights it with a Send the correction button', (await page.locator('.sub-row.needs-you').getByRole('link', { name: 'Send the correction' }).count()) === 1)
   await page.goto(edgeUrl)
   const fix = JSON.parse(fs.readFileSync(path.join(SAMPLES, '03_edge_personal_bank_account', 'resubmission.json'), 'utf8'))
+  await page.getByRole('heading', { name: 'Send the correction' }).waitFor()
+  for (const label of ['Legal company name', 'Registered address', 'City', 'Type of business', 'What will you supply?', 'Expected spend per year (USD)']) {
+    if ((await page.getByLabel(label).count()) !== 1) check(`the correction form has ${label}`, false)
+  }
+  check('the correction form can change company, address, type, category and spend', true)
+  await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
+  await page.getByRole('button', { name: 'Send the correction' }).click()
+  await page.getByText('One of the files cannot be sent').waitFor()
+  check('a bad file on the correction shows a message', true)
+  await page.waitForFunction(() => /cannot be sent/.test(document.activeElement?.textContent || ''), null, { timeout: 3000 }).catch(() => null)
+  check('focus moves to that message', await page.evaluate(() => /cannot be sent/.test(document.activeElement?.textContent || '')))
   await page.getByLabel('Account holder name', { exact: true }).fill(fix.bank.account_holder)
   await page.getByLabel('Bank name', { exact: true }).fill(fix.bank.bank_name)
   await page.getByLabel('Account number', { exact: true }).fill(fix.bank.account_number)
