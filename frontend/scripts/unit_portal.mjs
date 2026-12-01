@@ -2,6 +2,7 @@
 //   node frontend/scripts/unit_portal.mjs
 import { request } from '../src/api.js'
 import { buildPatch } from '../src/pages/portal/patch.js'
+import { MOODS } from '../src/pet/usePet.js'
 let bad = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) bad++ }
 const answer = (status, body, json = true) => async () => ({ ok: false, status, json: async () => { if (!json) throw new Error('not json'); return body } })
@@ -15,4 +16,5 @@ check('other statuses keep the generic text', (await message(answer(500, null, f
 const patch = buildPatch({ 'company.legal_name': ' Acme Ltd ', 'company.address.city': 'Pune', 'bank.iban': '', '.category': 'goods', '.annual_spend_usd': '1200' })
 check('patch holds only filled fields, nested', JSON.stringify(patch) === JSON.stringify({ company: { legal_name: 'Acme Ltd', address: { city: 'Pune' } }, category: 'goods', annual_spend_usd: 1200 }), JSON.stringify(patch))
 check('an empty correction is an empty patch', Object.keys(buildPatch({})).length === 0)
+check('Pip knows the thinking mood the server gives fallback answers', MOODS.includes('thinking'))
 process.exit(bad ? 1 : 0)

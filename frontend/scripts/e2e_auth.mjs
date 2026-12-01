@@ -329,6 +329,30 @@ check('made a run to look at', !!runId)
 const SAMPLES = path.join(here, '../../backend/samples')
 const sampleSub = (name) => JSON.parse(fs.readFileSync(path.join(SAMPLES, name, 'submission.json'), 'utf8'))
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+const LONG_HINT = 'This tax ID does not look right. Check that the GSTIN has 15 characters, that it starts with your ' +
+  'state code, and that the PAN inside it matches the PAN you typed above. Then try again.'
+// Scroll each element in turn just into view at the bottom edge it can reach (or the page end), and check that
+// Pip (the pet, its bubble and the tab bar it sits on) covers none of it. `which`: 'all' elements or the 'first'.
+async function clearOfPip(page, selectors, which = 'all') {
+  return page.evaluate(({ selectors, which }) => {
+    const hit = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
+    const covered = []
+    let els = selectors.flatMap((s) => [...document.querySelectorAll(s)]).filter((e) => e.offsetParent)
+    if (which === 'first') els = els.slice(0, 1)
+    for (const el of els) {
+      // the lowest a vendor can scroll it: its bottom at the top of Pip, or as far as the page goes
+      el.scrollIntoView({ block: 'end' })
+      const pip = document.querySelector('.pet').getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      const room = pip.top - box.bottom
+      if (room < 0) window.scrollBy(0, -room + 4)
+      const now = el.getBoundingClientRect()
+      const parts = [...document.querySelectorAll('.pet-speech, .pet-button, .pet-chat')].map((p) => p.getBoundingClientRect())
+      if (parts.some((p) => hit(p, now))) covered.push(`${el.tagName}.${el.className}@${Math.round(now.top)}-${Math.round(now.bottom)} pip ${Math.round(pip.top)}`)
+    }
+    return { ok: els.length > 0 && covered.length === 0, detail: els.length ? covered.join('; ') : 'nothing found' }
+  }, { selectors, which })
+}
 {
   const { context, page, allow } = await newPage()
   allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
@@ -435,6 +459,19 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   check('at 380px Pip does not cover Back', apart(pipBox, backBox), where)
   check('at 380px Pip does not cover the tab bar', !tabsBox || apart(pipBox, tabsBox), where)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pip-tax-380.png` })
+
+  // a long worried hint (4 lines at 380px): scrolled to the bottom, Pip still covers none of the step's fields or buttons
+  await page.route('**/api/pet/hint', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+    mood: 'worried', hints: [{ field: 'tax', source: 'rule', text: LONG_HINT }] }) }))
+  await taxLabel.fill(badGstin)
+  await page.waitForFunction((t) => document.querySelector('.pet-bubble')?.textContent === t, LONG_HINT, { timeout: 5000 })
+  await page.unroute('**/api/pet/hint')
+  const bubbleLines = await page.evaluate(() => { const b = document.querySelector('.pet-bubble'); return Math.round(b.scrollHeight / parseFloat(getComputedStyle(b).lineHeight)) })
+  check('the long hint takes 3 lines or more at 380px', bubbleLines >= 3, String(bubbleLines))
+  const taxClear = await clearOfPip(page, ['.step-card input', '.step-card .error', '.step-card .hint', '.step-actions button'])
+  check('at 380px a long hint covers nothing on the Tax step once scrolled down', taxClear.ok, taxClear.detail)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pip-long-hint-380.png` })
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.setViewportSize({ width: 1100, height: 900 })
 
   await fillStep(happy, 'tax')
@@ -541,6 +578,13 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   check('the correction form shows', true)
   await page.setViewportSize({ width: 380, height: 900 })
   check('no horizontal scroll at 380px on the correction form', (await overflow(page)) <= 0, String(await overflow(page)))
+  check('the status page shows the procurement contact', (await page.locator('.status-panel a[href="mailto:procurement@example.test"]').count()) === 1)
+  // the same long text in Pip's bubble: scrolled down, it covers no part of the correction form
+  await page.evaluate((t) => { document.querySelector('.pet-bubble').textContent = t }, LONG_HINT)
+  const fixClear = await clearOfPip(page, ['.correction input', '.correction select', '.correction .step-actions button'])
+  check('at 380px a long Pip bubble covers nothing on the correction form once scrolled down', fixClear.ok, fixClear.detail)
+  const msgClear = await clearOfPip(page, ['.message .msg-body'], 'first')
+  check('at 380px a long Pip bubble leaves the message text readable', msgClear.ok, msgClear.detail)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-correction-380.png`, fullPage: true })
   await page.setViewportSize({ width: 1100, height: 900 })
   await page.goto(`${BASE}/portal`)

@@ -12,12 +12,14 @@ THEMES = {
         "field": ["#e7edf7", "#f4eef6", "#e6f3ef", "#b9cdf5", "#f3c9dd", "#bde9da"],  # base stops + blob peaks
         "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
         "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
+        "pip": {"pip-ink": "#3a2400", "pip": "#f2b134"},  # Pip's eyes and mouth on its face
     },
     "dark": {
         "glass": ((32, 37, 52), 0.55),
         "field": ["#0d1220", "#161327", "#0d1c1b", "#1c2a5c", "#3a1d3a", "#11403a"],
         "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
         "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
+        "pip": {"pip-ink": "#2a1c05", "pip": "#f5c26b"},
     },
 }
 
@@ -55,6 +57,11 @@ def main():
                 r = ratio(rgb(text), rgb(bg))
                 worst_all = min(worst_all, r)
                 print(f"{theme:5} {name:6} on {sname}: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
+    # Pip's face: --pip-ink on --pip. A graphic, but held to the text bar (4.5:1) all the same.
+    for theme, t in THEMES.items():
+        r = ratio(rgb(t["pip"]["pip-ink"]), rgb(t["pip"]["pip"]))
+        worst_all = min(worst_all, r)
+        print(f"{theme:5} pip-ink on pip: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
     raise SystemExit(0 if worst_all >= 4.5 else 1)
 
 

@@ -537,7 +537,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .nav-tabs { display: none; }
 @media (max-width: 600px) {
   .page { padding-bottom: 120px; }
-  .page.has-pet { padding-bottom: 260px; }
+  .page.has-pet { padding-bottom: 320px; } /* room for Pip with its tallest bubble (5 lines) above the tab bar */
   .topbar { justify-content: space-between; padding: 8px 8px 8px 16px; }
   .user-button { max-width: 150px; }
   .nav-top { display: none; }
@@ -604,7 +604,7 @@ button.link {
 .correction { margin-top: 28px; }
 
 /* ---------- Pip, the helper pet. The pet is the only glass part; the bubble and chat are solid. */
-@media (min-width: 601px) { .page.has-pet { padding-bottom: 170px; } }
+@media (min-width: 601px) { .page.has-pet { padding-bottom: 230px; } }
 .pet {
   position: fixed; z-index: 25; right: 16px; bottom: 16px; max-width: calc(100vw - 24px);
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
@@ -620,7 +620,8 @@ button.link {
   background: var(--surface); color: var(--ink); border-radius: var(--r-panel) var(--r-panel) 6px var(--r-panel);
   box-shadow: var(--surface-shadow), 0 0 0 1px var(--line);
 }
-.pet-bubble { margin: 0; font-size: 0.92rem; line-height: 1.4; overflow-wrap: anywhere; }
+.pet-bubble { margin: 0; font-size: 0.92rem; line-height: 1.4; overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
+/* At most 5 lines: a longer hint scrolls inside the bubble, so Pip never grows over the form. */
 .pet-min {
   position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: var(--r-pill);
   background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center;

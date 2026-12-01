@@ -49,15 +49,15 @@ export default function Signup() {
         <label><span>Your name</span>
           <input name="name" autoComplete="name" required maxLength={120} value={f.name} onChange={set('name')} /></label>
         <label><span>Company name</span>
-          <input name="company_name" autoComplete="organization" required maxLength={200} value={f.company_name} onChange={set('company_name')} /></label>
+          <input name="company_name" autoComplete="organization" required maxLength={120} value={f.company_name} onChange={set('company_name')} /></label>
         <label><span>Email</span>
-          <input type="email" name="email" autoComplete="username" required value={f.email} onChange={set('email')} /></label>
+          <input type="email" name="email" autoComplete="username" required maxLength={200} value={f.email} onChange={set('email')} /></label>
         <label><span>Password</span>
-          <input type="password" name="password" autoComplete="new-password" required
+          <input type="password" name="password" autoComplete="new-password" required maxLength={256}
                  aria-describedby="pw-rule" value={f.password} onChange={set('password')} /></label>
         <p id="pw-rule" className="muted small rule">At least 12 characters, and not the same as your email</p>
         <label><span>Repeat password</span>
-          <input type="password" name="again" autoComplete="new-password" required value={f.again} onChange={set('again')} /></label>
+          <input type="password" name="again" autoComplete="new-password" required maxLength={256} value={f.again} onChange={set('again')} /></label>
         <button className="button primary" type="submit" disabled={busy}>Create account</button>
         <p className="muted small">Already have an account? <Link to="/login">Sign in</Link></p>
       </form>
