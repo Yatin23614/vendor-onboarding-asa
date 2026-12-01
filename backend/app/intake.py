@@ -45,11 +45,18 @@ async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes
     return data, files
 
 
+def safe_errors(errors: list[dict]) -> list[dict]:
+    """Validation errors without what the person sent: each keeps only loc, msg and type. (Pydantic's own
+    list carries `input`, which would echo bank details or a password back into responses, logs and proxies.)"""
+    return [{k: e[k] for k in ("loc", "msg", "type") if k in e} for e in errors]
+
+
 def submission(data: dict) -> Submission:
     try:
         return pipeline.submission(data)
     except ValidationError as error:
-        raise HTTPException(422, json.loads(error.json(include_url=False)))
+        raise HTTPException(422, safe_errors(error.errors(include_url=False, include_input=False,
+                                                          include_context=False)))
 
 
 async def new_run(request: Request, *, actor: str, owner_user_id: int | None = None,

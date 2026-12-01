@@ -99,10 +99,24 @@ def test_ela_picture_name_is_validated():
 
 def test_upload_rejects_non_pdf_and_bad_json():
     files = {"bank_letter": ("letter.png", b"\x89PNG....", "image/png")}
-    assert client.post("/api/runs", data={"submission": "{}"}, files=files).status_code == 422
-    assert client.post("/api/runs", data={"submission": "{nope"}).status_code == 422
+    response = client.post("/api/runs", data={"submission": "{}"}, files=files)
+    assert response.status_code == 422 and response.json() == {"detail": "letter.png is not a PDF"}
+    response = client.post("/api/runs", data={"submission": "{nope"})
+    assert response.status_code == 422 and response.json() == {"detail": "submission must be JSON"}
     bad_country = json.dumps({"company": {"country": "XX"}})
-    assert client.post("/api/runs", data={"submission": bad_country}).status_code == 422
+    response = client.post("/api/runs", data={"submission": bad_country})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert [tuple(e["loc"]) for e in detail] == [("company", "country")]
+    assert all(set(e) == {"loc", "msg", "type"} for e in detail) and "input" not in response.text
+
+
+def test_staff_422_does_not_echo_bank_fields():
+    bad = {"bank": {"account_number": {"secret": "123456789012"}}, "annual_spend_usd": "SECRET-TEXT"}
+    response = client.post("/api/runs", data={"submission": json.dumps(bad)})
+    assert response.status_code == 422
+    assert "123456789012" not in response.text and "SECRET-TEXT" not in response.text
+    assert all(set(e) <= {"loc", "msg", "type"} for e in response.json()["detail"])
 
 
 def test_empty_form_runs_and_asks_for_everything():

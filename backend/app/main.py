@@ -39,8 +39,9 @@ app = FastAPI(title="Vendor onboarding", lifespan=lifespan, docs_url=None, redoc
 async def _validation_error(_request: Request, error: RequestValidationError) -> JSONResponse:
     """FastAPI's 422 body, without what the person sent: each error keeps only loc, msg and type.
     (The default carries `input`, so a too-long password would be echoed back and end up in logs and proxies.)"""
-    return JSONResponse({"detail": [{k: e[k] for k in ("loc", "msg", "type") if k in e} for e in error.errors()]},
-                        status_code=422)
+    return JSONResponse({"detail": intake.safe_errors(error.errors())}, status_code=422)
+
+
 @app.exception_handler(pipeline.AlreadyCorrected)
 async def _already_corrected(_request: Request, _error: pipeline.AlreadyCorrected) -> JSONResponse:
     return JSONResponse({"detail": "There is nothing to correct right now."}, status_code=409)

@@ -21,6 +21,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DEBIAN_FRONTEND=noninteractive \
     VO_VAR_DIR=/data \
+    FORWARDED_ALLOW_IPS=127.0.0.1 \
     PATH=/opt/venv/bin:$PATH
 
 # Tesseract reads scans locally (local-first reading); libgomp is needed by LightGBM.
@@ -53,4 +54,6 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"
 
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Behind a reverse proxy, set FORWARDED_ALLOW_IPS to the proxy's address, so sign-up and sign-in limits count
+# the visitor's address (X-Forwarded-For) and not the proxy's. Never "*" while port 8000 is reachable directly.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"$FORWARDED_ALLOW_IPS\""]

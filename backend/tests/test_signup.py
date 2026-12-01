@@ -201,3 +201,107 @@ def test_length_errors_are_not_counted_but_bad_characters_and_emails_are(api):
     api.post("/api/auth/signup", json=_body(name="a\x00"))
     api.post("/api/auth/signup", json=_body(email="nobody"))
     assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 2
+
+
+# ---------------------------------------------------------------- behind a reverse proxy, and body size
+
+def _ips() -> list:
+    return [r[0] for r in db.conn().execute("SELECT ip FROM signup_attempts ORDER BY at").fetchall()]
+
+
+def test_signup_counts_the_forwarded_address_only_from_a_trusted_proxy():
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    from app.main import app
+
+    trusted = TestClient(ProxyHeadersMiddleware(app, trusted_hosts=["testclient"]))
+    response = trusted.post("/api/auth/signup", json=_body(), headers={"X-Forwarded-For": "203.0.113.9"})
+    assert response.status_code == 201, response.text
+    untrusted = TestClient(ProxyHeadersMiddleware(app, trusted_hosts=["127.0.0.1"]))
+    response = untrusted.post("/api/auth/signup", json=_body(email="v2@example.test"),
+                              headers={"X-Forwarded-For": "203.0.113.10"})
+    assert response.status_code == 201, response.text
+    assert _ips() == ["203.0.113.9", "testclient"]
+
+
+def test_client_ip_helper():
+    from types import SimpleNamespace
+
+    from app import auth_api
+
+    assert auth_api.client_ip(SimpleNamespace(client=SimpleNamespace(host="198.51.100.4"))) == "198.51.100.4"
+    assert auth_api.client_ip(SimpleNamespace(client=None)) is None
+
+
+def test_the_image_trusts_forwarded_headers_only_from_the_configured_proxy():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    dockerfile = (root / "Dockerfile").read_text()
+    assert "FORWARDED_ALLOW_IPS=127.0.0.1" in dockerfile
+    assert '--proxy-headers --forwarded-allow-ips \\"$FORWARDED_ALLOW_IPS\\"' in dockerfile
+    readme = (root / "README.md").read_text()
+    assert "FORWARDED_ALLOW_IPS" in readme and "Content-Length" in readme
+    assert "5 tries per IP address" in readme
+
+
+def test_a_huge_json_body_is_refused_before_it_is_read(api):
+    response = api.post("/api/auth/signup", content=b"{" + b" " * (5 * 1024 * 1024) + b"}",
+                        headers={"content-type": "application/json"})
+    assert response.status_code == 413
+    assert response.json() == {"detail": "This request is too large."}
+    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 0
+    assert api.post("/api/auth/signup", json=_body()).status_code == 201  # a normal sign-up still works
+
+
+def test_a_streamed_json_body_stops_being_read_past_the_limit():
+    import asyncio
+
+    from app.upload_guard import UploadGuard
+
+    reached, sent = [], []
+
+    async def app(scope, receive, send):
+        while True:
+            message = await receive()
+            if not message.get("more_body"):
+                break
+        reached.append(True)
+
+    pulls = 0
+
+    async def receive():
+        nonlocal pulls
+        pulls += 1
+        return {"type": "http.request", "body": b"x" * 16 * 1024, "more_body": pulls < 320}  # 5 MB in all
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/api/auth/signup",
+             "headers": [(b"content-type", b"application/json")]}
+    asyncio.run(UploadGuard(app)(scope, receive, send))
+    assert sent[0]["status"] == 413 and not reached
+    assert pulls <= 6  # stopped just past 64 KB, not after 5 MB
+
+
+def test_json_at_the_limit_still_goes_through():
+    import asyncio
+
+    from app.upload_guard import MAX_JSON_BYTES, UploadGuard
+
+    got = []
+
+    async def app(scope, receive, send):
+        got.append(await receive())
+
+    async def receive():
+        return {"type": "http.request", "body": b"x" * MAX_JSON_BYTES, "more_body": False}
+
+    async def send(message):
+        raise AssertionError("the guard answered")
+
+    scope = {"type": "http", "method": "POST", "path": "/api/x",
+             "headers": [(b"content-type", b"application/json"), (b"content-length", str(MAX_JSON_BYTES).encode())]}
+    asyncio.run(UploadGuard(app)(scope, receive, send))
+    assert len(got[0]["body"]) == MAX_JSON_BYTES == 64 * 1024

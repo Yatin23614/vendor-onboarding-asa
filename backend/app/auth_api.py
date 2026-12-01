@@ -15,6 +15,14 @@ class LoginBody(BaseModel):
     password: str = Field(max_length=256)
 
 
+def client_ip(request) -> str | None:
+    """The address that sign-in and sign-up limits count. It is the connection's address, which uvicorn's proxy
+    headers middleware replaces with the X-Forwarded-For address only when the connection comes from an address
+    in FORWARDED_ALLOW_IPS (the reverse proxy; 127.0.0.1 by default). Set it to the real proxy's address, never
+    "*" while the app can be reached directly, or anyone could pick the address they are counted under."""
+    return request.client.host if request.client else None
+
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         auth.COOKIE_NAME, token, max_age=int(auth.SESSION_LIMIT.total_seconds()), httponly=True,
@@ -29,7 +37,7 @@ def _session_for(token: str) -> dict:
 
 @router.post("/login")
 def login(body: LoginBody, request: Request, response: Response) -> dict:
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     try:
         token, user = auth.login(body.email, body.password, ip, request.headers.get("user-agent"))
     except auth.LockedOut as error:
@@ -52,7 +60,7 @@ def signup(body: SignupBody, request: Request, response: Response) -> dict:
     """Open to everyone, like login (no CSRF token exists yet). Off with VO_VENDOR_SIGNUP=0."""
     if os.environ.get("VO_VENDOR_SIGNUP") == "0":
         raise HTTPException(404, "Not found")
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     try:
         token, user = auth.signup(body.name, body.company_name, body.email, body.password, ip,
                                   request.headers.get("user-agent"))

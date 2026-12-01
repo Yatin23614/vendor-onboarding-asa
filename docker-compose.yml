@@ -23,6 +23,11 @@ x-app: &app
     VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-0}
     # Vendors can sign up themselves (1). Set to 0 to close sign-up.
     VO_VENDOR_SIGNUP: ${VO_VENDOR_SIGNUP:-1}
+    # Behind a reverse proxy: the proxy's address, so limits count the visitor, not the proxy (README, Deploying).
+    FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    # The address vendors open (links in their messages) and the procurement team's email shown to them.
+    VO_PUBLIC_URL: ${VO_PUBLIC_URL:-http://localhost:8000}
+    VO_PROCUREMENT_CONTACT: ${VO_PROCUREMENT_CONTACT:-procurement@example.test}
 
 services:
   app:
