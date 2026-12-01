@@ -146,6 +146,16 @@ def create_user(email: str, name: str, role: str, password: str, *, actor: str, 
     return user
 
 
+def _has_control_chars(*values: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 for value in values for ch in value)
+
+
+def _email_shape_ok(email: str) -> bool:
+    local, at, domain = email.partition("@")
+    return bool(local) and bool(at) and "@" not in domain and "." in domain and not domain.startswith(".") \
+        and not domain.endswith(".") and not any(ch.isspace() for ch in email)
+
+
 def signup(name: str, company_name: str, email: str, password: str, ip: str | None,
            user_agent: str | None) -> tuple[str, dict]:
     """A vendor makes their own account and is signed in. Returns (cookie token, user).
@@ -162,10 +172,16 @@ def signup(name: str, company_name: str, email: str, password: str, ip: str | No
         if recent >= SIGNUP_LIMIT:
             raise TooManySignups("Too many sign-ups from here. Try again later.")
         c.execute("INSERT INTO signup_attempts (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
+    if _has_control_chars(name, company_name, email):
+        raise AuthError("Names and email addresses can't contain control characters")
     if not name.strip():
         raise AuthError("A name is needed")
     if not company_name.strip():
         raise AuthError("A company name is needed")
+    if not _email_shape_ok(normalise_email(email)):
+        raise AuthError("Enter a valid email address.")
+    if not demo_mode() and normalise_email(email) in DEMO_EMAILS:
+        raise AuthError("An account with this email already exists")  # same words as a real duplicate
     user = create_user(email, name, VENDOR, password, actor=normalise_email(email), company_name=company_name,
                        signup=True)
     return _open_session(user, ip, user_agent), _safe(user)
@@ -291,12 +307,16 @@ def sign_ins(email: str, limit: int = 10) -> list[dict]:
 
 
 def seed_demo_users() -> None:
-    """Demo mode only (VO_DEMO_USERS=1), and only into an empty users table."""
+    """Demo mode only (VO_DEMO_USERS=1). All demo accounts go into an empty users table; into a table
+    that has users, only the demo vendor is added if missing (databases made before vendors existed)."""
     if os.environ.get("VO_DEMO_USERS") != "1":
         return
+    demo_users = DEMO_USERS
     if db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0]:
-        return
-    for role, name in DEMO_USERS:
+        if find_user(f"{VENDOR}@example.test") is not None:
+            return
+        demo_users = tuple(d for d in DEMO_USERS if d[0] == VENDOR)
+    for role, name in demo_users:
         create_user(f"{role}@example.test", name, role, f"demo-password-{role}", actor="demo-seed",
                     company_name=DEMO_VENDOR_COMPANY if role == VENDOR else None)
 

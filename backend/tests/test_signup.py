@@ -127,3 +127,56 @@ def test_old_users_table_gets_the_company_column(tmp_path):
     c.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
     db._add_missing_user_columns(c, {"id", "email", "must_change_password"})
     assert "company_name" in {r[1] for r in c.execute("PRAGMA table_info(users)")}
+
+
+@pytest.mark.parametrize("field,value", [("email", "a" * 190 + "@example.test"), ("name", "n" * 121),
+                                         ("company_name", "c" * 121), ("password", "p" * 257)])
+def test_signup_oversize_fields(api, field, value):
+    assert api.post("/api/auth/signup", json=_body(**{field: value})).status_code == 422
+
+
+def test_login_oversize_fields(api):
+    assert api.post("/api/auth/login", json={"email": "a" * 201, "password": "x"}).status_code == 422
+    assert api.post("/api/auth/login", json={"email": "a@example.test", "password": "x" * 257}).status_code == 422
+
+
+@pytest.mark.parametrize("field", ["name", "company_name", "email"])
+@pytest.mark.parametrize("bad", ["\x00", "\x1f", "\x7f"])
+def test_signup_control_characters(api, field, bad):
+    value = {"name": f"Vera{bad}", "company_name": f"Co{bad}", "email": f"ve{bad}ra@example.test"}[field]
+    response = api.post("/api/auth/signup", json=_body(**{field: value}))
+    assert response.status_code == 422, response.text
+    assert db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("email", ["nobody", "@example.test", "a@b", "a@@example.test", "a@example.", "a b@example.test"])
+def test_signup_bad_email(api, email):
+    response = api.post("/api/auth/signup", json=_body(email=email))
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Enter a valid email address."
+
+
+def test_refused_signup_writes_no_attempt_row_and_failed_one_no_audit(api, frozen_clock):
+    for _ in range(5):
+        assert api.post("/api/auth/signup", json=_body(password="short")).status_code == 422
+    assert api.post("/api/auth/signup", json=_body()).status_code == 429
+    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 5
+    assert db.conn().execute("SELECT COUNT(*) FROM audit WHERE action = 'user_signed_up'").fetchone()[0] == 0
+
+
+def test_demo_vendor_is_added_to_an_existing_demo_database(monkeypatch):
+    auth.create_user("someone@example.test", "Someone", "viewer", "a long enough pw", actor="test")
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    auth.seed_demo_users()
+    assert auth.find_user("vendor@example.test")["company_name"] == "Demo Vendor Pvt Ltd"
+    assert auth.find_user("admin@example.test") is None  # the rest is still seeded only into an empty table
+    auth.seed_demo_users()  # again: nothing changes
+    assert db.conn().execute("SELECT COUNT(*) FROM users WHERE role = 'vendor'").fetchone()[0] == 1
+
+
+def test_signup_refuses_demo_emails_outside_demo_mode(api, monkeypatch):
+    monkeypatch.delenv("VO_DEMO_USERS", raising=False)
+    response = api.post("/api/auth/signup", json=_body(email="vendor@example.test"))
+    assert response.status_code == 409
+    assert response.json()["detail"] == "An account with this email already exists. Sign in instead."
+    assert auth.find_user("vendor@example.test") is None

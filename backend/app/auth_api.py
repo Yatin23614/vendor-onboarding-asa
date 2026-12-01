@@ -3,7 +3,7 @@
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import auth, db, run_rows
 
@@ -11,8 +11,8 @@ router = APIRouter(prefix="/api/auth")
 
 
 class LoginBody(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=256)
 
 
 def _set_cookie(response: Response, token: str) -> None:
@@ -41,10 +41,10 @@ def login(body: LoginBody, request: Request, response: Response) -> dict:
 
 
 class SignupBody(BaseModel):
-    name: str
-    company_name: str
-    email: str
-    password: str
+    name: str = Field(max_length=120)
+    company_name: str = Field(max_length=120)
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=256)
 
 
 @router.post("/signup", status_code=201)
@@ -133,7 +133,8 @@ def list_users(_admin_user: dict = _admin) -> list[dict]:
 def create_user(body: NewUser, admin: dict = _admin) -> dict:
     try:
         user = auth.create_user(body.email, body.name, body.role, body.password, actor=admin["email"],
-                                must_change=True, company_name=body.company_name)  # a temporary password: they choose their own
+                                must_change=True,  # a temporary password: they choose their own
+                                company_name=body.company_name)
     except auth.AuthError as error:
         if str(error) == "An account with this email already exists":
             raise HTTPException(409, str(error)) from error
