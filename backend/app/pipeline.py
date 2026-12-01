@@ -59,22 +59,26 @@ def stage_delay() -> float:
 
 
 # Files are content-addressed, so two requests with the same bytes share one key. A key a request is still
-# using is counted here, and a failing request's cleanup leaves it alone.
+# using is counted here, and a failing request's cleanup leaves it alone. The counter is per process (the
+# Dockerfile runs one uvicorn worker); several workers would need a delayed sweep instead.
+# The lock guards the counter only: file-store and database calls happen outside it, except the final delete.
 _in_flight: collections.Counter = collections.Counter()
 _in_flight_lock = threading.Lock()
 
 
 def _put_upload(content: bytes, new_keys: list[str], held: list[str] | None = None) -> str:
-    """Store the bytes; a key this call made for the first time goes on `new_keys`, so it can be removed again.
-    The key is held (counted as in flight) until `_release_uploads` lets it go."""
+    """Store the bytes; a key this call made for the first time goes on `new_keys`. The key is held (counted as
+    in flight, and listed on `held`) until `_release_uploads` lets it go, so cleanup cannot delete it meanwhile.
+    Cleanup deletes only at count 0, under the lock, so a holder never loses its key; a request that holds it
+    after a delete sees it missing and stores it again."""
     key = f"uploads/{files.sha256(content)}.pdf"
     with _in_flight_lock:
         _in_flight[key] += 1
         if held is not None:
             held.append(key)
-        if not files.exists(key):
-            new_keys.append(key)
-        return files.put(content, "uploads", "pdf")
+    if not files.exists(key):
+        new_keys.append(key)
+    return files.put(content, "uploads", "pdf")
 
 
 def _release_uploads(keys: list[str]) -> None:
@@ -86,15 +90,22 @@ def _release_uploads(keys: list[str]) -> None:
     keys.clear()
 
 
+def _busy(key: str) -> bool:
+    with _in_flight_lock:
+        return _in_flight.get(key, 0) > 0
+
+
 def _remove_unreferenced(keys: list[str]) -> None:
-    """After a refused submission: delete the files it stored first, unless a document row now uses them
-    or another request is still storing them. Never fails the request that is already failing."""
-    for key in keys:
+    """After a refused submission: delete the files it held, unless a document row uses them or another request
+    is still storing them. Never fails the request that is already failing."""
+    for key in dict.fromkeys(keys):
         try:
-            with _in_flight_lock:  # held across the delete, so no request can take the key in between
-                if _in_flight.get(key, 0) > 0:
-                    continue
-                if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] == 0:
+            if _busy(key):
+                continue
+            if db.conn().execute("SELECT COUNT(*) FROM documents WHERE path = ?", (key,)).fetchone()[0] != 0:
+                continue
+            with _in_flight_lock:  # a holder that arrived meanwhile keeps the file
+                if _in_flight.get(key, 0) == 0:
                     files.delete(key)
         except Exception:
             traceback.print_exc()
@@ -152,8 +163,9 @@ def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], so
                      actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
                      source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
     except BaseException:
+        candidates = [*held, *new_keys]  # every key this request held, not only the ones it stored first
         _release_uploads(held)  # our own hold first, or the cleanup would see this very request as in flight
-        _remove_unreferenced(new_keys)
+        _remove_unreferenced(candidates)
         raise
     finally:
         _release_uploads(held)

@@ -32,3 +32,33 @@ def test_other_paths_are_not_upload_paths(path):
     from app import upload_guard
 
     assert not upload_guard.is_upload_path(path)
+
+
+def test_a_streamed_body_without_content_length_on_a_non_upload_route_is_cut_at_64kb():
+    import asyncio
+
+    from app.upload_guard import UploadGuard
+
+    reached, sent = [], []
+
+    async def app(scope, receive, send):
+        while True:
+            if not (await receive()).get("more_body"):
+                break
+        reached.append(True)
+
+    pulls = 0
+
+    async def receive():
+        nonlocal pulls
+        pulls += 1
+        return {"type": "http.request", "body": b"x" * 16 * 1024, "more_body": pulls < 320}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/api/auth/signup",
+             "headers": [(b"content-type", b"multipart/form-data; boundary=x")]}  # no content-length
+    asyncio.run(UploadGuard(app)(scope, receive, send))
+    assert sent[0]["status"] == 413 and not reached
+    assert pulls <= 6

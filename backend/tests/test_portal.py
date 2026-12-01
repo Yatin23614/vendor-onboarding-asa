@@ -361,3 +361,74 @@ def test_cleanup_keeps_a_key_another_request_is_storing(monkeypatch):
     pipeline._remove_unreferenced(other_request_keys)  # once the other request lets go, it can be cleaned up
     assert not files.exists(key)
     assert not pipeline._in_flight
+
+
+def test_the_file_store_is_not_called_while_the_in_flight_lock_is_held(monkeypatch):
+    from app import files, pipeline
+
+    seen = []
+    real_put, real_exists, real_delete = files.put, files.exists, files.delete
+
+    def watching(real, name):
+        def call(*args, **kwargs):
+            seen.append((name, pipeline._in_flight_lock.locked()))
+            return real(*args, **kwargs)
+        return call
+
+    monkeypatch.setattr(files, "put", watching(real_put, "put"))
+    monkeypatch.setattr(files, "exists", watching(real_exists, "exists"))
+
+    def broken_audit(*args, **kwargs):
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(db, "audit", broken_audit)
+    with pytest.raises(RuntimeError):
+        pipeline.create_run(pipeline.submission({}), {"tax_certificate": ("t.pdf", b"%PDF-1.4 lock check")},
+                            source="form", background=False)
+    assert {"put", "exists"} <= {name for name, _ in seen}
+    assert not any(locked for name, locked in seen if name in ("put", "exists"))
+
+
+def test_two_identical_requests_that_both_fail_leave_no_orphan(monkeypatch):
+    import threading
+
+    from app import files, pipeline
+
+    content = b"%PDF-1.4 both requests send this and both fail"
+    key = f"uploads/{files.sha256(content)}.pdf"
+    real = pipeline._put_upload
+    stored, go = {}, {}
+    for name in "AB":
+        stored[name], go[name] = threading.Event(), threading.Event()
+
+    def put_then_fail(data, new_keys, held=None):
+        name = threading.current_thread().name
+        result = real(data, new_keys, held)
+        stored[name].set()
+        assert go[name].wait(10)
+        raise RuntimeError(f"request {name} failed")
+
+    monkeypatch.setattr(pipeline, "_put_upload", put_then_fail)
+    errors = {}
+
+    def request(name):
+        try:
+            pipeline.create_run(pipeline.submission({}), {"tax_certificate": ("t.pdf", content)}, source="form",
+                                background=False)
+        except RuntimeError as e:
+            errors[name] = e
+
+    a = threading.Thread(target=request, args=("A",), name="A")
+    a.start()
+    assert stored["A"].wait(10)  # A stored the file first, so only A sees it as new
+    b = threading.Thread(target=request, args=("B",), name="B")
+    b.start()
+    assert stored["B"].wait(10)
+    go["A"].set()
+    a.join(10)
+    assert files.exists(key)  # B still holds it
+    go["B"].set()
+    b.join(10)
+    assert set(errors) == {"A", "B"}
+    assert not files.exists(key)  # B is the last to let go, and it cleans up although it did not store first
+    assert not pipeline._in_flight
