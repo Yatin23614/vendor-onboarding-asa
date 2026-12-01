@@ -49,7 +49,8 @@ class Result(int):
 
 def _approved_vendors(vendor_id: str | None = None) -> list[dict]:
     """Active vendor records made from an approved run (the vendor master rows have no run, so no documents)."""
-    sql = ("SELECT v.id, v.legal_name, v.run_id, r.submission FROM vendors v JOIN runs r ON r.id = v.run_id "
+    sql = ("SELECT v.id, v.legal_name, v.run_id, r.submission, r.owner_user_id FROM vendors v "
+           "JOIN runs r ON r.id = v.run_id "
            "WHERE v.status = 'active' AND r.status = 'approved'")
     args: tuple = ()
     if vendor_id:
@@ -86,15 +87,32 @@ def _latest_applied_letter_date(vendor_id: str) -> datetime.date | None:
     return rules._date((row["second_at"] or "")[:10])
 
 
+OPEN_BANK_CHANGE = ("needs_vendor", "awaiting_first", "awaiting_second")  # bank_changes.OPEN (no import cycle)
+
+
+def _with_open_bank_change() -> set[str]:
+    """Vendors with a bank-change request still open: their new letter is on its way, so no letter reminder."""
+    marks = ", ".join("?" for _ in OPEN_BANK_CHANGE)
+    return {r[0] for r in db.conn().execute(
+        f"SELECT DISTINCT vendor_id FROM bank_changes WHERE status IN ({marks})", OPEN_BANK_CHANGE).fetchall()}
+
+
+def renew_by(vendor: dict, kind: str) -> str:
+    """How the vendor sends the new document: "bank_change" (the portal page) only for a bank letter on a record
+    that a vendor account owns; anything else, or a record staff added (no account), is "email"."""
+    return "bank_change" if kind == "bank_letter" and vendor.get("owner_user_id") is not None else "email"
+
+
 def _expiries(vendor_id: str | None = None):
-    """Every (vendor, kind, due date) there is, whether near or not."""
+    """Every (vendor, kind, due date) there is, whether near or not. No bank letter while a change is open."""
+    paused = _with_open_bank_change()
     for vendor in _approved_vendors(vendor_id):
         expiry = rules._date(_approved_run_fields(vendor["run_id"], "insurance_certificate").get("expiry_date"))
         letter = _latest_applied_letter_date(vendor["id"]) or rules._date(
             _approved_run_fields(vendor["run_id"], "bank_letter").get("letter_date"))
         for kind, due_on in (("insurance", expiry),
                              ("bank_letter", letter + datetime.timedelta(days=LETTER_VALID_DAYS) if letter else None)):
-            if due_on:
+            if due_on and not (kind == "bank_letter" and vendor["id"] in paused):
                 yield vendor, kind, due_on
 
 
@@ -114,19 +132,21 @@ def due(today: datetime.date | None = None, vendor_id: str | None = None) -> lis
         threshold = _threshold(days_left)
         if threshold is not None:
             out.append({"vendor_id": vendor["id"], "kind": kind, "due_on": due_on.isoformat(), "threshold": threshold,
-                        "legal_name": vendor["legal_name"], "days_left": days_left})
+                        "legal_name": vendor["legal_name"], "days_left": days_left,
+                        "renew": renew_by(vendor, kind)})
     return sorted(out, key=lambda i: (i["days_left"], i["vendor_id"], i["kind"]))
 
 
 def upcoming(today: datetime.date | None = None) -> list[dict]:
     """What staff see: soonest first, overdue ones at the top."""
-    return [{k: i[k] for k in ("vendor_id", "legal_name", "kind", "due_on", "days_left", "threshold")}
+    return [{k: i[k] for k in ("vendor_id", "legal_name", "kind", "due_on", "days_left", "threshold", "renew")}
             for i in due(today)]
 
 
 def notices(vendor_id: str, today: datetime.date | None = None) -> list[dict]:
-    """What a vendor sees about their own record: the document, when, and how many days are left."""
-    return [{"kind": i["kind"], "due_on": i["due_on"], "days_left": i["days_left"]}
+    """What a vendor sees about their own record: the document, when, how many days are left and how to renew
+    ("bank_change": the portal page; "email": send it to the procurement contact)."""
+    return [{"kind": i["kind"], "due_on": i["due_on"], "days_left": i["days_left"], "renew": i["renew"]}
             for i in due(today, vendor_id)]
 
 
@@ -149,6 +169,9 @@ def _email(vendor: dict, item: dict) -> tuple[str, str]:
     if item["kind"] == "insurance":
         # There is no renewal form for the insurance certificate yet: the vendor sends it by email.
         how = f"Please send us the new certificate: reply to this email or write to {site.procurement_contact()}."
+    elif item.get("renew") != "bank_change":
+        # Staff added this vendor, so no vendor account can open the bank-change page: email it, like insurance.
+        how = f"Please send us the new bank letter: reply to this email or write to {site.procurement_contact()}."
     else:
         how = (f"Send a new bank letter here: {site.public_url()}/portal/bank-change\n\n"
                f"If you have questions, contact {site.procurement_contact()}.")

@@ -13,7 +13,12 @@ export function noticeText(n, contact) {
   if (n.kind === 'insurance') {
     return `Your insurance certificate ${past ? 'expired' : 'expires'} on ${n.due_on}. Please email your new certificate${contact ? ` to ${contact}` : ' to the procurement team'}.`
   }
-  return `Your bank letter ${past ? 'was' : 'will be'} more than a year old on ${n.due_on}. Send a new bank letter.`
+  const when = `Your bank letter ${past ? 'was' : 'will be'} more than a year old on ${n.due_on}.`
+  if (n.renew !== 'bank_change') {
+    // A record our team added has no bank-details page for this account: same "email it" wording as insurance.
+    return `${when} Please email your new bank letter${contact ? ` to ${contact}` : ' to the procurement team'}.`
+  }
+  return `${when} Send a new bank letter.`
 }
 
 export default function PortalHome() {
@@ -44,7 +49,7 @@ export default function PortalHome() {
           {notices.map((n) => (
             <li key={n.kind} className="panel expiry-notice">
               <p>{noticeText(n, contact)}</p>
-              {n.kind === 'bank_letter' && <Link className="button primary" to="/portal/bank-change">Send a new bank letter</Link>}
+              {n.kind === 'bank_letter' && n.renew === 'bank_change' && <Link className="button primary" to="/portal/bank-change">Send a new bank letter</Link>}
             </li>
           ))}
         </ul>

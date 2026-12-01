@@ -84,7 +84,7 @@ def test_a_request_that_was_not_applied_does_not_move_the_letter_date(vendor):
     checks = [{"id": "bank_letter_date", "result": "passed", "evidence": {"date": "2027-05-01"}}]
     db.conn().execute(
         "INSERT INTO bank_changes (id, vendor_id, owner_user_id, bank, document_key, checks, status, created_at) "
-        "VALUES ('BC-3', ?, 1, '{}', 'k', ?, 'awaiting_second', '2027-05-02T00:00:00.000+00:00')",
+        "VALUES ('BC-3', ?, 1, '{}', 'k', ?, 'rejected', '2027-05-02T00:00:00.000+00:00')",
         (vendor_id, json.dumps(checks)))
     found = [i for i in reminders.due(days_before(LETTER_DUE, 5)) if i["kind"] == "bank_letter"]
     assert [i["due_on"] for i in found] == ["2027-11-03"]
@@ -319,7 +319,7 @@ def test_upcoming_lists_what_is_coming_up_for_staff(as_role, vendor, monkeypatch
     [item] = [i for i in body if i["kind"] == "insurance"]
     assert item["vendor_id"] == vendor_id and item["legal_name"]
     assert item["due_on"] == "2027-06-30" and item["days_left"] == 12
-    assert set(item) <= {"vendor_id", "legal_name", "kind", "due_on", "days_left", "threshold"}
+    assert set(item) <= {"vendor_id", "legal_name", "kind", "due_on", "days_left", "threshold", "renew"}
 
 
 def test_the_run_route_is_for_admins_and_needs_csrf(as_role, vendor, monkeypatch):
@@ -342,7 +342,7 @@ def test_a_vendor_sees_only_their_own_notices(as_role, vendor, monkeypatch):
     monkeypatch.setenv("VO_TODAY", days_before(EXPIRY, 12).isoformat())
     mine = client.get("/api/portal/notices").json()
     assert [(n["kind"], n["due_on"], n["days_left"]) for n in mine] == [("insurance", "2027-06-30", 12)]
-    assert set(mine[0]) == {"kind", "due_on", "days_left"}
+    assert set(mine[0]) == {"kind", "due_on", "days_left", "renew"}
     assert [n for n in other.get("/api/portal/notices").json() if n["kind"] == "insurance"] == []
 
 
@@ -366,3 +366,64 @@ def test_the_script_prints_the_counts_and_exits_0(vendor, monkeypatch, capsys):
     assert send_reminders.main() == 0
     out = capsys.readouterr().out
     assert "1 reminder queued" in out and "1 draft" in out and "0 verifier" in out
+
+
+# ------------------------------------------------------------------ a vendor with no portal account (I1)
+
+@pytest.fixture
+def staff_vendor(monkeypatch):
+    """A vendor added by staff (a sample run): no vendor account owns it, so it can't use /portal/bank-change."""
+    from app import pipeline, samples
+    from app.main import _submission
+
+    monkeypatch.setenv("VO_VERIFIERS", "off")
+    data, files = samples.load("01_happy_india")
+    run_id = pipeline.create_run(_submission(data), files, source="sample:01_happy_india", background=False)
+    row = db.conn().execute("SELECT id FROM vendors WHERE run_id = ?", (run_id,)).fetchone()
+    assert row is not None
+    assert db.conn().execute("SELECT owner_user_id FROM runs WHERE id = ?", (run_id,)).fetchone()[0] is None
+    return row["id"], run_id
+
+
+def test_a_bank_letter_email_without_a_vendor_account_says_to_email_it(staff_vendor, monkeypatch):
+    monkeypatch.setenv("VO_PROCUREMENT_CONTACT", "buyers@example.test")
+    reminders.run(days_before(LETTER_DUE, 7))
+    [mail] = [dict(r) for r in db.conn().execute("SELECT * FROM outbox WHERE subject LIKE '%bank letter%'")]
+    assert "/portal" not in mail["body"]
+    assert "reply to this email or write to buyers@example.test" in mail["body"]
+    assert "2027-11-03" in mail["subject"] + mail["body"]
+
+
+def test_the_notice_says_to_email_without_a_vendor_account(staff_vendor):
+    staff_id, _ = staff_vendor
+    day = days_before(LETTER_DUE, 7)
+    assert [i["renew"] for i in reminders.notices(staff_id, day) if i["kind"] == "bank_letter"] == ["email"]
+    assert [i["renew"] for i in reminders.upcoming(day) if i["kind"] == "bank_letter"] == ["email"]
+
+
+def test_the_notice_points_an_account_holder_to_the_bank_change_page(vendor):
+    _, owned_id, _ = vendor
+    day = days_before(LETTER_DUE, 7)
+    assert [i["renew"] for i in reminders.notices(owned_id, day) if i["kind"] == "bank_letter"] == ["bank_change"]
+    assert [i["renew"] for i in reminders.notices(owned_id, days_before(EXPIRY, 7))
+            if i["kind"] == "insurance"] == ["email"]
+
+
+# ------------------------------------------------------------------ an open bank change pauses the letter reminder (M1)
+
+def test_an_open_bank_change_pauses_the_bank_letter_reminder(vendor):
+    from tests.test_bank_changes import NEW_BANK, request_change
+
+    client, vendor_id, _ = vendor
+    day = days_before(LETTER_DUE, 7)
+    assert "bank_letter" in {i["kind"] for i in reminders.due(day)}
+    response = request_change(client, NEW_BANK)
+    assert response.status_code == 201, response.text
+    change_id = response.json()["id"]
+    for status in ("awaiting_first", "awaiting_second", "needs_vendor"):
+        db.conn().execute("UPDATE bank_changes SET status = ? WHERE id = ?", (status, change_id))
+        assert {i["kind"] for i in reminders.due(day)} == {"insurance"}, status
+        assert reminders.run(day) in (0, 1)
+        assert not db.conn().execute("SELECT 1 FROM outbox WHERE subject LIKE '%bank letter%'").fetchone()
+    db.conn().execute("UPDATE bank_changes SET status = 'rejected' WHERE id = ?", (change_id,))
+    assert "bank_letter" in {i["kind"] for i in reminders.due(day)}  # a closed request no longer holds it back
