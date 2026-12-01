@@ -9,10 +9,11 @@ from collections import deque
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
 
 from app import auth
-from app.pet import spotter, steps
+from app.pet import answer, spotter, steps
 
 pet_router = APIRouter(prefix="/api/pet")
 
@@ -26,6 +27,17 @@ MODEL_HINT = "This step often needs a correction. Check it once more before you 
 # real limit is the number of processes times 120 a minute.
 _calls: dict[int, deque] = {}
 _lock = threading.Lock()
+
+
+ASKS_PER_WINDOW = 20
+ASK_WINDOW_SECONDS = 600
+MAX_QUESTION = 500
+_asks: dict[int, deque] = {}  # the same in-memory, per-process count as the hint route, over ten minutes
+
+
+class AskRequest(BaseModel):
+    question: str
+    step: str | None = None
 
 
 class HintRequest(BaseModel):
@@ -45,6 +57,21 @@ def _within_limit(user_id: int) -> bool:
         if len(_calls) > 10_000:  # forget accounts that have been quiet for a minute
             for key in [k for k, v in _calls.items() if not v or v[-1] <= now - 60]:
                 del _calls[key]
+        return True
+
+
+def _asks_within_limit(user_id: int) -> bool:
+    now = auth._now().timestamp()
+    with _lock:
+        calls = _asks.setdefault(user_id, deque())
+        while calls and calls[0] <= now - ASK_WINDOW_SECONDS:
+            calls.popleft()
+        if len(calls) >= ASKS_PER_WINDOW:
+            return False
+        calls.append(now)
+        if len(_asks) > 10_000:
+            for key in [k for k, v in _asks.items() if not v or v[-1] <= now - ASK_WINDOW_SECONDS]:
+                del _asks[key]
         return True
 
 
@@ -81,3 +108,18 @@ async def hint(request: Request, user: dict = Depends(auth.current_user)):
             hints.append({"field": step, "text": MODEL_HINT, "source": "model"})
     mood = "idle" if empty else "worried" if hints else "happy"
     return {"mood": mood, "hints": hints}
+
+
+@pet_router.post("/ask")
+async def ask(request: Request, user: dict = Depends(auth.current_user)):
+    body = await _read_body(request)
+    try:
+        data = AskRequest.model_validate(json.loads(body))
+    except (ValueError, ValidationError) as error:
+        raise HTTPException(422, "Send a question.") from error
+    question = data.question.strip()
+    if not question or len(question) > MAX_QUESTION:
+        raise HTTPException(422, f"Ask a question of up to {MAX_QUESTION} characters.")
+    if not _asks_within_limit(user["id"]):
+        raise HTTPException(429, BREAK)
+    return await run_in_threadpool(answer.ask, question, data.step)
