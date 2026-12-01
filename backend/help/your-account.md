@@ -13,7 +13,7 @@ Ask the procurement team to set a temporary password for you. You sign in with i
 After 5 wrong passwords on one email, that email is locked for 15 minutes. Wait, then try again with the right password. The message is the same whether the password or the email is wrong, to keep your account safe. If you need to get in sooner, ask the procurement team.
 
 ## What is a temporary password?
-It is a password someone from the procurement team chose for you. It works once. After you sign in, you are asked to choose your own password, and nothing else opens until you do.
+It is a password someone from the procurement team chose for you. You can sign in with it, but nothing else opens until you choose your own password. You are asked to do that straight after you sign in.
 
 ## How do I change my password?
 Open your account page and choose a new password. It needs 12 or more characters. After a change, you are signed out on your other devices.

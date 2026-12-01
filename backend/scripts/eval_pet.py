@@ -20,7 +20,22 @@ sys.path.insert(0, str(BACKEND))
 from app.pet import helpdocs, retrieve  # noqa: E402
 
 QUESTIONS = BACKEND / "evals" / "pet" / "questions.json"
+HELDOUT = BACKEND / "evals" / "pet" / "questions_heldout.json"
 OUT = BACKEND / "var" / "evals"
+
+
+def heldout_rate() -> float:
+    """Questions written without seeing the pages. A hit: any chunk of the labelled page is in the top 3."""
+    cases = json.loads(HELDOUT.read_text(encoding="utf-8"))
+    hits = 0
+    for case in cases:
+        got = {c.page for c, _ in retrieve.search(case["question"])}
+        hits += case["topic"] in got
+        if case["topic"] not in got:
+            print(f"  HELD-OUT MISS {case['id']}: {case['question']!r} -> {sorted(got)}")
+    rate = hits / len(cases)
+    print(f"held-out hit rate (page level): {rate:.3f} ({hits}/{len(cases)})")
+    return rate
 
 
 def run() -> dict:
@@ -39,11 +54,15 @@ def run() -> dict:
         if not hit:
             print(f"  MISS {case['id']}: {case['question']!r} -> {got}")
     refused = [c for c in cases if c.get("refuse")]
-    leaked = [c["id"] for c in refused if retrieve.search(c["question"])]
+    tops = {c["id"]: (retrieve.search(c["question"]) or [(None, 0.0)])[0][1] for c in refused}
+    leaked = [i for i, s in tops.items() if s]
     print(f"answerable cases: {len(answerable)}  refuse cases: {len(refused)}")
     print(f"hit rate: {hits / len(answerable):.3f}  precision@3: {precision / len(answerable):.3f}")
-    print(f"refuse cases that still retrieve something (Pip's router must stop these): {len(leaked)} {leaked}")
-    return {"rows": rows, "by_id": by_id, "hit_rate": hits / len(answerable), "precision_at_3": precision / len(answerable)}
+    print(f"refuse cases that still retrieve something (the router must stop these): {len(leaked)} of {len(refused)}")
+    for case in refused:
+        print(f"  {case['id']} top score {tops[case['id']]:.2f}  {case['question']!r}")
+    held = heldout_rate()
+    return {"heldout_hit_rate": held, "rows": rows, "by_id": by_id, "hit_rate": hits / len(answerable), "precision_at_3": precision / len(answerable)}
 
 
 def export(result: dict) -> tuple[Path, Path]:

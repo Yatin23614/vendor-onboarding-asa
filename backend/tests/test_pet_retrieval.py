@@ -50,3 +50,14 @@ def test_search_is_deterministic_and_boost_helps():
     assert len(a) <= 3
     boosted = retrieve.search("what do I need", boost_page="documents")
     assert not boosted or boosted[0][0].page == "documents"
+
+
+def test_heldout_hit_rate():
+    """Questions written by someone who had not seen the pages. A hit: a chunk of the right page is in the top 3."""
+    cases = json.loads((BACKEND / "evals" / "pet" / "questions_heldout.json").read_text())
+    hits = sum(case["topic"] in {c.page for c, _ in retrieve.search(case["question"])} for case in cases)
+    assert hits / len(cases) >= 0.70
+
+
+def test_long_question_needs_two_matching_words():
+    assert retrieve.search("apple banana password") == []

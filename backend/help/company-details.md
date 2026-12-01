@@ -13,7 +13,7 @@ Choose one of four: company, LLP, partnership or sole proprietor. A company or a
 This is your category. Choose one of five: software, professional services, goods, logistics or facilities. Pick the one that fits most of what you will sell to us. Logistics and facilities vendors also need a liability insurance certificate.
 
 ## What is the expected yearly spend?
-It is your best guess of how much you will invoice us in one year, in US dollars. A rough number is fine. If it is more than $250,000 a year, we will ask for a liability insurance certificate. Leave it empty if you do not know.
+It is your best guess of how much you will invoice us in one year, in US dollars. A rough number is fine. If it is $250,000 or more a year, we will ask for a liability insurance certificate. Leave it empty if you do not know.
 
 ## Which country should I choose?
 Choose the country where your business is registered. We support India, the United States, the United Kingdom and Germany. The country decides which tax ID and which bank details we ask for. If you choose the wrong country, the tax ID and bank boxes will not fit your numbers.

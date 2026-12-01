@@ -22,7 +22,7 @@ Give your IBAN. A German IBAN has 22 characters and starts with DE, then 2 check
 An IBAN is a long international bank account number. It starts with a 2-letter country code and 2 check digits, then your account. Its length depends on the country, for example 22 characters in Germany and the United Kingdom. If one digit is wrong, the form can tell.
 
 ## Can I use a bank account in another country?
-Please use an account in the same country as your business if you can. A bank account in a different country is possible, but it may take a little longer for a person to look at your submission.
+Please use an account in your business's country. Type the bank details for that country, as shown on this page.
 
 ## What if the form says my IBAN, IFSC or routing number is wrong?
-If your IBAN or other number is rejected, look at your bank letter and type the number again, slowly. The most common problem is one wrong or missing digit. Do not add spaces inside an IFSC code. If you copy from an email, check that no extra characters came along.
+If your IBAN or other number is rejected, look at your bank letter and type the number again, slowly. The most common problem is one wrong or missing digit. If you copy from an email, check that no extra characters came along.
