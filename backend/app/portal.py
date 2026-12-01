@@ -35,6 +35,23 @@ def status_word(run: dict) -> str:
     return CHECKING  # internal review, or a run that hit an error and waits for a person
 
 
+MAX_IN_PROGRESS = 3
+MAX_PER_DAY = 10
+TOO_MANY = "You have sent a lot today. Try again tomorrow, or wait for your earlier submissions to finish."
+
+
+def _check_not_flooding(user: dict) -> None:
+    """At most 3 of the vendor's runs in progress, and 10 submissions in a calendar day (UTC, auth's clock)."""
+    c = db.conn()
+    busy = c.execute("SELECT COUNT(*) FROM runs WHERE owner_user_id = ? AND (status = 'running' OR "
+                     "(status = 'pending' AND pending_kind = 'internal_review'))", (user["id"],)).fetchone()[0]
+    midnight = auth._now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = c.execute("SELECT COUNT(*) FROM runs WHERE owner_user_id = ? AND created_at >= ?",
+                      (user["id"], auth._stamp(midnight))).fetchone()[0]
+    if busy >= MAX_IN_PROGRESS or today >= MAX_PER_DAY:
+        raise HTTPException(429, TOO_MANY)
+
+
 def _own_row(run_id: str, user: dict):
     row = db.conn().execute("SELECT id, created_at, status, pending_kind, vendor_name, superseded_by, submission "
                             "FROM runs WHERE id = ? AND owner_user_id = ?", (run_id, user["id"])).fetchone()
@@ -45,6 +62,7 @@ def _own_row(run_id: str, user: dict):
 
 @router.post("/runs", status_code=201)
 async def submit(request: Request, user: dict = Depends(auth.require_vendor)):
+    _check_not_flooding(user)
     return {"run_id": await intake.new_run(request, actor=user["email"], owner_user_id=user["id"],
                                            default_legal_name=user.get("company_name"))}
 
@@ -79,6 +97,7 @@ async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.requ
     # A superseded run is the vendor's own, so it is a 409 ("already corrected"), not a 404.
     if row["superseded_by"] or status_word(dict(row)) != NEEDS_YOU:
         raise HTTPException(409, "There is nothing to correct right now.")
+    _check_not_flooding(user)
     parent = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
     parent["submission"] = db.loads(parent["submission"])
     return {"run_id": await intake.correction(request, parent, actor=user["email"])}

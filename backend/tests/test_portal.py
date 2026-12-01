@@ -11,7 +11,7 @@ from tests.test_permissions import _settle
 NAMES = [s["name"] for s in samples.list_samples()]
 SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "messages"}
 LIST_KEYS = {"id", "vendor_name", "created_at", "status_word", "needs_you"}
-BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk", re.I)
+BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk|borrow|belongs to", re.I)
 
 
 def submit(client, name: str, path: str = "/api/portal/runs"):
@@ -146,5 +146,99 @@ def test_empty_legal_name_falls_back_to_account_company(as_role):
 def test_messages_never_name_internal_reasons(as_role, name):
     vendor = as_role("vendor")
     run_id = submit_and_wait(vendor, name)
+    own = samples.load(name)[0]["company"]["legal_name"]
     text = json.dumps([vendor.get("/api/portal/runs").json(), vendor.get(f"/api/portal/runs/{run_id}").json()])
-    assert not BANNED.search(text), (name, BANNED.search(text).group(0))
+    outbox = json.dumps([dict(r) for r in db.conn().execute("SELECT subject, body FROM outbox").fetchall()])
+    for blob in (text, outbox):
+        assert not BANNED.search(blob), (name, BANNED.search(blob).group(0))
+        own_id = db.conn().execute("SELECT id FROM vendors WHERE run_id = ?", (run_id,)).fetchone()
+        theirs = [v for v in re.findall(r"V-\d+", blob) if not own_id or v != own_id[0]]
+        assert not theirs, (name, theirs)  # only the vendor's own new ID may appear
+        for other in db.conn().execute("SELECT legal_name FROM vendors").fetchall():
+            if other[0] != own and not own.startswith(other[0]) and not other[0].startswith(own):
+                assert other[0] not in blob, (name, other[0])
+
+
+def test_duplicate_vendor_email_is_generic_but_staff_keep_the_reason(as_role):
+    vendor, staff = as_role("vendor"), as_role("reviewer")
+    submit_and_wait(vendor, "01_happy_india")  # onboards Brightline
+    again = submit_and_wait(vendor, "01_happy_india")  # the same tax ID again
+    body = vendor.get(f"/api/portal/runs/{again}").json()["messages"][0]["body"]
+    assert "match a vendor we already have on file" in body
+    assert "V-" not in body and "onboarded" not in body
+    detail = staff.get(f"/api/runs/{again}").json()
+    reason = next(c["reason"] for c in detail["result"]["checks"] if c["id"] == "duplicate_vendor")
+    assert "already belongs to vendor V-" in reason
+
+
+def test_oversized_upload_is_refused_before_a_run_is_made(as_role, monkeypatch):
+    vendor = as_role("vendor")
+    big = {"tax_certificate": ("a.pdf", b"%PDF" + b"0" * (11 * 1024 * 1024), "application/pdf")}
+    response = vendor.post("/api/portal/runs", data={"submission": "{}"}, files=big)
+    assert response.status_code == 413 and response.json() == {"detail": "This upload is too large."}
+    from app import upload_guard
+
+    monkeypatch.setattr(upload_guard, "MAX_FORM_BYTES", 1024 * 1024)  # the guard, not the per-file cap, answers
+    small = {"tax_certificate": ("a.pdf", b"%PDF" + b"0" * (2 * 1024 * 1024), "application/pdf")}
+    assert vendor.post("/api/portal/runs", data={"submission": "{}"}, files=small).status_code == 413
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def test_a_lying_or_missing_content_length_is_refused(as_role):
+    vendor = as_role("vendor")
+    headers = {"content-type": "multipart/form-data; boundary=x", "content-length": str(10 ** 9)}
+    assert vendor.post("/api/portal/runs", content=b"", headers=headers).status_code == 413
+    assert vendor.post("/api/portal/runs", content=iter([b"--x--"]),
+                       headers={"content-type": "multipart/form-data; boundary=x"}).status_code == 413
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def test_a_long_submission_field_is_refused(as_role):
+    vendor = as_role("vendor")
+    response = vendor.post("/api/portal/runs", data={"submission": json.dumps({"x": "y" * 70000})})
+    assert response.status_code == 413
+
+
+def test_too_many_in_progress_gets_429(as_role):
+    vendor = as_role("vendor")
+    uid = auth.find_user("vendor@example.test")["id"]
+    for i in range(3):
+        db.conn().execute("INSERT INTO runs (id, created_at, status, submission, owner_user_id) "
+                          "VALUES (?, ?, 'running', '{}', ?)", (f"R-BUSY{i}", db.now(), uid))
+    response = vendor.post("/api/portal/runs", data={"submission": "{}"})
+    assert response.status_code == 429
+    assert response.json() == {"detail": "You have sent a lot today. Try again tomorrow, or wait for your "
+                                         "earlier submissions to finish."}
+    assert vendor.post("/api/portal/runs/R-BUSY0/resubmit", data={"submission": "{}"}).status_code == 409
+
+
+def test_ten_a_day_gets_429_and_a_new_day_resets(as_role, monkeypatch):
+    import datetime
+
+    vendor = as_role("vendor")
+    uid = auth.find_user("vendor@example.test")["id"]
+    for i in range(10):
+        db.conn().execute("INSERT INTO runs (id, created_at, status, submission, owner_user_id) "
+                          "VALUES (?, ?, 'approved', '{}', ?)", (f"R-DONE{i}", db.now(), uid))
+    assert vendor.post("/api/portal/runs", data={"submission": "{}"}).status_code == 429
+    tomorrow = auth._now() + datetime.timedelta(days=1)
+    monkeypatch.setattr(auth, "_now", lambda: tomorrow)
+    response = vendor.post("/api/portal/runs", data={"submission": "{}"})
+    assert response.status_code != 429, response.text
+    _settle()
+
+
+def test_second_correction_of_the_same_run_is_refused_in_the_database(as_role):
+    from app import pipeline
+    from app.main import _get_run
+
+    vendor = as_role("vendor")
+    asked = submit_and_wait(vendor, "09_edge_blurry_photo")
+    parent = _get_run(asked)  # both corrections read the run before either was sent
+    patch, files = samples.load_patch("09_edge_blurry_photo")
+    sub = pipeline.submission(pipeline.merge(parent["submission"], patch))
+    first = pipeline.create_run(sub, files, source="resubmission", parent=parent, background=False)
+    with pytest.raises(pipeline.AlreadyCorrected):
+        pipeline.create_run(sub, files, source="resubmission", parent=parent, background=False)
+    assert db.conn().execute("SELECT superseded_by FROM runs WHERE id = ?", (asked,)).fetchone()[0] == first
+    assert db.conn().execute("SELECT COUNT(*) FROM runs WHERE parent_id = ?", (asked,)).fetchone()[0] == 1

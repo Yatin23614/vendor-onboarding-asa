@@ -346,6 +346,7 @@ def _add_missing_owner_column(c, columns: set) -> None:
     """Runs tables made before the vendor portal (both stores; scripts.migrate runs this too)."""
     if "owner_user_id" not in columns:
         c.execute("ALTER TABLE runs ADD COLUMN owner_user_id INTEGER")
+    c.execute("CREATE INDEX IF NOT EXISTS runs_owner ON runs (owner_user_id)")  # the portal lists by owner
 
 
 @contextlib.contextmanager

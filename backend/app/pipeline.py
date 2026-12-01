@@ -70,6 +70,10 @@ def _new_run_id() -> str:
     return "R-" + uuid.uuid4().hex[:8].upper()
 
 
+class AlreadyCorrected(Exception):
+    """The run being corrected already has a newer run (someone corrected it first)."""
+
+
 def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], source: str,
                parent: dict | None = None, background: bool = True, actor: str | None = None,
                owner_user_id: int | None = None) -> str:
@@ -85,18 +89,22 @@ def create_run(submission: Submission, files: dict[str, tuple[str, bytes]], sour
 
     if owner_user_id is None and parent:
         owner_user_id = parent.get("owner_user_id")  # a correction stays with the vendor who made the run
-    c = db.conn()
-    c.execute(
-        "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, submission, "
-        "owner_user_id) VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)",
-        (run_id, db.now(), rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"), source,
-         parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
-         owner_user_id),
-    )
-    if parent:
-        c.execute("UPDATE runs SET superseded_by = ? WHERE id = ?", (run_id, parent["id"]))
-    db.audit(run_id, "submission_received", actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
-             source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
+    with db.transaction() as t:
+        if parent:
+            # Claim the parent first: of two corrections sent at once, only one finds it still unreplaced.
+            claimed = t.execute("UPDATE runs SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL",
+                                (run_id, parent["id"])).rowcount
+            if claimed != 1:
+                raise AlreadyCorrected(parent["id"])
+        t.execute(
+            "INSERT INTO runs (id, created_at, status, vendor_name, country, source, parent_id, attempt, "
+            "submission, owner_user_id) VALUES (?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, db.now(), rules.get(sub, "company.legal_name"), rules.get(sub, "company.country"), source,
+             parent["id"] if parent else None, (parent["attempt"] + 1) if parent else 1, db.dumps(sub),
+             owner_user_id),
+        )
+        db.audit(run_id, "submission_received", actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
+                 source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
     if background:
         _executor.submit(execute, run_id)
     else:

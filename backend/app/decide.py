@@ -10,7 +10,9 @@ check caught them helps them get past it next time. Procurement sees every reaso
 """
 
 PORTAL = "https://vendors.example.com/onboarding"
-SAFE_TO_EXPLAIN = {"duplicate_vendor"}  # the vendor can check this against their own records; a tax-registry mismatch names another business and says "borrowed", so it is not explained
+SAFE_TO_EXPLAIN = {"duplicate_vendor"}  # explained, but only in these words: never another business's name or ID
+DUPLICATE_LINE = ("These details match a vendor we already have on file. If you think this is a mistake, "
+                  "reply to this email or contact the procurement team.")
 
 
 def decide(checks: list[dict]) -> dict:
@@ -88,9 +90,8 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
                 "need to do right now.\n\nProcurement team")
     else:
         ids = {b["id"] for b in decision["blockers"]}
-        if ids <= SAFE_TO_EXPLAIN:
-            reasons = "\n".join(f"- {b['reason']}" for b in decision["blockers"])
-            detail = f" because:\n\n{reasons}\n\nIf you think this is wrong, reply to this email with details."
+        if ids and ids <= SAFE_TO_EXPLAIN:
+            detail = f". {DUPLICATE_LINE}"
         else:
             detail = (". If you'd like to discuss it, please reply to this email and a member of the procurement "
                       "team will contact you.")

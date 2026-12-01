@@ -7,15 +7,22 @@ from fastapi import HTTPException, Request
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
-from app import pipeline
+from app import pipeline, upload_guard
 from app.schema import DOC_LABELS, Submission
 
-MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILE_BYTES = upload_guard.MAX_FILE_BYTES
+MAX_FIELD_BYTES = 64 * 1024  # the `submission` text field
+TOO_LARGE = upload_guard.TOO_LARGE
+CHUNK = 64 * 1024
 
 
 async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes]]]:
     form = await request.form()
     raw = form.get("submission") or "{}"
+    if not isinstance(raw, str):
+        raise HTTPException(422, "submission must be JSON")
+    if len(raw.encode()) > MAX_FIELD_BYTES:
+        raise HTTPException(413, TOO_LARGE)
     try:
         data = json.loads(raw)
     except ValueError:
@@ -24,9 +31,14 @@ async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes
     for doc_type in DOC_LABELS:
         upload = form.get(doc_type)
         if isinstance(upload, UploadFile) and upload.filename:
-            content = await upload.read()
+            content = b""
+            while len(content) <= MAX_FILE_BYTES:  # in chunks: stops one byte past the cap
+                chunk = await upload.read(min(CHUNK, MAX_FILE_BYTES + 1 - len(content)))
+                if not chunk:
+                    break
+                content += chunk
             if len(content) > MAX_FILE_BYTES:
-                raise HTTPException(413, f"{upload.filename} is larger than 10 MB")
+                raise HTTPException(413, TOO_LARGE)
             if not content.startswith(b"%PDF"):
                 raise HTTPException(422, f"{upload.filename} is not a PDF")
             files[doc_type] = (upload.filename, content)

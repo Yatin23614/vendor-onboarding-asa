@@ -19,6 +19,7 @@ from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing
 from app.security import SecurityHeaders
+from app.upload_guard import UploadGuard
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
@@ -39,6 +40,11 @@ async def _validation_error(_request: Request, error: RequestValidationError) ->
     (The default carries `input`, so a too-long password would be echoed back and end up in logs and proxies.)"""
     return JSONResponse({"detail": [{k: e[k] for k in ("loc", "msg", "type") if k in e} for e in error.errors()]},
                         status_code=422)
+@app.exception_handler(pipeline.AlreadyCorrected)
+async def _already_corrected(_request: Request, _error: pipeline.AlreadyCorrected) -> JSONResponse:
+    return JSONResponse({"detail": "There is nothing to correct right now."}, status_code=409)
+
+
 app.include_router(auth_api.router)
 app.include_router(auth_api.users_router)
 app.include_router(portal.router)
@@ -48,6 +54,7 @@ app.include_router(portal.router)
 # phone's first load on 4G (2.2 s to 1.2 s). The live run stream (text/event-stream) is left alone by
 # GZipMiddleware, so its events are never held back.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(UploadGuard)  # refuses oversized forms before any of the body is read
 app.add_middleware(SecurityHeaders)  # outermost: also covers gzip's and error responses
 
 
