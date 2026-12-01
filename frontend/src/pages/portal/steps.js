@@ -110,7 +110,8 @@ export function summary(form, files) {
   const bankKeys = ['account_holder', 'bank_name', ...BANK_FIELDS[country].map(([k]) => k)]
   return [
     { step: 'company', title: 'Company',
-      rows: [['Country of registration', COUNTRIES[country]], ...rows(['legal_name', 'trade_name', 'entity_type', 'line1', 'city', 'state', 'postal_code'])] },
+      rows: [['Country of registration', COUNTRIES[country]], ...rows(['legal_name', 'trade_name', 'entity_type', 'line1', 'city', 'state', 'postal_code',
+        ...(country === 'GB' ? ['registration_number'] : []), 'lei'])] },
     { step: 'tax', title: 'Tax', rows: rows(country === 'IN' ? ['tax_id', 'pan'] : ['tax_id']) },
     { step: 'bank', title: 'Bank', rows: rows(bankKeys) },
     { step: 'contact', title: 'Contact and spend', rows: rows(['contact_name', 'email', 'category', 'spend']) },

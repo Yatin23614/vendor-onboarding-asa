@@ -17,7 +17,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
-from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing
+from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing, verify
+from app import checks as rules
 from app.pet.api import pet_router
 from app.security import SecurityHeaders
 from app.upload_guard import UploadGuard
@@ -296,6 +297,14 @@ def models():
             entry["drift"] = _risk_drift(card, live_risk)
         out.append(entry)
     return out
+
+
+@app.get("/api/verifiers", dependencies=[Depends(auth.require_role("admin"))])
+def verifiers():
+    """Whether the free outside checks are on, and the latest answer from each service."""
+    last = verify.last_outcomes()
+    return {"mode": verify.mode(),
+            "services": [{"service": name, "label": rules.EXTERNAL_NAMES[name], **last[name]} for name in verify.SERVICES]}
 
 
 RECENT_CALLS = 20  # health is judged on the latest calls, so an outage shows within minutes

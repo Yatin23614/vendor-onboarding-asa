@@ -267,9 +267,32 @@ def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict):
 
 # ---------------------------------------------------------------- formats
 
+def _check_optional_ids(c: Checks, sub: dict, country: str | None):
+    """The company number (UK only) and the LEI are optional: no row when missing, a fixable row when malformed."""
+    number = get(sub, "company.registration_number")
+    if country == "GB" and number and number.strip():
+        value, problem = ids.validate_uk_company_number(number)
+        if problem:
+            c.fix("company_number_format", "Company number format", f"Company number '{number}' is not in the right format.",
+                  "Please check your company number; it should be 8 characters.", problem=problem)
+        else:
+            c.ok("company_number_format", "Company number format", value=value)
+    lei = get(sub, "company.lei")
+    if lei and lei.strip():
+        value, problem = ids.validate_lei(lei)
+        if problem:
+            what = "its last two characters are check digits that don't match" if problem == "checksum" \
+                else "it should be 20 letters and numbers"
+            c.fix("lei_format", "LEI format", f"LEI '{lei}' is not valid ({problem}).",
+                  f"Please check your LEI; {what}.", problem=problem)
+        else:
+            c.ok("lei_format", "LEI format", value=value)
+
+
 def check_formats(ctx: Ctx) -> list[dict]:
     c = Checks("formats")
     country = ctx.country
+    _check_optional_ids(c, ctx.sub, country)
     if country not in ids.TAX_VALIDATORS:
         c.skip("tax_id_format", "Tax ID format", "Country not given, so the tax ID format can't be checked.")
         return c.items
@@ -517,6 +540,42 @@ def check_risk(ctx: Ctx) -> list[dict]:
     c.items.extend(check_registry(ctx))
     _check_vendor_master(c, ctx)
     _check_dates(c, ctx)
+    return c.items
+
+
+EXTERNAL_NAMES = {"vies": "EU VIES", "companies_house": "Companies House", "gleif": "GLEIF", "ifsc": "IFSC directory"}
+ACTIVE_STATUS = {"companies_house": {"active"}, "gleif": {"issued"}}  # VIES and IFSC give no status
+
+
+def check_external(ctx: Ctx, verdicts: list) -> list[dict]:
+    """What the free official services said about the vendor's identifiers. They only report facts: a row is
+    passed, review or skipped, never a blocker or a request to the vendor (so the vendor is never told)."""
+    from app import verify
+
+    c = Checks("risk")
+    if verify.mode() == "off":
+        return c.items
+    legal = ctx.legal_name
+    for v in verdicts:
+        service = EXTERNAL_NAMES[v.service]
+        check_id, title = f"external:{v.service}", f"{service} check"
+        if v.outcome == "unknown":
+            c.review(check_id, title, f"We couldn't reach {service} just now. A reviewer should check it by hand.",
+                     key=v.key)
+        elif v.outcome == "not_found":
+            c.review(check_id, title, f"{service} has no record of {v.key}.", key=v.key)
+        elif v.service == "ifsc":
+            bank, _, branch = (v.name or "").partition(" – ")
+            c.ok(check_id, title, bank=bank or None, branch=branch or None, key=v.key)
+        elif v.status and v.service in ACTIVE_STATUS and v.status.lower() not in ACTIVE_STATUS[v.service]:
+            c.review(check_id, title, f"{service} lists {v.key} as {v.status}.", key=v.key, status=v.status)
+        elif not v.name:
+            c.ok(check_id, title, key=v.key, name="not shared by the service")
+        elif names.compare(legal, v.name) == "same":
+            c.ok(check_id, title, key=v.key, name=v.name, status=v.status)
+        else:
+            c.review(check_id, title, f"{service} holds {v.key} under '{v.name}', not '{legal}'.",
+                     key=v.key, name=v.name, status=v.status)
     return c.items
 
 

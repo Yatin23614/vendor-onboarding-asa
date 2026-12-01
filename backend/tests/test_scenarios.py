@@ -8,6 +8,12 @@ from app import db, pipeline, samples, scan
 from app.main import _merge, _submission
 
 
+@pytest.fixture(autouse=True)
+def verifiers_off(monkeypatch):
+    """The decisions below are the ones the rules give without the outside checks (see test_external_checks.py)."""
+    monkeypatch.setenv("VO_VERIFIERS", "off")
+
+
 def run(name: str):
     data, files = samples.load(name)
     run_id = pipeline.create_run(_submission(data), files, source=f"sample:{name}", background=False)

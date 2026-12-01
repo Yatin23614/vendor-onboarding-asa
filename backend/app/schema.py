@@ -36,6 +36,7 @@ class Company(BaseModel):
     entity_type: EntityType | None = None
     country: Country | None = None
     registration_number: str | None = None
+    lei: str | None = None  # optional Legal Entity Identifier (20 characters)
     address: Address = Field(default_factory=Address)
     website: str | None = None
 

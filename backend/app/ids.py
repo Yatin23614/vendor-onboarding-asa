@@ -140,6 +140,26 @@ def validate_ifsc(raw: str | None) -> tuple[str, str | None]:
     return value, None if IFSC_PATTERN.match(value) else "pattern"
 
 
+UK_COMPANY_NUMBER_PATTERN = re.compile(r"^([0-9]{8}|[A-Z]{2}[0-9]{6})$")
+LEI_PATTERN = re.compile(r"^[A-Z0-9]{20}$")
+
+
+def validate_uk_company_number(raw: str | None) -> tuple[str, str | None]:
+    """A Companies House number: 8 digits, or 2 letters and 6 digits (e.g. SC123456)."""
+    value = (raw or "").strip().upper()
+    return value, None if UK_COMPANY_NUMBER_PATTERN.match(value) else "pattern"
+
+
+def validate_lei(raw: str | None) -> tuple[str, str | None]:
+    """A Legal Entity Identifier: 20 letters and digits; the last two are ISO 17442 check digits (mod 97)."""
+    value = _clean(raw)
+    if not LEI_PATTERN.match(value):
+        return value, "pattern"
+    if int("".join(str(ALPHABET.index(c)) for c in value)) % 97 != 1:
+        return value, "checksum"
+    return value, None
+
+
 def validate_routing(raw: str | None) -> tuple[str, str | None]:
     value = _clean(raw)
     if not re.fullmatch(r"\d{9}", value):

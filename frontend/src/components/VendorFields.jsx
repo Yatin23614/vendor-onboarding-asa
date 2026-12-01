@@ -22,6 +22,7 @@ export const LABELS = {
   postal_code: 'Postal code', pan: 'PAN', account_holder: 'Account holder name', bank_name: 'Bank name',
   account_number: 'Account number', ifsc: 'IFSC code', routing_number: 'ABA routing number', sort_code: 'Sort code',
   iban: 'IBAN', swift: 'BIC / SWIFT', contact_name: 'Contact person', email: 'Contact email',
+  registration_number: 'Company number (Companies House)', lei: 'LEI (optional)',
   category: 'What will you supply?', spend: 'Expected spend per year (USD)',
 }
 export const labelOf = (key, country) =>
@@ -99,6 +100,12 @@ export function CompanyFields({ country, setCountry, bind = () => none }) {
       <Field name="city" label={LABELS.city} {...bind('city')} />
       <Field name="state" label={LABELS.state} {...bind('state')} />
       <Field name="postal_code" label={LABELS.postal_code} {...bind('postal_code')} />
+      {country === 'GB' && (
+        <Field name="registration_number" label={LABELS.registration_number} {...bind('registration_number')}
+               hint="8 characters, on your certificate of incorporation, e.g. 00000006 or SC123456." />
+      )}
+      <Field name="lei" label={LABELS.lei} {...bind('lei')}
+             hint="Legal Entity Identifier: 20 letters and numbers. Leave it empty if you don't have one." />
     </>
   )
 }
@@ -141,6 +148,7 @@ export function buildSubmission(get, country) {
   return {
     company: {
       legal_name: get('legal_name'), trade_name: get('trade_name'), entity_type: get('entity_type'), country,
+      registration_number: country === 'GB' ? get('registration_number') : null, lei: get('lei'),
       address: { line1: get('line1'), city: get('city'), state: get('state'), postal_code: get('postal_code'), country },
     },
     tax: { tax_id: get('tax_id'), pan: country === 'IN' ? get('pan') : null },

@@ -57,6 +57,7 @@ export const api = {
   myDashboard: () => request('/api/me/dashboard'),
   models: () => request('/api/models'),
   llm: () => request('/api/llm'),
+  verifiers: () => request('/api/verifiers'),
   run: (id) => request(`/api/runs/${id}`),
   runSample: (name) => request(`/api/runs/sample/${name}`, { method: 'POST' }),
   submit: (formData) => request('/api/runs', { method: 'POST', body: formData }),

@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from app import checks as rules
-from app import db, decide, extract, files, registry, risk
+from app import db, decide, extract, files, ids, registry, risk, verify
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
@@ -214,6 +214,42 @@ def execute(run_id: str) -> None:
         db.audit(run_id, "run_failed", error=str(error))
 
 
+def fetch_verdicts(sub: dict) -> list[verify.Verdict]:
+    """Ask the free official services about the identifiers on the form. Only a key that passes our own
+    format check is sent. A service that fails is one `unknown` answer, never an error for the run."""
+    if verify.mode() == "off":
+        return []
+    company, country = sub.get("company") or {}, (sub.get("company") or {}).get("country")
+    wanted: list[tuple[str, str]] = []
+    tax_id = (sub.get("tax") or {}).get("tax_id")
+    if country == "DE" and tax_id:
+        value, problem = ids.validate_de_vat(tax_id)
+        if not problem:
+            wanted.append(("vies", ids.tax_key(value)))
+    number = company.get("registration_number")
+    if country == "GB" and number and number.strip():
+        value, problem = ids.validate_uk_company_number(number)
+        if not problem:
+            wanted.append(("companies_house", value))
+    lei = company.get("lei")
+    if lei and lei.strip():
+        value, problem = ids.validate_lei(lei)
+        if not problem:
+            wanted.append(("gleif", value))
+    ifsc = (sub.get("bank") or {}).get("ifsc")
+    if country == "IN" and ifsc and ifsc.strip():
+        value, problem = ids.validate_ifsc(ifsc)
+        if not problem:
+            wanted.append(("ifsc", value))
+    out = []
+    for service, key in wanted:
+        try:
+            out.append(verify.lookup(service, key))
+        except Exception:  # a verifier must never break a run
+            out.append(verify.Verdict(service, key, "unknown", detail={"reason": "lookup failed"}))
+    return out
+
+
 def _stage(run_id, stage, fn):
     emit(run_id, stage, "started")
     time.sleep(stage_delay())
@@ -274,6 +310,7 @@ def _execute(run_id: str) -> None:
     def risk_stage():
         nonlocal risk_score
         items = rules.check_risk(ctx)
+        items.extend(rules.check_external(ctx, fetch_verdicts(sub)))
         risk_score = risk.score(sub, ctx.docs, run_id, ctx.today)
         if risk_score and risk_score["band"] == "high":
             items.append({"id": "risk_score", "stage": "risk", "title": "Risk score", "result": "warning",

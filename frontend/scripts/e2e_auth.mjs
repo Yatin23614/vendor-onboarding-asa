@@ -1,6 +1,6 @@
 // Browser check for sign-in, route guards and role-aware navigation.
 // Start the server first:
-//   cd backend && VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
+//   cd backend && VO_VERIFIERS=fake VO_VAR_DIR=/some/dir VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/python -m uvicorn app.main:app --port 8000
 // Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
 // The vendor email is unique per run, but sign-up allows 5 attempts per IP per hour (this run uses 3), and the
 // "users page" block adds new.viewer@example.test, so use a fresh VO_VAR_DIR for a clean re-run.
@@ -92,6 +92,18 @@ check('made a run to look at', !!runId)
   await page.waitForURL(`${BASE}/runs/${runId}`)
   check('viewer returns to the run', page.url() === `${BASE}/runs/${runId}`)
 
+  // the outside checks (VO_VERIFIERS=fake on the server): the DE sample's VAT ID gives an external:vies row
+  let detail
+  for (let i = 0; i < 60; i++) {  // the run is still going when it is made in the background
+    detail = await (await context.request.get(`${BASE}/api/runs/${runId}`)).json()
+    if (detail.result) break
+    await page.waitForTimeout(500)
+  }
+  const externalRow = (detail.result?.checks || []).find((c) => c.id.startsWith('external:'))
+  check('a staff run shows an external: check row', externalRow?.id === 'external:vies' && externalRow.stage === 'risk', JSON.stringify(externalRow))
+  allow(403, /^\/api\/verifiers$/)
+  check('the verifiers route is closed to a viewer', (await context.request.get(`${BASE}/api/verifiers`)).status() === 403)
+
   const nav = page.getByRole('navigation', { name: 'Main' }).first()
   check('viewer has no New submission', (await page.getByRole('link', { name: 'New submission' }).count()) === 0)
   check('viewer has no Users', (await page.getByRole('link', { name: 'Users' }).count()) === 0)
@@ -161,6 +173,11 @@ check('made a run to look at', !!runId)
   await page.goto(`${BASE}/users`)
   await page.getByRole('heading', { name: 'Users' }).waitFor()
   check('admin opens /users', true)
+  await page.goto(`${BASE}/models`)
+  await page.getByRole('heading', { name: 'Outside checks' }).waitFor()
+  check('admin sees the Outside checks table on Models', (await page.getByRole('cell', { name: 'EU VIES' }).count()) === 1)
+  await page.goto(`${BASE}/users`)
+  await page.getByRole('heading', { name: 'Users' }).waitFor()
   await page.getByRole('button', { name: /Admin|admin/ }).first().click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.waitForURL(/\/login/)

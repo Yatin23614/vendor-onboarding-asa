@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api } from '../api.js'
+import { api, when } from '../api.js'
+import { can, useAuth } from '../auth.jsx'
 
 const pick = (metrics, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), metrics)
 
@@ -19,10 +20,14 @@ export default function Models() {
   const [models, setModels] = useState(null)
   const [llm, setLlm] = useState(null)
   const [error, setError] = useState(null)
+  const [outside, setOutside] = useState(null)
+  const { user } = useAuth()
+  const admin = can(user, 'admin')
   useEffect(() => {
     api.models().then(setModels).catch((e) => setError(e.message))
     api.llm().then(setLlm).catch(() => setLlm(null))  // the cards still show if this fails
-  }, [])
+    if (admin) api.verifiers().then(setOutside).catch(() => setOutside(null))
+  }, [admin])
   if (error) return <p className="empty">Couldn't load the models: {error}</p>
   if (!models) return <p className="empty">Loading…</p>
 
@@ -35,6 +40,7 @@ export default function Models() {
       </p>
       <div className="models">
         {llm && <LlmReader h={llm} />}
+        {admin && outside && <OutsideChecks v={outside} />}
         {models.map((m) => (
           <article key={m.name} className="model">
             <header>
@@ -69,6 +75,36 @@ export default function Models() {
         ))}
       </div>
     </div>
+  )
+}
+
+const OUTSIDE_OUTCOME = { confirmed: 'Confirmed', not_found: 'No record', unknown: "Couldn't reach" }
+
+// The free official services the risk stage asks. Admins only: the server refuses everyone else.
+function OutsideChecks({ v }) {
+  return (
+    <article className="model" id="outside-checks">
+      <header>
+        <h2>Outside checks</h2>
+        <span className={`status status-${v.mode === 'off' ? 'off' : 'live'}`}>{v.mode === 'off' ? 'Off' : v.mode === 'fake' ? 'Test answers' : 'On'}</span>
+      </header>
+      <p>
+        Free official registers (EU VIES, Companies House, GLEIF, the IFSC directory). They only report facts: a miss
+        or an outage sends the vendor to a reviewer, it never rejects anyone.
+      </p>
+      <table>
+        <thead><tr><th>Service</th><th>Last outcome</th><th>When</th></tr></thead>
+        <tbody>
+          {v.services.map((s) => (
+            <tr key={s.service}>
+              <td>{s.label}</td>
+              <td>{s.outcome ? OUTSIDE_OUTCOME[s.outcome] || s.outcome : 'Not used yet'}</td>
+              <td>{s.at ? when(s.at) : '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </article>
   )
 }
 
