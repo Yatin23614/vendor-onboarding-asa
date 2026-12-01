@@ -75,8 +75,9 @@ async def hint(request: Request, user: dict = Depends(auth.current_user)):
     step, form = data.step, steps.normalize_form(data.form)
     hints = [{**h, "source": "rule"} for h in steps.rule_hints(step, form)]
     empty = steps.is_empty(step, form)
-    chance = None if empty else spotter.chance(step, form)
-    if chance is not None and chance >= spotter.WARN_AT:
-        hints.append({"field": step, "text": MODEL_HINT, "source": "model"})
+    if not hints and not empty:  # the network only speaks when the rules have nothing to say about the step
+        chance = spotter.chance(step, form)
+        if chance is not None and chance >= spotter.WARN_AT:
+            hints.append({"field": step, "text": MODEL_HINT, "source": "model"})
     mood = "idle" if empty else "worried" if hints else "happy"
-    return {"mood": mood, "hints": hints, "chance": chance}
+    return {"mood": mood, "hints": hints}

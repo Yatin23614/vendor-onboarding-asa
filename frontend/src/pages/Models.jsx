@@ -8,7 +8,7 @@ const SHOWN_METRICS = {
   names: [['f1', 'F1 on labelled pairs', 'num'], ['cross_script_accuracy', 'Right on pairs across scripts', 'pct']],
   vendor_risk: [['auc', 'AUC on later months it never saw', 'num'], ['top_decile_problem_rate', 'Problem rate in its riskiest tenth', 'pct'], ['base_rate', 'Problem rate overall', 'pct']],
   vendor_risk_challenger: [['auc', 'AUC on later months it never saw', 'num'], ['bootstrap_win_share', 'Beat the live model in this share of resamples', 'pct']],
-  pet_problem_spotter: [['worst_step_auc', 'AUC on forms it never saw (weakest of 5 steps)', 'num'], ['worst_step_logistic_auc', 'Same for a simple logistic baseline', 'num']],
+  pet_problem_spotter: [['worst_step_auc', 'AUC on forms built from sample vendors it never saw', 'num'], ['worst_step_logistic_auc', 'Same for a simple logistic baseline', 'num']],
   follow_up_timing: [['vendor_reply_median_days', 'Typical vendor reply (days)', 'num'], ['review_median_days', 'Typical review (days)', 'num']],
 }
 

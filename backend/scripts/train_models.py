@@ -297,7 +297,7 @@ def train_pet_spotter():
     from app.pet import spotter, steps
     from scripts import pet_data
 
-    train_forms, test_forms = pet_data.spotter_rows(11, 4000), pet_data.spotter_rows(12, 1000)
+    train_forms, test_forms = pet_data.spotter_rows(11, 4000, pet_data.TRAIN_BASES), pet_data.spotter_rows(12, 1000, pet_data.HELD_OUT_BASES)
     x_train = [{k: v for k, v in steps.all_features(f).items() if v} for f, _ in train_forms]
     x_test = [steps.all_features(f) for f, _ in test_forms]
     y_train = [[float(lab[s]) for s in steps.STEPS] for _, lab in train_forms]
@@ -332,18 +332,23 @@ def train_pet_spotter():
                for s in steps.STEPS)
     cards.save_card(cards.Card(
         name=spotter.CARD, title="Problem spotter (Pip)", kind="mlp", status="live" if live else "shadow",
-        purpose="The chance that a step of the vendor form will need a correction, from the numbers the form "
-                "rules read from that step. Lets Pip warn a vendor before they send.",
-        allowed_to="Make Pip say a step often needs a second look. Never approves, rejects or decides: the rules "
-                   "decide after sending, and Pip never says why.",
-        trained_on=f"{len(train_forms)} made-up forms (the 9 sample submissions changed at random: a field dropped, "
-                   f"two digits swapped, a wrong check digit, an IBAN from another country, a new account holder, "
-                   f"a free email, a document left out, ...), tested on {len(test_forms)} other forms. The label "
-                   f"is whether the form rules, run on the form alone, find a problem with the step.",
+        purpose="A small network that reads raw signals from one step of the vendor form (lengths, digit and letter "
+                "counts, which fields are filled, the vendor's own choices) and guesses whether the step will need a "
+                "correction, so Pip can say so before the vendor sends. It is not shown to vendors as a number.",
+        allowed_to="Make Pip say a step often needs a second look, only when the form rules have nothing to say about "
+                   "that step. Never approves, rejects or decides, and never says why.",
+        trained_on=f"{len(train_forms)} made-up forms, each one of 6 sample vendors changed at random (a field dropped, "
+                   f"two digits swapped, a wrong check digit, an IBAN from another country, a new account holder, a free "
+                   f"email, a document left out, ...), tested on {len(test_forms)} forms built from 3 other sample "
+                   f"vendors it never saw ({', '.join(pet_data.HELD_OUT_BASES)}); trained on {', '.join(pet_data.TRAIN_BASES)}. "
+                   f"Inputs are raw signals, never a rule's answer. The label is whether the form rules, run on the form "
+                   f"alone, find a problem with the step. How many forms have a problem is set by the weights in "
+                   f"scripts/pet_data.py, so the problem rates are not real-world rates.",
         metrics={"held_out_auc": auc_net, "logistic_auc": auc_logistic, "worst_step_auc": min(auc_net.values()),
                  "worst_step_logistic_auc": min(auc_logistic.values()), "problem_rate": problem_rate,
                  "train_rows": len(train_forms), "held_out_rows": len(test_forms), "hidden_units": SPOTTER_HIDDEN, "epochs": epochs,
-                 "inputs": len(steps.INPUTS)},
+                 "inputs": len(steps.INPUTS), "held_out_bases": list(pet_data.HELD_OUT_BASES),
+                 "train_bases": list(pet_data.TRAIN_BASES)},
         params={**params, "steps": list(steps.STEPS), "warn_at": 0.5}, trained_at=TODAY))
     print(f"pet spotter ({'live' if live else 'shadow'}): network {auc_net}; logistic {auc_logistic}")
 

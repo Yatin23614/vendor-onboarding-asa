@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app import db, ids, registry, risk
+from app import checks, db, ids, names, registry, risk
 from app.ml import cards
 from app.pet import api as pet_api
 from app.pet import spotter, steps
@@ -50,7 +50,7 @@ def test_hint_on_empty_form(as_role):
         assert response.status_code == 200, (step, response.text)
         body = response.json()
         assert body["mood"] == "idle"
-        assert body["chance"] is None
+        assert "chance" not in body
         assert body["hints"], step  # every step has something required
         assert all(h["source"] == "rule" for h in body["hints"])
     fields = {h["field"] for h in client.post("/api/pet/hint", json={"step": "company", "form": {}}).json()["hints"]}
@@ -117,29 +117,62 @@ def test_spotter_card_meets_bar_or_is_shadow(tmp_path, monkeypatch):
         assert card.status == "shadow" and spotter.chance("tax", sample()) is None
 
 
-def test_the_committed_card_is_the_one_in_use():
+def test_the_committed_card_status_matches_the_bar():
     card = cards.load_card(spotter.CARD)
     assert card is not None and card.kind == "mlp"
     assert card.params["inputs"] == steps.INPUTS  # the card and the code agree on the numbers
-    if card.status == "live":
-        good, bad = sample(), sample()
-        bad["tax"]["tax_id"] = bad_gstin(bad["tax"]["tax_id"])
-        assert spotter.chance("tax", bad) > spotter.chance("tax", good)
-        assert spotter.chance("tax", bad) >= 0.5 > spotter.chance("tax", good)
+    auc, logistic = card.metrics["held_out_auc"], card.metrics["logistic_auc"]
+    passes = all(auc[s] >= train_models.SPOTTER_MIN_AUC and auc[s] >= logistic[s] - train_models.SPOTTER_MAX_BEHIND_LOGISTIC
+                 for s in steps.STEPS)
+    assert card.status == ("live" if passes else "shadow")
+    assert (spotter.chance("tax", sample()) is not None) == passes
+    assert set(card.metrics["held_out_bases"]) == set(pet_data.HELD_OUT_BASES)
 
 
-def test_model_hint_only_at_or_above_half(as_role):
+def test_the_answer_has_no_chance_and_the_model_only_speaks_when_the_rules_do_not(as_role, monkeypatch):
     client = as_role("vendor")
+    monkeypatch.setattr(spotter, "chance", lambda step, form: 0.9)
     form = sample()
-    ok = client.post("/api/pet/hint", json={"step": "tax", "form": form}).json()
-    assert not [h for h in ok["hints"] if h["source"] == "model"]
+    clean = client.post("/api/pet/hint", json={"step": "tax", "form": form}).json()
+    assert set(clean) == {"mood", "hints"}
+    assert [(h["source"], h["text"]) for h in clean["hints"]] == [("model", pet_api.MODEL_HINT)]
     form["tax"]["tax_id"] = bad_gstin(form["tax"]["tax_id"])
-    body = client.post("/api/pet/hint", json={"step": "tax", "form": form}).json()
-    if cards.live(spotter.CARD):
-        assert body["chance"] >= 0.5
-        assert [h["text"] for h in body["hints"] if h["source"] == "model"] == [pet_api.MODEL_HINT]
-    else:
-        assert body["chance"] is None
+    flagged = client.post("/api/pet/hint", json={"step": "tax", "form": form}).json()
+    assert flagged["hints"] and all(h["source"] == "rule" for h in flagged["hints"])
+    monkeypatch.setattr(spotter, "chance", lambda step, form: 0.49)
+    assert client.post("/api/pet/hint", json={"step": "tax", "form": sample()}).json()["hints"] == []
+
+
+def test_features_use_no_rule_or_validator(monkeypatch):
+    forms = [f for f, _ in pet_data.spotter_rows(3, 60)] + [sample(n.name) for n in sorted(SAMPLES.iterdir())]  # labels use the rules
+    def boom(*args, **kwargs):
+        raise AssertionError("a feature must be a raw signal, not a rule's answer")
+
+    for name in dir(ids):
+        if name.startswith("validate_") or name in ("detect_tax_country", "gstin_check_char"):
+            monkeypatch.setattr(ids, name, boom)
+    for name in ("required_fields", "required_documents"):
+        monkeypatch.setattr(checks, name, boom)
+    for name in ("compare", "looks_like_person", "split_form", "similarity"):
+        monkeypatch.setattr(names, name, boom)
+    for form in forms:
+        assert len(steps.all_features(form)) == len(steps.INPUTS)
+        for step in steps.STEPS:
+            steps.step_features(step, form)
+
+
+def test_train_and_test_bases_are_disjoint_and_cover_the_samples():
+    train, held = set(pet_data.TRAIN_BASES), set(pet_data.HELD_OUT_BASES)
+    assert not train & held and len(train) == 6 and len(held) == 3
+    assert train | held == {p.parent.name for p in SAMPLES.glob("*/submission.json")}
+    countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in train}
+    assert countries == {"IN", "US", "GB", "DE"}
+    # rows of each split come only from their own bases
+    for bases in (pet_data.TRAIN_BASES, pet_data.HELD_OUT_BASES):
+        legal = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in bases}
+        assert len(legal) == 3 or len(legal) == 6
+    held_names = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in held}
+    assert all("Nordwerk" not in n and "Brightline" not in n for n in held_names)
 
 
 def test_features_are_fixed_and_sorted_and_small():
@@ -156,10 +189,10 @@ def test_features_are_fixed_and_sorted_and_small():
 def test_spotter_rows_are_repeatable_and_balanced():
     a, b = pet_data.spotter_rows(7, 200), pet_data.spotter_rows(7, 200)
     assert a == b and a != pet_data.spotter_rows(8, 200)
-    rows = pet_data.spotter_rows(12, 1000)
+    rows = pet_data.spotter_rows(12, 1000, pet_data.HELD_OUT_BASES)
     for step in steps.STEPS:
         rate = sum(labels[step] for _, labels in rows) / len(rows)
-        assert 0.25 <= rate <= 0.65, (step, rate)
+        assert 0.2 <= rate <= 0.65, (step, rate)
     # documents are names only
     assert all(isinstance(form["documents"], list) and all(isinstance(d, str) for d in form["documents"])
                for form, _ in rows)

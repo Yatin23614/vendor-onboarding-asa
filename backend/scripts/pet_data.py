@@ -27,9 +27,20 @@ STATES = list(ids.GST_STATES.values())
 IBAN_COUNTRIES = ["DE", "GB", "FR", "NL", "ES", "IT", "IE"]
 
 
-def base_forms() -> list[dict]:
+# The split is by base sample, fixed here before any training: a held-out form is built from a vendor the
+# network never saw in any version. Every country (IN, US, GB, DE), the sole proprietor, and the personal-account
+# bank problem stay in training; the held-out three are one German (with the wrong-country tax ID), one British
+# and one Indian vendor.
+HELD_OUT_BASES = ("04_edge_wrong_country_tax_id", "08_edge_edited_scan", "09_edge_blurry_photo")
+TRAIN_BASES = ("01_happy_india", "02_happy_germany_scanned", "03_edge_personal_bank_account",
+               "05_edge_borrowed_gstin", "06_edge_shared_bank_account", "07_edge_wrong_document")
+
+
+def base_forms(only: tuple[str, ...] | None = None) -> list[dict]:
     forms = []
     for path in sorted(SAMPLES.glob("*/submission.json")):
+        if only is not None and path.parent.name not in only:
+            continue
         form = json.loads(path.read_text())
         form["documents"] = sorted(form.get("documents") or {})  # names only, never files
         forms.append(form)
@@ -243,10 +254,11 @@ def _weighted(rng: random.Random, options):
     return rng.choices([o for o, _ in options], weights=[w for _, w in options])[0]
 
 
-def spotter_rows(seed: int, n: int) -> list[tuple[dict, dict]]:
-    """n (form, labels) pairs. The same seed always gives the same rows."""
+def spotter_rows(seed: int, n: int, bases: tuple[str, ...] | None = None) -> list[tuple[dict, dict]]:
+    """n (form, labels) pairs made from the named base samples (all 9 when none are named). The same seed and
+    bases always give the same rows."""
     rng = random.Random(seed)
-    bases = base_forms()
+    bases = base_forms(bases)
     rows = []
     for _ in range(n):
         form = copy.deepcopy(rng.choice(bases))
@@ -257,6 +269,6 @@ def spotter_rows(seed: int, n: int) -> list[tuple[dict, dict]]:
 
 
 if __name__ == "__main__":
-    data = spotter_rows(11, 4000)
+    data = spotter_rows(11, 4000, TRAIN_BASES)
     for step in steps.STEPS:
         print(step, round(sum(labels[step] for _, labels in data) / len(data), 3))

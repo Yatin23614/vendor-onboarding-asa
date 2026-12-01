@@ -5,7 +5,6 @@ Everything here reads the form and nothing else: no registry, risk, sanctions or
 stored data, no documents (only the names of the document types the vendor has attached).
 The hints are vendor-facing, so none of them names an internal check or says why a check failed."""
 
-import difflib
 import re
 
 from app import checks, ids, names
@@ -171,173 +170,138 @@ def step_problems(form: dict) -> dict[str, bool]:
 
 
 # ------------------------------------------------------------------ numbers the network learns from
+#
+# Raw signals only: lengths, counts of digits, letters and spaces, which values are present, one-hots of
+# the vendor's own choices, and how much two names share. None of them is the answer of a validator or a
+# rule (no check digit, no "valid" flag, no required-field or required-document list, no state-code lookup),
+# so the network has to learn what the rules look for. The one allowed lookup is whether the email domain
+# is a free-mail domain, which is a plain fact about the text.
+
+STATE_NAMES = ("maharashtra", "karnataka", "tamil nadu", "delhi", "gujarat", "telangana", "uttar pradesh",
+               "west bengal", "haryana", "kerala")
+SPEND_BANDS = ((0, "none"), (1, "under25k"), (25_000, "under100k"), (100_000, "under250k"), (250_000, "250k_up"))
+
 
 def _flag(value) -> float:
     return 1.0 if value else 0.0
 
 
-def _size(text: str | None, scale: float) -> float:
-    return min(len(text or "") / scale, 1.0)
+def _one_hot(prefix: str, value, options) -> dict[str, float]:
+    return {f"{prefix}_{o}": _flag(value == o) for o in options}
 
 
-def _tax_problem(form: dict) -> tuple[str | None, str | None]:
-    """(tax id problem code or None, the other country it is valid in) for a given tax ID."""
-    country, tax_id = checks.get(form, "company.country"), checks.get(form, "tax.tax_id")
-    if not tax_id or country not in ids.TAX_VALIDATORS:
-        return None, None
-    _, problem = ids.validate_tax_id(tax_id, country)
-    other = ids.detect_tax_country(tax_id) if problem else None
-    return problem, (other if other and other != country else None)
+def _shape(prefix: str, text: str | None, scale: float) -> dict[str, float]:
+    """Length, digits, letters and spaces of one field, each as a share of `scale` characters (max 1)."""
+    text = text or ""
+    return {f"{prefix}_length": min(len(text) / scale, 1.0),
+            f"{prefix}_digits": min(sum(c.isdigit() for c in text) / scale, 1.0),
+            f"{prefix}_letters": min(sum(c.isalpha() for c in text) / scale, 1.0),
+            f"{prefix}_spaces": min(sum(c.isspace() or c in "-./" for c in text) / scale, 1.0)}
 
 
-def _gst_state(form: dict) -> tuple[float, float, float]:
-    """(address state known, GSTIN state known, GSTIN state differs) for a well-formed Indian GSTIN."""
-    gstin, problem = ids.validate_gstin(checks.get(form, "tax.tax_id"))
-    if checks.get(form, "company.country") != "IN" or problem:
-        return 0.0, 0.0, 0.0
-    state = (checks.get(form, "company.address.state") or "").lower()
-    known = ids.GST_STATES.get(gstin[:2])
-    return _flag(state), _flag(known), _flag(state and known and state != known)
+def _words(text: str | None) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
 
 
-def _bank_country(form: dict) -> str | None:
-    iban = checks.get(form, "bank.iban")
-    if iban:
-        return ids._clean(iban)[:2] or None
-    return (checks.get(form, "bank.bank_country") or "").upper() or None
+def _overlap(a: str | None, b: str | None) -> float:
+    x, y = _words(a), _words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
 
 
-def _missing_share(step: str, form: dict) -> float:
-    needed = [p for p in checks.required_fields(form) if STEP_OF_FIELD.get(p) == step]
-    return sum(not checks.get(form, p) for p in needed) / len(needed) if needed else 0.0
+def _spend_band(form: dict) -> str:
+    spend = checks.get(form, "annual_spend_usd") or 0
+    return [name for low, name in SPEND_BANDS if spend >= low][-1] if spend else "none"
 
 
-def _tokens(name: str | None) -> set[str]:
-    return set(names.split_form(name)[0].split())
+def _tax_prefix(text: str | None) -> str:
+    clean = re.sub(r"[\s\-./]", "", text or "").upper()
+    if not clean:
+        return "none"
+    if clean[:2] in ("GB", "DE"):
+        return clean[:2]
+    return "digits" if clean[:2].isdigit() else "other"
 
 
-def _format_ok(validator, value, *extra) -> float:
-    return _flag(value and validator(value, *extra)[1] is None)
+def _iban_prefix(text: str | None) -> str:
+    clean = re.sub(r"[\s\-./]", "", text or "").upper()
+    return "none" if not clean else clean[:2] if clean[:2] in ("DE", "GB") else "other"
 
 
 def _company(form: dict) -> dict[str, float]:
-    country, entity = checks.get(form, "company.country"), checks.get(form, "company.entity_type")
-    legal = checks.get(form, "company.legal_name")
+    g = lambda p: checks.get(form, p)  # noqa: E731
     return {
-        "has_legal_name": _flag(legal), "has_trade_name": _flag(checks.get(form, "company.trade_name")),
-        "has_entity_type": _flag(entity), "has_country": _flag(country),
-        "has_registration_number": _flag(checks.get(form, "company.registration_number")),
-        "has_address_line1": _flag(checks.get(form, "company.address.line1")),
-        "has_city": _flag(checks.get(form, "company.address.city")),
-        "has_state": _flag(checks.get(form, "company.address.state")),
-        "has_postal_code": _flag(checks.get(form, "company.address.postal_code")),
-        "has_website": _flag(checks.get(form, "company.website")), "has_category": _flag(checks.get(form, "category")),
-        "has_spend": _flag(checks.get(form, "annual_spend_usd")), "missing_share": _missing_share("company", form),
-        "legal_name_length": _size(legal, 60), "legal_name_has_form": _flag(legal and names.split_form(legal)[1]),
-        **{f"country_{c}": _flag(country == c) for c in COUNTRIES},
-        **{f"entity_{e}": _flag(entity == e) for e in ENTITY_TYPES},
+        **{f"has_{n}": _flag(g(p)) for n, p in (("legal_name", "company.legal_name"), ("entity_type", "company.entity_type"),
+                                                  ("country", "company.country"), ("address_line1", "company.address.line1"),
+                                                  ("city", "company.address.city"), ("postal_code", "company.address.postal_code"),
+                                                  ("category", "category"))},
+        **_shape("legal_name", g("company.legal_name"), 60), "postal_code_length": min(len(g("company.address.postal_code") or "") / 10, 1.0),
+        **_one_hot("country", g("company.country"), COUNTRIES), **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES),
+        **_one_hot("category", g("category"), CATEGORIES),
     }
 
 
 def _tax(form: dict) -> dict[str, float]:
-    country, tax_id, pan = (checks.get(form, "company.country"), checks.get(form, "tax.tax_id"),
-                            checks.get(form, "tax.pan"))
-    problem, other = _tax_problem(form)
-    pan_needed = country == "IN"
-    gstin, gstin_problem = ids.validate_gstin(tax_id) if country == "IN" else ("", "x")
-    state_known, gst_known, state_differs = _gst_state(form)
+    g = lambda p: checks.get(form, p)  # noqa: E731
+    tax_id = g("tax.tax_id")
+    clean = re.sub(r"[\s\-./]", "", tax_id or "")
+    state = (g("company.address.state") or "").lower()
     return {
-        "has_country": _flag(country), **{f"country_{c}": _flag(country == c) for c in COUNTRIES},
-        "has_tax_id": _flag(tax_id), "tax_id_length": _size(tax_id, 20),
-        "tax_id_needs_cleaning": _flag(tax_id and ids._clean(tax_id) != tax_id),
-        "tax_id_valid": _flag(tax_id and country in ids.TAX_VALIDATORS and problem is None),
-        **{f"tax_problem_{p}": _flag(problem == p) for p in ("length", "pattern", "state_code", "pan_type",
-                                                              "checksum", "prefix")},
-        "tax_id_valid_elsewhere": _flag(other),
-        "has_pan": _flag(pan), "pan_needed": _flag(pan_needed),
-        "pan_valid": _format_ok(ids.validate_pan, pan), "pan_missing_when_needed": _flag(pan_needed and not pan),
-        "pan_in_gstin": _flag(pan and not gstin_problem and gstin[2:12] == ids._clean(pan)),
-        "address_state_known": state_known, "gstin_state_known": gst_known, "gstin_state_differs": state_differs,
+        **_one_hot("country", g("company.country"), COUNTRIES), **_shape("tax_id", tax_id, 20),
+        **_one_hot("tax_prefix", _tax_prefix(tax_id), ("none", "GB", "DE", "digits", "other")),
+        "tax_prefix_number": int(clean[:2]) / 100 if clean[:2].isdigit() else 0.0,
+        **{k: v for k, v in _shape("pan", g("tax.pan"), 12).items() if k != "pan_spaces"},
+        "has_pan": _flag(g("tax.pan")),
+        **_one_hot("state", state, STATE_NAMES), "state_other": _flag(state and state not in STATE_NAMES),
     }
 
 
 def _bank(form: dict) -> dict[str, float]:
-    country, bank = checks.get(form, "company.country"), form.get("bank") or {}
-    holder, legal = checks.get(form, "bank.account_holder"), checks.get(form, "company.legal_name")
-    a, b = _tokens(holder), _tokens(legal)
-    split_h, split_l = names.split_form(holder), names.split_form(legal)
-    bank_country = _bank_country(form)
-    iban, ifsc, acct = bank.get("iban"), bank.get("ifsc"), bank.get("account_number")
-    routing, sort = bank.get("routing_number"), bank.get("sort_code")
+    g = lambda p: checks.get(form, p)  # noqa: E731
+    holder, bank = g("bank.account_holder"), form.get("bank") or {}
     return {
-        **{f"country_{c}": _flag(country == c) for c in COUNTRIES},
-        "has_holder": _flag(holder), "holder_overlap": len(a & b) / max(len(a | b), 1) if a and b else 0.0,
-        "holder_similarity": difflib.SequenceMatcher(None, split_h[0], split_l[0]).ratio() if holder and legal else 0.0,
-        "holder_person_like": _flag(holder and names.looks_like_person(holder)),
-        "holder_form_differs": _flag(holder and legal and split_h[1] and split_l[1] and split_h[1] != split_l[1]),
-        "holder_is_contact_name": _flag(holder and checks.get(form, "contact.name")
-                                        and names.compare(holder, checks.get(form, "contact.name")) == "same"),
-        "is_sole_proprietor": _flag(checks.get(form, "company.entity_type") == "sole_proprietor"),
-        "has_bank_name": _flag(bank.get("bank_name")), "has_bank_country": _flag(bank_country),
-        "bank_country_differs": _flag(bank_country and country and bank_country != country),
-        "has_iban": _flag(iban), "iban_valid": _format_ok(ids.validate_iban, iban),
-        "iban_country_differs": _flag(iban and country and ids._clean(iban)[:2] != country),
-        "has_ifsc": _flag(ifsc), "ifsc_valid": _format_ok(ids.validate_ifsc, ifsc),
-        "has_account_number": _flag(acct),
-        "account_valid": _flag(acct and country in ids.ACCOUNT_LENGTHS
-                               and ids.validate_account_number(acct, country)[1] is None),
-        "has_routing": _flag(routing), "routing_valid": _format_ok(ids.validate_routing, routing),
-        "has_sort_code": _flag(sort), "sort_code_valid": _format_ok(ids.validate_sort_code, sort),
-        "missing_share": _missing_share("bank", form),
+        **_one_hot("country", g("company.country"), COUNTRIES), **_one_hot("iban_prefix", _iban_prefix(bank.get("iban")), ("DE", "GB", "other")),
+        **_one_hot("bank_country", g("bank.bank_country"), COUNTRIES),
+        "has_holder": _flag(holder), "holder_length": min(len(holder or "") / 60, 1.0), "holder_words": min(len(_words(holder)) / 8, 1.0),
+        "holder_overlap_legal_name": _overlap(holder, g("company.legal_name")),
+        "holder_overlap_contact_name": _overlap(holder, g("contact.name")),
+        "is_sole_proprietor": _flag(g("company.entity_type") == "sole_proprietor"),
+        "iban_length": min(len(bank.get("iban") or "") / 34, 1.0), "ifsc_length": min(len(bank.get("ifsc") or "") / 11, 1.0),
+        "account_number_length": min(len(bank.get("account_number") or "") / 18, 1.0),
+        "account_number_digits": min(sum(c.isdigit() for c in bank.get("account_number") or "") / 18, 1.0),
+        "routing_length": min(len(bank.get("routing_number") or "") / 9, 1.0),
+        "sort_code_length": min(len(bank.get("sort_code") or "") / 8, 1.0),
+        "iban_digits": min(sum(c.isdigit() for c in bank.get("iban") or "") / 34, 1.0),
     }
 
 
 def _contact(form: dict) -> dict[str, float]:
-    email = checks.get(form, "contact.email") or ""
+    g = lambda p: checks.get(form, p)  # noqa: E731
+    email = g("contact.email") or ""
     domain = email.rpartition("@")[2].lower()
-    site = re.sub(r"^https?://|^www\.", "", (checks.get(form, "company.website") or "").lower()).split("/")[0]
-    company_like = checks.get(form, "company.entity_type") in {"company", "llp"}
-    free = "@" in email and domain in checks.FREE_MAIL
+    site = re.sub(r"^https?://|^www\.", "", (g("company.website") or "").lower()).split("/")[0]
     return {
-        "has_name": _flag(checks.get(form, "contact.name")), "has_email": _flag(email),
-        "email_has_at": _flag("@" in email), "email_length": _size(email, 60), "email_is_free_mail": _flag(free),
-        "entity_is_company_or_llp": _flag(company_like), "free_mail_and_company": _flag(free and company_like),
-        "email_domain_matches_website": _flag(domain and site and domain == site),
-        "has_phone": _flag(checks.get(form, "contact.phone")),
-        "phone_digits": min(len(re.sub(r"\D", "", checks.get(form, "contact.phone") or "")) / 15, 1.0),
-        "missing_share": _missing_share("contact", form),
+        "has_name": _flag(g("contact.name")), **_shape("email", email, 60), "email_at_signs": min(email.count("@") / 2, 1.0),
+        "email_domain_is_free_mail": _flag("@" in email and domain in checks.FREE_MAIL),
+        "email_domain_is_website": _flag(domain and site and domain == site),
+        **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES),
+        **{k: v for k, v in _shape("phone", g("contact.phone"), 15).items() if k in ("phone_length", "phone_digits")},
     }
 
 
 def _documents(form: dict) -> dict[str, float]:
+    g = lambda p: checks.get(form, p)  # noqa: E731
     attached = set(form["documents"])
-    needed = checks.required_documents(form)
-    country, entity = checks.get(form, "company.country"), checks.get(form, "company.entity_type")
-    out = {
-        "attached_count": len(attached) / 4, "required_count": len(needed) / 4,
-        "attached_share_of_required": len(attached & set(needed)) / len(needed),
-        "missing_share": len(set(needed) - attached) / len(needed),
-        "needs_insurance": _flag("insurance_certificate" in needed),
-        "entity_needs_incorporation": _flag("incorporation_certificate" in needed),
-        "has_country": _flag(country), "has_entity_type": _flag(entity),
-        **{f"country_{c}": _flag(country == c) for c in COUNTRIES},
+    return {
+        "attached_count": len(attached) / 4, **{f"attached_{d}": _flag(d in attached) for d in DOC_LABELS},
+        **_one_hot("country", g("company.country"), COUNTRIES), **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES),
+        **_one_hot("category", g("category"), CATEGORIES),
+        **_one_hot("spend", _spend_band(form), [name for _, name in SPEND_BANDS]),
     }
-    for doc in DOC_LABELS:
-        out[f"attached_{doc}"] = _flag(doc in attached)
-        out[f"required_{doc}"] = _flag(doc in needed)
-        out[f"missing_{doc}"] = _flag(doc in needed and doc not in attached)
-    return out
 
 
 _BUILDERS = {"company": _company, "tax": _tax, "bank": _bank, "contact": _contact, "documents": _documents}
 
-FEATURES: dict[str, list[str]] = {
-    "company": sorted(_company({"documents": []})),
-    "tax": sorted(_tax({"documents": []})),
-    "bank": sorted(_bank({"documents": []})),
-    "contact": sorted(_contact({"documents": []})),
-    "documents": sorted(_documents({"documents": []})),
-}
+FEATURES: dict[str, list[str]] = {step: sorted(_BUILDERS[step]({"documents": []})) for step in STEPS}
 assert all(len(v) <= 30 for v in FEATURES.values())
 INPUTS = sorted(f"{step}.{name}" for step in STEPS for name in FEATURES[step])
 
