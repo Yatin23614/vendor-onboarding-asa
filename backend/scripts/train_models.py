@@ -440,8 +440,9 @@ def train_pet_router():
         allowed_to="Choose which help page Pip searches first, or send a question to 'other'. Never answers, approves, "
                    "rejects or decides.",
         trained_on=f"{len(train)} hand-written made-up questions, including some that cross topics ({', '.join(f'{c}: {sum(r['intent'] == c for r in train)}' for c in labels)}), "
-                   f"tested on {len(test)} questions (10 per intent) written separately by another person who had not "
-                   f"seen the code or the help pages. The test file was never used to choose settings: epochs and "
+                   f"tested on {len(test)} questions (10 per intent) written separately, without sight of the training data "
+                   f"or the help pages. A near-duplicate check found 6 of 80 test lines loosely similar to a training line "
+                   f"(none above 0.9 similarity). The test file was never used to choose settings: epochs and "
                    f"weight decay were picked on every 5th training line. Both files are small and made up, so the "
                    f"scores say little about real vendors' wording.",
         metrics={"held_out_accuracy": accuracy, "macro_f1": round(macro, 3), "per_intent_f1": per_intent,

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 
+const pick = (metrics, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), metrics)
+
 const SHOWN_METRICS = {
   local_first_reading: [['scenarios_identical', 'Same decisions as the LLM first', 'text'], ['documents_read_locally', 'Documents read without the LLM', 'text'], ['why_the_llm_was_asked', 'Why the LLM was asked', 'reasons']],
   scan_quality: [['held_out_accuracy', 'Right on documents it never saw', 'pct'], ['worst_clean_chance', 'Highest score given to a clear scan', 'pct'], ['best_spoiled_chance', 'Lowest score given to a spoiled scan', 'pct']],
@@ -9,6 +11,7 @@ const SHOWN_METRICS = {
   vendor_risk: [['auc', 'AUC on later months it never saw', 'num'], ['top_decile_problem_rate', 'Problem rate in its riskiest tenth', 'pct'], ['base_rate', 'Problem rate overall', 'pct']],
   vendor_risk_challenger: [['auc', 'AUC on later months it never saw', 'num'], ['bootstrap_win_share', 'Beat the live model in this share of resamples', 'pct']],
   pet_problem_spotter: [['worst_step_auc', 'AUC on forms built from sample vendors it never saw', 'num'], ['worst_step_logistic_auc', 'Same for a simple logistic baseline', 'num']],
+  pet_intent_router: [['held_out_accuracy', 'Right on questions written separately', 'pct'], ['macro_f1', 'Macro-F1 on those questions', 'num'], ['baseline.centroid_accuracy', 'Nearest-centroid baseline, right on the same questions', 'pct'], ['baseline.majority_accuracy', 'Always guessing one intent, right on the same questions', 'pct']],
   follow_up_timing: [['vendor_reply_median_days', 'Typical vendor reply (days)', 'num'], ['review_median_days', 'Typical review (days)', 'num']],
 }
 
@@ -43,8 +46,8 @@ export default function Models() {
             <dl className="facts compact">
               <dt>Kind</dt><dd>{m.kind.replaceAll('_', ' ')}</dd>
               <dt>Learned from</dt><dd>{m.trained_on}</dd>
-              {(SHOWN_METRICS[m.name] || []).filter(([k]) => m.metrics[k] != null).map(([k, label, kind]) => (
-                <Metric key={k} label={label} value={m.metrics[k]} kind={kind} />
+              {(SHOWN_METRICS[m.name] || []).filter(([k]) => pick(m.metrics, k) != null).map(([k, label, kind]) => (
+                <Metric key={k} label={label} value={pick(m.metrics, k)} kind={kind} />
               ))}
               {m.shadow && (
                 <>

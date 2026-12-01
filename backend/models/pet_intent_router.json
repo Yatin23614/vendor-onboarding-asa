@@ -5,7 +5,7 @@
  "status": "live",
  "purpose": "A small network that reads a vendor's question (English, Hindi in Latin letters, or a mix) and guesses which help page it is about, so Pip can look in the right page first. Questions it files under 'other' (off-topic chat, other companies, why a check failed, approve me, prompt tricks, questions about Pip itself) are refused.",
  "allowed_to": "Choose which help page Pip searches first, or send a question to 'other'. Never answers, approves, rejects or decides.",
- "trained_on": "1246 hand-written made-up questions, including some that cross topics (company-details: 154, tax-ids: 156, bank-details: 155, documents: 152, scan-quality: 155, after-you-send: 152, your-account: 152, other: 170), tested on 80 questions (10 per intent) written separately by another person who had not seen the code or the help pages. The test file was never used to choose settings: epochs and weight decay were picked on every 5th training line. Both files are small and made up, so the scores say little about real vendors' wording.",
+ "trained_on": "1246 hand-written made-up questions, including some that cross topics (company-details: 154, tax-ids: 156, bank-details: 155, documents: 152, scan-quality: 155, after-you-send: 152, your-account: 152, other: 170), tested on 80 questions (10 per intent) written separately, without sight of the training data or the help pages. A near-duplicate check found 6 of 80 test lines loosely similar to a training line (none above 0.9 similarity). The test file was never used to choose settings: epochs and weight decay were picked on every 5th training line. Both files are small and made up, so the scores say little about real vendors' wording.",
  "metrics": {
   "held_out_accuracy": 0.9,
   "macro_f1": 0.898,

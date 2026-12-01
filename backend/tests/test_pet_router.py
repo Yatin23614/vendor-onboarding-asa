@@ -39,3 +39,20 @@ def test_features_are_stable():
     other = router.features("password reset")
     dot = lambda a, b: sum(v * b.get(k, 0.0) for k, v in a.items())
     assert dot(close, typo) > dot(close, other)
+
+
+def test_committed_card_reproduces_on_the_test_file():
+    import json
+    from pathlib import Path
+
+    card = cards.load_card(router.CARD)
+    path = Path(__file__).resolve().parents[1] / "evals" / "pet" / "intents_test.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    from app.ml.mlp import mlp_predict
+
+    right = 0
+    for r in rows:
+        p = mlp_predict(card.params, router.features(r["text"]))
+        right += router.INTENTS[max(range(len(p)), key=lambda i: p[i])] == r["intent"]
+    assert len(rows) == card.metrics["held_out_rows"]
+    assert round(right / len(rows), 3) == card.metrics["held_out_accuracy"]
