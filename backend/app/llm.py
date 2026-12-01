@@ -111,6 +111,9 @@ class LlmClient:
         self._client = httpx.Client(headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout,
                                     transport=transport)
 
+    def close(self) -> None:
+        self._client.close()
+
     def complete_json(self, system: str, user: str, images: list[bytes] | None = None) -> dict | None:
         content: str | list = user
         if images:

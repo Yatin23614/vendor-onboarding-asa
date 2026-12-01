@@ -60,3 +60,11 @@ def test_heldout_hit_rate():
 
 def test_long_question_needs_two_matching_words():
     assert retrieve.search("apple banana password") == []
+
+
+def test_help_does_not_claim_only_the_vendor_sees_submissions():
+    from app.pet import helpdocs
+
+    chunk = next(c for c in helpdocs.chunks() if c.id == "your-account#who-can-see-my-submissions")
+    assert "Only you and the procurement team." in chunk.text
+    assert "Only you." not in chunk.text

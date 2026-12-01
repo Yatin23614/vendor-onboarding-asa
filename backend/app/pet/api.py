@@ -122,4 +122,4 @@ async def ask(request: Request, user: dict = Depends(auth.current_user)):
         raise HTTPException(422, f"Ask a question of up to {MAX_QUESTION} characters.")
     if not _asks_within_limit(user["id"]):
         raise HTTPException(429, BREAK)
-    return await run_in_threadpool(answer.ask, question, data.step)
+    return await run_in_threadpool(answer.ask, question, data.step, user.get("company_name"))

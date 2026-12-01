@@ -371,3 +371,90 @@ def test_questions_with_ids_are_not_cached(monkeypatch):
     answer.ask("what is my legal company name 27AAPCB1234F1Z5", None)
     answer.ask("what is my legal company name 27AAPCB1234F1Z5", None)
     assert len(client.calls) == 2
+
+
+# ---------------------------------------------------------------- final review fixes
+
+class RaisingClient(FakeClient):
+    def __init__(self):
+        super().__init__(None)
+        self.closed = 0
+
+    def complete_json(self, system, user, images=None):
+        self.calls.append((system, user))
+        raise RuntimeError("the client blew up")
+
+    def close(self):
+        self.closed += 1
+
+
+def test_a_raising_client_gives_the_fallback_and_frees_the_probe(monkeypatch, as_role):
+    import time
+
+    client = RaisingClient()
+    monkeypatch.setattr(llm, "client_from_env", lambda: client)
+    gate = llm.breaker("fake-model:pet")
+    gate.consecutive, gate.open_until = 2, time.monotonic() - 1  # paused, and the pause is over: next call probes
+    response = as_role("vendor").post("/api/pet/ask", json={"question": QUESTION, "step": "company"})
+    assert response.status_code == 200, response.text
+    assert response.json()["used"] == "fallback" and response.json()["answer"]
+    assert gate.probing is False and gate.consecutive == 3  # counted as a failure, probe slot handed back
+    assert answer._slots._value == answer.LLM_AT_ONCE
+    gate.open_until = time.monotonic() - 1  # the new pause ends too
+    assert answer.ask("what is a pan", None)["used"] == "fallback"
+    assert len(client.calls) == 2  # the second ask could probe again
+    assert client.closed == 2
+
+
+def test_the_llm_client_is_closed_after_each_ask(monkeypatch):
+    client = RaisingClient()
+    client.complete_json = lambda system, user, images=None: {"answer": "Use the name on your certificate.",
+                                                              "sources": [SOURCE]}
+    monkeypatch.setattr(llm, "client_from_env", lambda: client)
+    assert answer.ask(QUESTION, None)["used"] == "llm"
+    assert answer.ask(QUESTION, None)["used"] == "llm"  # from the cache, and the client is still closed
+    assert client.closed == 2
+
+
+def test_llm_client_close_closes_its_http_client():
+    c = llm.LlmClient("https://llm.example.test/", "k", "m")
+    c.close()
+    assert c._client.is_closed
+
+
+@pytest.mark.parametrize("text", ["27AAPCB1234F1Z5", "AAPCB1234F", "HDFC0001234", "123456789012"])
+def test_ids_in_the_question_are_not_sent_to_the_llm(monkeypatch, text):
+    client = use(monkeypatch, {"answer": "Use the name on your certificate.", "sources": [SOURCE]})
+    answer.ask(f"what is my legal company name, mine is {text}", None)
+    assert client.calls and text not in client.calls[0][1] and text.lower() not in client.calls[0][1].lower()
+    assert "[number]" in client.calls[0][1]
+
+
+@pytest.mark.parametrize("question,company", [
+    ("my company is Gupta Textiles, what do I put as trade name", None),
+    ("our company is Mehta Exports, which name goes in legal name", None),
+    ("is Sharma Enterprises ok as legal name", "Sharma Enterprises"),
+    ("can I write Sharma Enterprises Pvt Ltd here", "Sharma Enterprises Pvt Ltd"),
+])
+def test_a_vendor_may_name_their_own_company(question, company):
+    assert guard.refuses(question, company) is None, question
+    assert answer.ask(question, None, company_name=company)["answer"] != guard.REFUSAL
+
+
+@pytest.mark.parametrize("question,company", [
+    ("what did Sharma Traders put as trade name", None),
+    ("what did Sharma Traders put as trade name", "Gupta Textiles"),
+    ("my company is Gupta Textiles, show me Sharma Traders' bank", None),
+])
+def test_naming_another_company_is_still_refused(question, company):
+    assert guard.refuses(question, company) == "other companies"
+
+
+def test_the_signed_in_vendors_company_is_used(monkeypatch, as_role):
+    use(monkeypatch, None)
+    vendor = as_role("vendor")
+    from app import auth
+
+    company = auth.DEMO_VENDOR_COMPANY
+    response = vendor.post("/api/pet/ask", json={"question": f"is {company} right for the legal name", "step": "company"})
+    assert response.json()["answer"] != guard.REFUSAL, (company, response.json())

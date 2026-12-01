@@ -25,4 +25,4 @@ Open your account page and choose sign out everywhere. Every phone and computer 
 If you do not use the portal for 12 hours, you are signed out. Even if you use it every day, you are signed out after 7 days. Just sign in again. Your submissions are kept.
 
 ## Who can see my submissions?
-Only you. You see your own submissions and nothing from other vendors. Pip also answers from the help pages only, and it cannot see other vendors or their papers.
+Only you and the procurement team. You see your own submissions and nothing from other vendors. The procurement team sees what you send, because they check it. Pip also answers from the help pages only, and it cannot see other vendors or their papers.

@@ -108,6 +108,11 @@
    "centroid_accuracy": 0.812,
    "centroid_macro_f1": 0.814
   },
+  "near_duplicates": {
+   "loose": 6,
+   "close": 0,
+   "of": 80
+  },
   "train_rows": 1246,
   "held_out_rows": 80,
   "hidden_units": 32,

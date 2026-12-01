@@ -56,3 +56,15 @@ def test_committed_card_reproduces_on_the_test_file():
         right += router.INTENTS[max(range(len(p)), key=lambda i: p[i])] == r["intent"]
     assert len(rows) == card.metrics["held_out_rows"]
     assert round(right / len(rows), 3) == card.metrics["held_out_accuracy"]
+
+
+def test_near_duplicate_figures_are_computed_not_typed():
+    from scripts import train_models
+
+    train = [{"text": "what is a gstin"}, {"text": "how do i upload my bank letter"}]
+    test = [{"text": "what is a gstin?"}, {"text": "how do i upload my bank letters"}, {"text": "tell me a joke"}]
+    assert train_models.near_duplicates(train, test) == {"loose": 2, "close": 2, "of": 3}
+    assert train_models.near_duplicates(train, [{"text": "nothing alike at all here"}]) == {"loose": 0, "close": 0, "of": 1}
+    card = cards.load_card("pet_intent_router")
+    figures = card.metrics["near_duplicates"]
+    assert f"found {figures['loose']} of {figures['of']} test lines" in card.trained_on

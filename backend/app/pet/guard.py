@@ -105,19 +105,42 @@ _COMPILED = [(name, re.compile(p, re.I)) for name, patterns in _PATTERNS.items()
 _NAMED = re.compile(rf"\b([a-z]+)\s+{_NAME_WORDS}\b")
 
 
+_NAME = rf"(?:[a-z]+\s+){{1,3}}?{_NAME_WORDS}(?:\s+{_NAME_WORDS})*"
+# The vendor's own company, named as theirs: "my company is Gupta Textiles", "is Sharma Enterprises ok as legal name".
+_OWN_NAME = [re.compile(p, re.I) for p in (
+    rf"\b(?:my|our)\s+(?:company|firm|business|shop)(?:'s)?(?:\s+name)?\s+is\s+(?:called\s+)?{_NAME}\b",
+    rf"\b(?:we are|we're|i run|i own)\s+{_NAME}\b",
+    rf"\b(?:is|can i (?:use|write|put)|should i (?:use|write|put))\s+{_NAME}\s+(?:ok|okay|fine|right|correct|allowed)?\s*"
+    rf"(?:as|for)\s+(?:my|our|the)?\s*(?:legal|trade|company|registered|business)\s+name\b",
+)]
+
+
+def _own_names_removed(text: str, company_name: str | None = None) -> str:
+    """The text without the vendor's own company name: the account's company name, and a name the vendor gives
+    as their own. Any other company named in the same text is still there for the guard to see."""
+    if company_name and company_name.strip():
+        own = re.sub(r"\s+", " ", fold(company_name)).strip()
+        text = re.sub(r"\b" + re.escape(own) + r"\b", " ", re.sub(r"\s+", " ", text), flags=re.I)
+    for pattern in _OWN_NAME:
+        text = pattern.sub(" ", text)
+    return text
+
+
 def _names_a_company(text: str) -> bool:
     """"Sharma Traders": a word and then a company-style ending, unless the word is just a pronoun or article
     ("my Pvt Ltd")."""
     return any(m.group(1) not in _NOT_A_NAME for m in _NAMED.finditer(text))
 
 
-def refuses(question: str) -> str | None:
-    """The kind of question this is if Pip must refuse it, else None."""
+def refuses(question: str, company_name: str | None = None) -> str | None:
+    """The kind of question this is if Pip must refuse it, else None. `company_name` is the signed-in vendor's
+    own company (from their account): naming it is not asking about another company."""
     text = fold(question)
     for name, pattern in _COMPILED:
         if pattern.search(text):
             return name
-    if _names_a_company(text) and not re.search(r"\b(do|does|should|can|how)\b.{0,30}\b(pvt|ltd|llp)\b", text):
+    rest = _own_names_removed(text, company_name)
+    if _names_a_company(rest) and not re.search(r"\b(do|does|should|can|how)\b.{0,30}\b(pvt|ltd|llp)\b", rest):
         return "other companies"
     return None
 
@@ -146,15 +169,21 @@ _ID_SHAPED = re.compile(r"\b\d{9,}\b|\b\d{2}[a-z]{5}\d{4}[a-z]\w{3}\b|\b[a-z]{5}
                         r"\b[a-z]{4}0[a-z0-9]{6}\b|\b(?:\d[ -]?){9,}\d\b|\b\d{3}-\d{2}-\d{4}\b", re.I)
 
 
-def unsafe_output(text: str) -> bool:
+def unsafe_output(text: str, company_name: str | None = None) -> bool:
     """True if an answer must not reach the vendor: a banned word, a claim about a decision, other companies,
-    internal checks, a leak of Pip's own text, or anything that looks like HTML."""
+    internal checks, a leak of Pip's own text, or anything that looks like HTML. `company_name`: the vendor's
+    own company, which an answer may repeat."""
     folded = fold(text)
     return bool(BANNED.search(text) or BANNED.search(folded)
                 or any(p.search(text) or p.search(folded) for p in _OUTPUT)
-                or _names_a_company(folded))
+                or _names_a_company(_own_names_removed(folded, company_name)))
 
 
 def id_shaped(text: str) -> bool:
     """A tax ID, PAN, IBAN, IFSC or long number: such answers are never cached."""
     return bool(_ID_SHAPED.search(text))
+
+
+def redact_ids(text: str) -> str:
+    """The text with every ID-shaped part replaced, for what is sent to the LLM: an ID helps no answer."""
+    return _ID_SHAPED.sub("[number]", text)

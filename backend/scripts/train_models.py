@@ -364,6 +364,24 @@ def _intent_rows(name: str) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
+NEAR_DUPLICATE_LOOSE, NEAR_DUPLICATE_CLOSE = 0.8, 0.9
+
+
+def near_duplicates(train: list[dict], test: list[dict]) -> dict:
+    """How many test lines look like a training line: each test line's best difflib similarity to any training
+    line (lower case, spaces squeezed). `loose` counts those at 0.8 or more, `close` those above 0.9."""
+    import difflib
+    import re
+
+    def norm(text):
+        return re.sub(r"\s+", " ", text.lower().strip())
+
+    seen = [norm(r["text"]) for r in train]
+    best = [max((difflib.SequenceMatcher(None, norm(r["text"]), b).ratio() for b in seen), default=0.0) for r in test]
+    return {"loose": sum(b >= NEAR_DUPLICATE_LOOSE for b in best), "close": sum(b > NEAR_DUPLICATE_CLOSE for b in best),
+            "of": len(test)}
+
+
 def _macro_f1(truth: list[str], guess: list[str], labels) -> tuple[float, dict]:
     per = {}
     for c in labels:
@@ -431,6 +449,8 @@ def train_pet_router():
     majority_macro, _ = _macro_f1(truth, majority_guess, labels)
 
     live = accuracy >= ROUTER_MIN_ACCURACY and macro >= ROUTER_MIN_MACRO_F1
+    dup = near_duplicates(train, test)
+    close = "none" if not dup["close"] else str(dup["close"])
     cards.save_card(cards.Card(
         name=router.CARD, title="Question router (Pip)", kind="mlp", status="live" if live else "shadow",
         purpose="A small network that reads a vendor's question (English, Hindi in Latin letters, or a mix) and guesses "
@@ -441,8 +461,8 @@ def train_pet_router():
                    "rejects or decides.",
         trained_on=f"{len(train)} hand-written made-up questions, including some that cross topics ({', '.join(f'{c}: {sum(r['intent'] == c for r in train)}' for c in labels)}), "
                    f"tested on {len(test)} questions (10 per intent) written separately, without sight of the training data "
-                   f"or the help pages. A near-duplicate check found 6 of 80 test lines loosely similar to a training line "
-                   f"(none above 0.9 similarity). The test file was never used to choose settings: epochs and "
+                   f"or the help pages. A near-duplicate check found {dup['loose']} of {dup['of']} test lines loosely "
+                   f"similar to a training line ({close} above {NEAR_DUPLICATE_CLOSE} similarity). The test file was never used to choose settings: epochs and "
                    f"weight decay were picked on every 5th training line. Both files are small and made up, so the "
                    f"scores say little about real vendors' wording.",
         metrics={"held_out_accuracy": accuracy, "macro_f1": round(macro, 3), "per_intent_f1": per_intent,
@@ -451,7 +471,7 @@ def train_pet_router():
                               "majority_macro_f1": round(majority_macro, 3),
                               "centroid_accuracy": round(sum(t == g for t, g in zip(truth, centroid_guess)) / len(truth), 3),
                               "centroid_macro_f1": round(centroid_macro, 3)},
-                 "train_rows": len(train), "held_out_rows": len(test), "hidden_units": ROUTER_HIDDEN, "epochs": epochs,
+                 "near_duplicates": dup, "train_rows": len(train), "held_out_rows": len(test), "hidden_units": ROUTER_HIDDEN, "epochs": epochs,
                  "l2": l2, "buckets": router.BUCKETS, "features": "word unigrams, word bigrams, character 3-grams (words padded with spaces)", "bar": {"accuracy": ROUTER_MIN_ACCURACY, "macro_f1": ROUTER_MIN_MACRO_F1}},
         params={**params, "intents": list(labels)}, trained_at=TODAY))
     print(f"pet router ({'live' if live else 'shadow'}): accuracy {accuracy}, macro-F1 {round(macro, 3)}; "
