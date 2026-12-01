@@ -29,6 +29,13 @@ def test_features_are_stable():
     a = router.features("My IBAN keeps failing, why?")
     assert a == router.features("My IBAN keeps failing, why?")
     assert a == router.features("my iban keeps FAILING why")
-    assert all(0 <= int(k) < 512 for k in a)
+    assert all(0 <= int(k) < router.BUCKETS for k in a)
     assert abs(sum(v * v for v in a.values()) - 1.0) < 1e-9
     assert router.features("") == {}
+    assert router.BUCKETS == 2048
+    # character 3-grams: a typo still shares most buckets with the right spelling
+    close = router.features("gst number")
+    typo = router.features("gts number")
+    other = router.features("password reset")
+    dot = lambda a, b: sum(v * b.get(k, 0.0) for k, v in a.items())
+    assert dot(close, typo) > dot(close, other)

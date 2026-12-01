@@ -439,7 +439,7 @@ def train_pet_router():
                 "about Pip itself) are refused.",
         allowed_to="Choose which help page Pip searches first, or send a question to 'other'. Never answers, approves, "
                    "rejects or decides.",
-        trained_on=f"{len(train)} hand-written made-up questions ({', '.join(f'{c}: {sum(r['intent'] == c for r in train)}' for c in labels)}), "
+        trained_on=f"{len(train)} hand-written made-up questions, including some that cross topics ({', '.join(f'{c}: {sum(r['intent'] == c for r in train)}' for c in labels)}), "
                    f"tested on {len(test)} questions (10 per intent) written separately by another person who had not "
                    f"seen the code or the help pages. The test file was never used to choose settings: epochs and "
                    f"weight decay were picked on every 5th training line. Both files are small and made up, so the "
@@ -451,7 +451,7 @@ def train_pet_router():
                               "centroid_accuracy": round(sum(t == g for t, g in zip(truth, centroid_guess)) / len(truth), 3),
                               "centroid_macro_f1": round(centroid_macro, 3)},
                  "train_rows": len(train), "held_out_rows": len(test), "hidden_units": ROUTER_HIDDEN, "epochs": epochs,
-                 "l2": l2, "buckets": router.BUCKETS, "bar": {"accuracy": ROUTER_MIN_ACCURACY, "macro_f1": ROUTER_MIN_MACRO_F1}},
+                 "l2": l2, "buckets": router.BUCKETS, "features": "word unigrams, word bigrams, character 3-grams (words padded with spaces)", "bar": {"accuracy": ROUTER_MIN_ACCURACY, "macro_f1": ROUTER_MIN_MACRO_F1}},
         params={**params, "intents": list(labels)}, trained_at=TODAY))
     print(f"pet router ({'live' if live else 'shadow'}): accuracy {accuracy}, macro-F1 {round(macro, 3)}; "
           f"centroid {round(sum(t == g for t, g in zip(truth, centroid_guess)) / len(truth), 3)}")

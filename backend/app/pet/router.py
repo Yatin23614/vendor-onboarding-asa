@@ -11,15 +11,21 @@ from app.ml.mlp import mlp_predict
 CARD = "pet_intent_router"
 INTENTS = ("company-details", "tax-ids", "bank-details", "documents", "scan-quality", "after-you-send",
            "your-account", "other")
-BUCKETS = 512
+BUCKETS = 2048
 INPUTS = [str(i) for i in range(BUCKETS)]
 
 
 def features(text: str) -> dict[str, float]:
-    """Lowercase word unigrams and bigrams, hashed into 512 buckets, L2-normalised. Keys are sorted."""
+    """Lowercase word unigrams and bigrams plus character 3-grams of each word padded with a space on both
+    sides (" gst " gives " gs", "gst", "st "), hashed into 2048 buckets with crc32 and L2-normalised.
+    Keys are sorted. The 3-grams help with typos and Hindi spelled in Latin letters."""
     words = re.findall(r"\w+", text.lower())
+    grams = words + [f"{a} {b}" for a, b in zip(words, words[1:])]
+    for w in words:
+        padded = f" {w} "
+        grams += ["c:" + padded[i:i + 3] for i in range(len(padded) - 2)]
     counts: dict[str, float] = {}
-    for gram in words + [f"{a} {b}" for a, b in zip(words, words[1:])]:
+    for gram in grams:
         key = str(zlib.crc32(gram.encode("utf-8")) % BUCKETS)
         counts[key] = counts.get(key, 0.0) + 1.0
     norm = sum(v * v for v in counts.values()) ** 0.5
