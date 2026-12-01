@@ -3,15 +3,17 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api.js'
 import PortalChip, { dateOf } from '../../components/PortalStatus.jsx'
+import useContact from '../../components/contact.jsx'
 
-// What the vendor is told, in plain words. The link is the existing "Add your company" form for both documents:
-// a new bank letter for the same account is not a bank change (that is for a different account, and needs two people).
-export function noticeText(n) {
+// What the vendor is told, in plain words. There is no renewal form for the insurance certificate in this phase, so
+// that notice says to email it. A new bank letter goes through the bank-details page (same account, new letter;
+// two people on our team still check it). Neither goes to "Add your company": that would be a duplicate vendor.
+export function noticeText(n, contact) {
   const past = n.days_left < 0
   if (n.kind === 'insurance') {
-    return `Your insurance certificate ${past ? 'expired' : 'expires'} on ${n.due_on}. Send the new one.`
+    return `Your insurance certificate ${past ? 'expired' : 'expires'} on ${n.due_on}. Please email your new certificate${contact ? ` to ${contact}` : ' to the procurement team'}.`
   }
-  return `Your bank letter ${past ? 'was' : 'will be'} more than a year old on ${n.due_on}. Send a recent one.`
+  return `Your bank letter ${past ? 'was' : 'will be'} more than a year old on ${n.due_on}. Send a new bank letter.`
 }
 
 export default function PortalHome() {
@@ -19,6 +21,7 @@ export default function PortalHome() {
   const [error, setError] = useState(null)
   const [canChangeBank, setCanChangeBank] = useState(false)
   const [notices, setNotices] = useState([])
+  const contact = useContact()
 
   useEffect(() => {
     let alive = true
@@ -40,8 +43,8 @@ export default function PortalHome() {
         <ul className="notice-list" aria-label="Documents to renew">
           {notices.map((n) => (
             <li key={n.kind} className="panel expiry-notice">
-              <p>{noticeText(n)}</p>
-              <Link className="button primary" to="/portal/new">Send it</Link>
+              <p>{noticeText(n, contact)}</p>
+              {n.kind === 'bank_letter' && <Link className="button primary" to="/portal/bank-change">Send a new bank letter</Link>}
             </li>
           ))}
         </ul>

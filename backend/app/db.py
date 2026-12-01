@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     threshold INTEGER NOT NULL,        -- days before the due date: 30, 7 or 0
     due_on TEXT NOT NULL,              -- the date the document expires (ISO)
     queued_at TEXT NOT NULL,
-    PRIMARY KEY (vendor_id, kind, threshold)  -- one email per vendor, document and threshold, ever
+    PRIMARY KEY (vendor_id, kind, threshold, due_on)  -- one email per vendor, document, threshold and expiry date
 );
 CREATE TABLE IF NOT EXISTS registry_snapshots (
     id TEXT PRIMARY KEY,               -- sha256 of the list's bytes
@@ -323,6 +323,7 @@ def _connect_sqlite(path: str):
             _add_missing_purpose_column(c, {r[1] for r in c.execute("PRAGMA table_info(llm_calls)")})
             _add_missing_vendor_bank_column(c, {r[1] for r in c.execute("PRAGMA table_info(vendors)")})
             _add_missing_reject_note_column(c, {r[1] for r in c.execute("PRAGMA table_info(bank_changes)")})
+            _widen_reminders_key(c, {r[1] for r in c.execute("PRAGMA table_info(reminders)") if r[5]})
             c.executescript(SQLITE_GUARDS)
             _initialised.add(path)
             _seed_vendor_master(c)
@@ -355,6 +356,11 @@ def _connect_postgres(dsn: str):
                 _add_missing_reject_note_column(c, {r["column_name"] for r in c.execute(
                     "SELECT column_name FROM information_schema.columns "
                     "WHERE table_schema = current_schema() AND table_name = 'bank_changes'").fetchall()})
+                _widen_reminders_key(c, {r["column_name"] for r in c.execute(
+                    "SELECT k.column_name FROM information_schema.table_constraints t "
+                    "JOIN information_schema.key_column_usage k ON k.constraint_name = t.constraint_name "
+                    "AND k.table_schema = t.table_schema WHERE t.table_schema = current_schema() "
+                    "AND t.table_name = 'reminders' AND t.constraint_type = 'PRIMARY KEY'").fetchall()})
                 for statement in PG_GUARDS:
                     c.raw.execute(statement)
                 _seed_vendor_master(c)
@@ -413,6 +419,19 @@ def _add_missing_vendor_bank_column(c, columns: set) -> None:
     NULL: their bank is read from the approved run's submission when needed (bank_changes.vendor_bank)."""
     if "bank" not in columns:
         c.execute("ALTER TABLE vendors ADD COLUMN bank TEXT")
+
+
+def _widen_reminders_key(c, key_columns: set) -> None:
+    """Reminders made before `due_on` was part of the key (both stores): once a document was renewed and its date
+    moved a year on, the old 30/7/0 rows would have silenced the next cycle. The table holds only bookkeeping, so
+    it is rebuilt with the wider key and its rows copied across (nothing already sent is sent again)."""
+    if not key_columns or "due_on" in key_columns:
+        return
+    c.execute("CREATE TABLE reminders_new (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, threshold INTEGER NOT NULL, "
+              "due_on TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (vendor_id, kind, threshold, due_on))")
+    c.execute("INSERT INTO reminders_new SELECT vendor_id, kind, threshold, due_on, queued_at FROM reminders")
+    c.execute("DROP TABLE reminders")
+    c.execute("ALTER TABLE reminders_new RENAME TO reminders")
 
 
 def _add_missing_reject_note_column(c, columns: set) -> None:

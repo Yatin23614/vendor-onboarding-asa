@@ -180,8 +180,8 @@ def test_the_email_has_the_document_the_date_the_link_and_the_contact(vendor, mo
     text = mail["subject"] + "\n" + mail["body"]
     assert "insurance certificate" in text
     assert "2027-06-30" in text
-    assert "https://vendors.example.test/portal" in mail["body"]
-    assert "buyers@example.test" in mail["body"]
+    assert "reply to this email or write to buyers@example.test" in mail["body"]
+    assert "/portal" not in mail["body"]  # no renewal form for insurance: never send the vendor into /portal/new
     assert "Priya" in mail["body"]
     assert not BANNED.search(text), BANNED.search(text).group(0)
     assert "check" not in text.lower()
@@ -192,7 +192,39 @@ def test_the_bank_letter_email_says_what_to_send(vendor):
     [mail] = [dict(r) for r in db.conn().execute("SELECT * FROM outbox WHERE subject LIKE '%bank letter%'")]
     assert "2027-11-03" in mail["subject"] + mail["body"]
     assert "bank letter" in mail["body"]
+    assert "/portal/bank-change" in mail["body"] and "/portal/new" not in mail["body"]
     assert not BANNED.search(mail["subject"] + mail["body"])
+
+
+def test_a_renewed_document_starts_a_new_cycle_of_reminders(vendor):
+    assert reminders.run(days_before(EXPIRY, 30)) == 1
+    assert reminders.run(days_before(EXPIRY, 7)) == 1
+    # The insurance is renewed: the new certificate expires a year later.
+    year_on = datetime.date(2028, 6, 30)
+    run_id = vendor[2]
+    row = db.conn().execute("SELECT id, data FROM events WHERE run_id = ? AND stage = 'documents' AND state = 'done' "
+                            "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
+    data = json.loads(row["data"]) if isinstance(row["data"], str) else row["data"]
+    for e in data["extractions"]:
+        if e["type"] == "insurance_certificate":
+            e["fields"]["expiry_date"] = year_on.isoformat()
+    db.conn().execute("UPDATE events SET data = ? WHERE id = ?", (db.dumps(data), row["id"]))
+    reminders.run(days_before(year_on, 30))  # (the old bank letter is also past due by then: not what is tested)
+    assert len([m for m in insurance_mail() if "2028-06-30" in m["subject"]]) == 1
+    assert reminders.run(days_before(year_on, 30)) == 0
+    assert len(insurance_mail()) == 3
+
+
+def test_an_old_reminders_table_gets_the_wider_key_and_keeps_its_rows():
+    c = db.conn()
+    c.execute("DROP TABLE reminders")
+    c.execute("CREATE TABLE reminders (vendor_id TEXT NOT NULL, kind TEXT NOT NULL, threshold INTEGER NOT NULL, "
+              "due_on TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (vendor_id, kind, threshold))")
+    c.execute("INSERT INTO reminders VALUES ('V-1', 'insurance', 30, '2027-06-30', 'then')")
+    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold"})
+    c.execute("INSERT INTO reminders VALUES ('V-1', 'insurance', 30, '2028-06-30', 'later')")
+    assert c.execute("SELECT COUNT(*) FROM reminders").fetchone()[0] == 2
+    db._widen_reminders_key(c, {"vendor_id", "kind", "threshold", "due_on"})  # already wide: untouched
 
 
 def test_queuing_is_in_the_audit_trail(vendor):

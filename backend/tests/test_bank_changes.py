@@ -604,3 +604,19 @@ def test_a_fix_request_never_gives_the_vendor_a_full_account_number(as_role):
         assert "12345678" not in answer.text, answer.text
     assert detail.json()["status_word"] == "We need something from you", detail.json()
     assert any("•••• 5678" in line for line in detail.json()["requests"]), detail.json()
+
+
+def test_the_same_account_with_a_new_letter_is_a_renewal_and_still_needs_two_people(as_role):
+    """A letter more than a year old is renewed through the bank-change page with the account unchanged."""
+    vendor, vendor_id = approved_vendor(as_role)
+    old_bank = {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank",
+                "bank_country": "IN", "account_number": "50200041873365", "ifsc": "SFHB0000123"}
+    response = request_change(vendor, old_bank)
+    assert response.status_code == 201, response.text
+    row = change_row(response.json()["id"])
+    assert row["status"] == "awaiting_first"  # not blocked as "shared", not applied without two people
+    first, second = staff_user("renew-a@example.test"), staff_user("renew-b@example.test")
+    assert first.post(f"/api/bank-changes/{row['id']}/approve", json={"called_vendor": True, "note": "ok"}).status_code == 200
+    assert second.post(f"/api/bank-changes/{row['id']}/confirm").status_code == 200
+    assert change_row(row["id"])["status"] == "applied"
+    assert vendor_row(vendor_id)["bank_key"] == OLD_KEY

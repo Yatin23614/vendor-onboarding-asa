@@ -6,7 +6,7 @@ approved run's documents; a bank letter sent with an applied bank change replace
 
 One email per (vendor, kind, threshold), with thresholds of 30 days, 7 days and the day itself. A job that
 missed some days sends only the most urgent threshold it has now reached, never a burst. The `reminders` table
-(primary key vendor_id, kind, threshold) is written in the same transaction as the email, and `ON CONFLICT DO
+(primary key vendor_id, kind, threshold, due_on: a renewed document has a new date, so a new cycle) is written in the same transaction as the email, and `ON CONFLICT DO
 NOTHING` decides who queued it, so two runs on the same day, or at the same moment, send one email.
 
 The email says which document, the date, where to sign in and who to contact. It never says why.
@@ -146,9 +146,14 @@ def _email(vendor: dict, item: dict) -> tuple[str, str]:
         line = f"Your bank letter {when}. We need one from the last 12 months."
     contact = (vendor["submission"] or {}).get("contact") or {}
     name = contact.get("name") or "there"
+    if item["kind"] == "insurance":
+        # There is no renewal form for the insurance certificate yet: the vendor sends it by email.
+        how = f"Please send us the new certificate: reply to this email or write to {site.procurement_contact()}."
+    else:
+        how = (f"Send a new bank letter here: {site.public_url()}/portal/bank-change\n\n"
+               f"If you have questions, contact {site.procurement_contact()}.")
     body = (f"Hi {name},\n\n{line} Please send us a new {document} for {vendor['legal_name']} "
-            f"({vendor['vendor_id']}).\n\nSign in to send it: {site.public_url()}/portal\n\n"
-            f"If you have questions, contact {site.procurement_contact()}.\n\nProcurement team")
+            f"({vendor['vendor_id']}).\n\n{how}\n\nProcurement team")
     return subject, body
 
 
@@ -168,7 +173,7 @@ def _queue(vendor: dict, item: dict) -> bool:
         # The primary key decides who queues it: of two runs at the same moment only one inserts a row, and the
         # other leaves with nothing written. Any other database error is a real fault and stops the run.
         claimed = t.execute("INSERT INTO reminders (vendor_id, kind, threshold, due_on, queued_at) VALUES (?,?,?,?,?) "
-                            "ON CONFLICT (vendor_id, kind, threshold) DO NOTHING",
+                            "ON CONFLICT (vendor_id, kind, threshold, due_on) DO NOTHING",
                             (item["vendor_id"], item["kind"], item["threshold"], item["due_on"], db.now())).rowcount
         if claimed != 1:
             return False
