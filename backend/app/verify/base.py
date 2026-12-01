@@ -15,6 +15,7 @@ import httpx
 Outcome = Literal["confirmed", "not_found", "unknown"]
 
 TIMEOUT = 5.0
+SLOT_WAIT = 2.0  # seconds to wait for a free slot before giving up with unknown
 RETRY_PAUSE = 0.5  # seconds before the one retry
 SLOTS = threading.BoundedSemaphore(4)  # at most 4 calls at once in this process
 
@@ -77,4 +78,6 @@ def call_with_retry(fetch, service: str, key: str, client: httpx.Client) -> Verd
             time.sleep(RETRY_PAUSE)
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
             return unknown(service, key, f"unexpected answer ({type(error).__name__})")
+        except Exception as error:  # a verifier must never break a run
+            return unknown(service, key, f"unexpected error ({type(error).__name__})")
     return unknown(service, key, "no answer")

@@ -18,4 +18,6 @@ def fetch(key: str, client: httpx.Client) -> Verdict:
     body = base.get_json(response)
     attributes = body["data"]["attributes"]
     name = attributes["entity"]["legalName"]["name"]
+    if not isinstance(name, str) or not name.strip():
+        return base.unknown("gleif", key, "no legal name in the answer")
     return Verdict("gleif", key, "confirmed", name=name, status=attributes["registration"]["status"])

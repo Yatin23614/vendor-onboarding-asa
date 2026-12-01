@@ -67,12 +67,16 @@ def lookup(service: str, key: str, *, conn=None) -> Verdict:
     hit = _cached(c, service, key)
     if hit:
         return hit
-    with base.SLOTS:
+    if not base.SLOTS.acquire(timeout=base.SLOT_WAIT):  # a slow service must not stall the run
+        return base.unknown(service, key, "busy")
+    try:
         client = base.new_client()
         try:
             v = base.call_with_retry(SERVICES[service].fetch, service, key, client)
         finally:
             client.close()
+    finally:
+        base.SLOTS.release()
     v.checked_at = db.now()
     _remember(v)
     if v.outcome != "unknown":

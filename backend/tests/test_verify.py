@@ -264,8 +264,58 @@ def test_last_outcomes(monkeypatch):
     assert verify.last_outcomes()["ifsc"]["outcome"] == "not_found"
 
 
-def test_at_most_four_calls_at_once():
-    assert base.SLOTS._initial_value == 4
+def test_a_fifth_call_waits_briefly_then_is_unknown(monkeypatch):
+    seen = serve(monkeypatch, reply(body={"BANK": "B", "BRANCH": "R"}))
+    monkeypatch.setattr(base, "SLOT_WAIT", 0.05)
+    for _ in range(4):
+        assert base.SLOTS.acquire(timeout=1)
+    try:
+        v = verify.lookup("ifsc", "HDFC0CAGSBK")
+    finally:
+        for _ in range(4):
+            base.SLOTS.release()
+    assert v.outcome == "unknown" and v.detail["reason"] == "busy" and seen == []
+    assert db.conn().execute("SELECT COUNT(*) AS n FROM verifications").fetchone()["n"] == 0
+    assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "confirmed"  # slots are free again
+
+
+def test_a_slot_is_released_after_a_failure(monkeypatch):
+    def boom(request):
+        raise RuntimeError("odd")
+
+    serve(monkeypatch, boom)
+    for _ in range(6):
+        assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
+
+
+@pytest.mark.parametrize("service,key", [("companies_house", "00000006"),
+                                         ("gleif", "5493001KJTIIGC8Y1R12")])
+def test_timeout_and_429_make_exactly_two_calls(monkeypatch, service, key):
+    def timeout(request):
+        raise httpx.ReadTimeout("slow")
+
+    seen = serve(monkeypatch, timeout)
+    assert verify.lookup(service, key).outcome == "unknown" and len(seen) == 2
+    seen = serve(monkeypatch, reply(429))
+    assert verify.lookup(service, key).outcome == "unknown" and len(seen) == 2
+
+
+def test_vies_empty_body_is_unknown(monkeypatch):
+    serve(monkeypatch, reply(body={}))
+    assert verify.lookup("vies", "DE123456789").outcome == "unknown"
+
+
+def test_vies_valid_and_invalid_user_errors_are_not_failures(monkeypatch):
+    serve(monkeypatch, reply(body={"userError": "VALID", "valid": True, "name": "A GmbH"}))
+    assert verify.lookup("vies", "DE123456789").outcome == "confirmed"
+    serve(monkeypatch, reply(body={"userError": "INVALID", "valid": False}))
+    assert verify.lookup("vies", "DE123456781").outcome == "not_found"
+
+
+def test_gleif_without_a_legal_name_is_unknown(monkeypatch):
+    body = {"data": {"attributes": {"entity": {"legalName": {"name": ""}}, "registration": {"status": "ISSUED"}}}}
+    serve(monkeypatch, reply(body=body))
+    assert verify.lookup("gleif", "5493001KJTIIGC8Y1R12").outcome == "unknown"
 
 
 # ---------------------------------------------------------------- live (skipped unless VO_LIVE_TESTS=1)
