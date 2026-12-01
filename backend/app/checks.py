@@ -273,7 +273,7 @@ def _check_optional_ids(c: Checks, sub: dict, country: str | None):
     if country == "GB" and number and number.strip():
         value, problem = ids.validate_uk_company_number(number)
         if problem:
-            c.fix("company_number_format", "Company number format", f"Company number '{number}' is not in the right format.",
+            c.fix("company_number_format", "Company number format", "The company number given is not in the right format (it should be 8 characters).",
                   "Please check your company number; it should be 8 characters.", problem=problem)
         else:
             c.ok("company_number_format", "Company number format", value=value)
@@ -283,7 +283,7 @@ def _check_optional_ids(c: Checks, sub: dict, country: str | None):
         if problem:
             what = "its last two characters are check digits that don't match" if problem == "checksum" \
                 else "it should be 20 letters and numbers"
-            c.fix("lei_format", "LEI format", f"LEI '{lei}' is not valid ({problem}).",
+            c.fix("lei_format", "LEI format", "The LEI given is not valid (it should be 20 characters with a valid check).",
                   f"Please check your LEI; {what}.", problem=problem)
         else:
             c.ok("lei_format", "LEI format", value=value)

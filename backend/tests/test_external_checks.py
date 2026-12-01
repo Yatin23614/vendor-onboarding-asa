@@ -138,6 +138,28 @@ def test_a_malformed_lei_is_fixable():
     assert row["request"].startswith("Please check your LEI")
 
 
+def test_a_malformed_value_is_not_echoed_in_the_reason_or_evidence():
+    raw = "ZZZ-secret-lei-value"
+    rows = formats({"lei": raw, "registration_number": "NOPE-1234"})
+    assert raw not in json.dumps(rows) and "NOPE-1234" not in json.dumps(rows)
+
+
+@pytest.mark.parametrize("field", ["lei", "registration_number"])
+def test_a_65_character_value_is_a_422_without_the_input(api, as_role, field):
+    client = as_role("reviewer")
+    body = json.dumps({"company": {field: "A" * 65}})
+    response = client.post("/api/runs", data={"submission": body})
+    assert response.status_code == 422
+    assert "AAAAAAAA" not in response.text and "input" not in response.text
+
+
+@pytest.mark.parametrize("field", ["lei", "registration_number"])
+def test_a_64_character_value_still_reaches_the_fixable_row(field):
+    from app.schema import Submission
+
+    Submission(company={field: "A" * 64})
+
+
 def test_good_and_missing_optional_ids():
     rows = formats({"registration_number": "00000006", "lei": "5493001KJTIIGC8Y1R12"})
     assert rows["company_number_format"]["result"] == "passed" and rows["lei_format"]["result"] == "passed"
@@ -243,6 +265,10 @@ def test_the_vendor_message_never_carries_external_text(monkeypatch):
 
 SCENARIOS = sorted(p.name for p in samples.SAMPLES.iterdir() if (p / "submission.json").exists()) \
     if hasattr(samples, "SAMPLES") else []
+
+
+def test_the_scenario_list_is_not_empty():
+    assert len(SCENARIOS) >= 9
 
 
 @pytest.mark.parametrize("name", [n for n in SCENARIOS])

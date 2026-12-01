@@ -92,6 +92,7 @@ function OutsideChecks({ v }) {
         Free official registers (EU VIES, Companies House, GLEIF, the IFSC directory). They only report facts: a miss
         or an outage sends the vendor to a reviewer, it never rejects anyone.
       </p>
+      <div className="runs">
       <table>
         <thead><tr><th>Service</th><th>Last outcome</th><th>When</th></tr></thead>
         <tbody>
@@ -104,6 +105,7 @@ function OutsideChecks({ v }) {
           ))}
         </tbody>
       </table>
+      </div>
     </article>
   )
 }
