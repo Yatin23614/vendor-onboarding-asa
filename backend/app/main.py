@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, db, extract, files, intake, llm, pipeline, portal, risk, run_rows, samples, scan, timing
+from app.pet.api import pet_router
 from app.security import SecurityHeaders
 from app.upload_guard import UploadGuard
 from app.ml import cards, drift, shadow
@@ -48,6 +49,7 @@ async def _already_corrected(_request: Request, _error: pipeline.AlreadyCorrecte
 app.include_router(auth_api.router)
 app.include_router(auth_api.users_router)
 app.include_router(portal.router)
+app.include_router(pet_router)
 
 
 # Compress responses over 1 KB: the interface's JavaScript goes from 259 KB to 82 KB, which halved a

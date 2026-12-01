@@ -13,12 +13,15 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
 # The portal is for vendors only: staff roles are refused, and a vendor is allowed.
 PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),
                  ("POST", "/api/portal/runs/R-X/resubmit")]
+# Pip answers any signed-in account (vendor and staff alike): signed out is 401, a missing CSRF header is 403.
+PET_ROUTES = [("POST", "/api/pet/hint")]
+PET_BODY = {"step": "tax", "form": {}}
 # /api/users is checked in test_users_api.py
 ROLES = ("viewer", "reviewer", "admin")
 BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"}}
 OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo"),
         ("POST", "/api/auth/signup")}
-ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/")
+ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/", "/api/pet/")
 
 
 def _settle():
@@ -66,12 +69,20 @@ def test_portal_routes_are_for_vendors_only(as_role, method, path):
     _settle()
 
 
+@pytest.mark.parametrize("method,path", PET_ROUTES)
+def test_pet_routes_answer_every_signed_in_role(as_role, method, path):
+    for role in ("vendor", *ROLES):
+        response = as_role(role).request(method, path, json=PET_BODY)
+        assert response.status_code == 200, (role, response.text)
+
+
 def test_the_route_list_sees_included_routers():
     operations = set(_api_operations())
     for expected in [("GET", "/api/auth/me"), ("GET", "/api/auth/demo"), ("POST", "/api/users"),
                      ("PATCH", "/api/users/x"), ("POST", "/api/account/password"), ("GET", "/api/me/dashboard"),
                      ("GET", "/api/runs"), ("POST", "/api/runs"), ("POST", "/api/runs/x/resubmit"),
-                     ("POST", "/api/runs/x/resubmit-sample"), ("POST", "/api/runs/sample/x")]:
+                     ("POST", "/api/runs/x/resubmit-sample"), ("POST", "/api/runs/sample/x"),
+                     ("POST", "/api/pet/hint")]:
         assert expected in operations, expected
     assert len(operations) > 30
 

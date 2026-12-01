@@ -1,7 +1,7 @@
 """Trains every learned model and writes its card to backend/models/.
 
     python -m scripts.train_models            (from backend/; all models)
-    python -m scripts.train_models risk       (one model: quality, forgery, names, risk, timing)
+    python -m scripts.train_models risk       (one model: quality, forgery, names, risk, timing, pet)
 
 Each model is scored on data it never saw, and goes live only if it clears the bar written next to
 it below. Otherwise its card says 'shadow' and the process runs without it.
@@ -277,8 +277,79 @@ def train_timing():
     print(f"timing: vendor {vendor_days} days, review {review_days} days")
 
 
+# ------------------------------------------------------------------ Pip's problem spotter
+
+SPOTTER_MIN_AUC = 0.85          # per step, on rows it never saw
+SPOTTER_MAX_BEHIND_LOGISTIC = 0.01  # and no more than this far behind logistic regression on the same numbers
+SPOTTER_HIDDEN, SPOTTER_SEED = 24, 5
+SPOTTER_EPOCH_CHOICES, SPOTTER_VALIDATION = (8, 12), 500  # epochs are chosen on the last 500 training rows, never the test rows
+
+
+def rounded(params: dict, places: int = 5) -> dict:
+    """Weights to 5 places keep the card small. Scores are measured on the rounded weights, as served."""
+    deep = lambda v: [deep(x) for x in v] if isinstance(v, list) and v and isinstance(v[0], list) else (  # noqa: E731
+        [round(x, places) for x in v] if isinstance(v, list) and v and isinstance(v[0], float) else v)
+    return {k: deep(v) for k, v in params.items()}
+
+
+def train_pet_spotter():
+    from app.ml.mlp import fit_mlp, mlp_predict
+    from app.pet import spotter, steps
+    from scripts import pet_data
+
+    train_forms, test_forms = pet_data.spotter_rows(11, 4000), pet_data.spotter_rows(12, 1000)
+    x_train = [{k: v for k, v in steps.all_features(f).items() if v} for f, _ in train_forms]
+    x_test = [steps.all_features(f) for f, _ in test_forms]
+    y_train = [[float(lab[s]) for s in steps.STEPS] for _, lab in train_forms]
+    y_test = [[bool(lab[s]) for s in steps.STEPS] for _, lab in test_forms]
+
+    def fit(rows, epochs):
+        return rounded(fit_mlp(rows, steps.INPUTS, hidden=SPOTTER_HIDDEN, outputs=len(steps.STEPS), head="sigmoid",
+                               epochs=epochs, seed=SPOTTER_SEED))
+
+    rows = list(zip(x_train, y_train))
+    fit_rows, check_rows = rows[:-SPOTTER_VALIDATION], rows[-SPOTTER_VALIDATION:]
+
+    def validation_auc(epochs):
+        p = fit(fit_rows, epochs)
+        scored = [mlp_predict(p, x) for x, _ in check_rows]
+        return sum(auc([s[i] for s in scored], [bool(y[i]) for _, y in check_rows]) for i in range(len(steps.STEPS)))
+
+    epochs = max(SPOTTER_EPOCH_CHOICES, key=lambda e: (validation_auc(e), -e))
+    params = fit(rows, epochs)
+    net = [mlp_predict(params, x) for x in x_test]
+
+    auc_net, auc_logistic, problem_rate = {}, {}, {}
+    for i, step in enumerate(steps.STEPS):
+        weights, bias = fit_logistic([(x, y[i]) for x, y in zip(x_train, y_train)], l2=1.0, epochs=15, seed=0)
+        logistic = [sigmoid(bias + sum(weights.get(k, 0.0) * v for k, v in x.items())) for x in x_test]
+        labels = [y[i] for y in y_test]
+        auc_net[step] = round(auc([p[i] for p in net], labels), 3)
+        auc_logistic[step] = round(auc(logistic, labels), 3)
+        problem_rate[step] = {"train": round(sum(y[i] for y in y_train) / len(y_train), 3),
+                              "test": round(sum(labels) / len(labels), 3)}
+    live = all(auc_net[s] >= SPOTTER_MIN_AUC and auc_net[s] >= auc_logistic[s] - SPOTTER_MAX_BEHIND_LOGISTIC
+               for s in steps.STEPS)
+    cards.save_card(cards.Card(
+        name=spotter.CARD, title="Problem spotter (Pip)", kind="mlp", status="live" if live else "shadow",
+        purpose="The chance that a step of the vendor form will need a correction, from the numbers the form "
+                "rules read from that step. Lets Pip warn a vendor before they send.",
+        allowed_to="Make Pip say a step often needs a second look. Never approves, rejects or decides: the rules "
+                   "decide after sending, and Pip never says why.",
+        trained_on=f"{len(train_forms)} made-up forms (the 9 sample submissions changed at random: a field dropped, "
+                   f"two digits swapped, a wrong check digit, an IBAN from another country, a new account holder, "
+                   f"a free email, a document left out, ...), tested on {len(test_forms)} other forms. The label "
+                   f"is whether the form rules, run on the form alone, find a problem with the step.",
+        metrics={"held_out_auc": auc_net, "logistic_auc": auc_logistic, "worst_step_auc": min(auc_net.values()),
+                 "worst_step_logistic_auc": min(auc_logistic.values()), "problem_rate": problem_rate,
+                 "train_rows": len(train_forms), "held_out_rows": len(test_forms), "hidden_units": SPOTTER_HIDDEN, "epochs": epochs,
+                 "inputs": len(steps.INPUTS)},
+        params={**params, "steps": list(steps.STEPS), "warn_at": 0.5}, trained_at=TODAY))
+    print(f"pet spotter ({'live' if live else 'shadow'}): network {auc_net}; logistic {auc_logistic}")
+
+
 TRAINERS = {"quality": train_quality, "forgery": train_forgery, "names": train_names, "risk": train_risk,
-            "timing": train_timing}
+            "timing": train_timing, "pet": train_pet_spotter}
 
 
 if __name__ == "__main__":
