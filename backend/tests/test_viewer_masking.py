@@ -134,3 +134,18 @@ def test_the_run_page_hides_the_editing_map_from_viewers():
     source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "run" / "StageDetail.jsx").read_text()
     assert "const seesMap = can(user, 'reviewer')" in source
     assert "{scan.ela_map && seesMap && (" in source
+
+
+def test_the_live_stream_masks_a_short_account_number_seen_only_in_an_event(as_role):
+    """Final review M2: the stream masks with the same exact values as get_run, also values that first appear
+    in a new event (a letter's 5-digit account number is too short for the shape-based masking)."""
+    run_id = _india_run(as_role)
+    c = db.conn()
+    last = c.execute("SELECT MAX(id) FROM events WHERE run_id = ?", (run_id,)).fetchone()[0]
+    for stage, data in (("documents", {"letter": {"account_number": "48217"}, "reason": "The letter says 48217."}),
+                        ("complete", None)):
+        c.execute("INSERT INTO events (run_id, at, stage, state, summary, data) VALUES (?, ?, ?, 'done', ?, ?)",
+                  (run_id, db.now(), stage, "account 48217" if data else "done", db.dumps(data) if data else None))
+    viewer = as_role("viewer").get(f"/api/runs/{run_id}/events?after={last}").text
+    assert "48217" not in viewer and "8217" in viewer
+    assert "48217" in as_role("reviewer").get(f"/api/runs/{run_id}/events?after={last}").text

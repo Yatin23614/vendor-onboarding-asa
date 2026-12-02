@@ -273,9 +273,14 @@ def _history(run: dict) -> list[dict]:
 
 @app.get("/api/runs/{run_id}/events")
 async def stream_events(run_id: str, after: int = 0, user: dict = Depends(auth.require_role("viewer"))):
-    secrets = bank_changes.secrets_of((_get_run(run_id)["submission"] or {}).get("bank") or {})
+    # The same exact values as get_run (final review M2): the submission, the result and the events so far, and
+    # each new event's own values below, so a short account number on a letter is masked too.
+    run = _get_run(run_id)
+    known = bank_changes.bank_values([run["submission"], run["result"], [db.loads(r[0]) for r in db.conn().execute(
+        "SELECT data FROM events WHERE run_id = ?", (run_id,)).fetchall()]])
 
     async def gen():
+        nonlocal known
         last = after
         idle = 0
         listener = await asyncio.to_thread(db.Listener, "run_events")
@@ -285,7 +290,9 @@ async def stream_events(run_id: str, after: int = 0, user: dict = Depends(auth.r
                                          (run_id, last)).fetchall()
                 for r in rows:
                     last = r["id"]
-                    payload = _mask_for(user, dict(r, data=db.loads(r["data"])), secrets)
+                    event = dict(r, data=db.loads(r["data"]))
+                    known = known + bank_changes.bank_values(event["data"])
+                    payload = _mask_for(user, event, bank_changes.secrets_of(*known))
                     yield f"id: {r['id']}\ndata: {json.dumps(payload, default=str)}\n\n"
                     if r["stage"] in ("complete", "error"):
                         return
