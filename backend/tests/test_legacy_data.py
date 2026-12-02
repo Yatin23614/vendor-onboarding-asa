@@ -114,6 +114,33 @@ def test_an_old_bank_change_opens_for_staff(legacy, staff):
     assert detail.json()["checks"]
 
 
+def test_an_old_pending_bank_change_cannot_be_approved_or_applied_but_can_be_rejected(legacy, staff):
+    """Review M2, decided in ADR-0009 §6: old records cannot change, so an open request made for a UK vendor
+    before the change is refused at both steps. Rejecting stays open (it never moves money)."""
+    from app import bank_changes
+
+    change = IDS["uk_change"]
+    before = db.conn().execute("SELECT bank_key FROM vendors WHERE id = ?", (FIXTURE["vendors"][0]["id"],)).fetchone()
+    assert before[0] == FIXTURE["vendors"][0]["bank_key"]
+    approve = staff.post(f"/api/bank-changes/{change}/approve",
+                         json={"called_vendor": True, "note": "Called the number on file."})
+    assert approve.status_code == 409 and approve.json()["detail"] == bank_changes.OUTSIDE_INDIA_STAFF
+    status = lambda: db.conn().execute("SELECT status FROM bank_changes WHERE id = ?", (change,)).fetchone()[0]
+    assert status() == "awaiting_first"
+
+    other = db.conn().execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()[0]
+    db.conn().execute("UPDATE bank_changes SET status = 'awaiting_second', first_by = ? WHERE id = ?", (other, change))
+    confirm = staff.post(f"/api/bank-changes/{change}/confirm")
+    assert confirm.status_code == 409 and confirm.json()["detail"] == bank_changes.OUTSIDE_INDIA_STAFF
+    assert status() == "awaiting_second"
+    vendor_key = db.conn().execute("SELECT bank_key FROM vendors WHERE id = ?", (FIXTURE["vendors"][0]["id"],))
+    assert vendor_key.fetchone()[0] == FIXTURE["vendors"][0]["bank_key"]  # the old bank stays in use
+
+    rejected = staff.post(f"/api/bank-changes/{change}/reject", json={"note": "Vendor is outside India now."})
+    assert rejected.status_code == 200, rejected.text
+    assert status() == "rejected"
+
+
 @pytest.mark.real_auth
 def test_an_old_vendor_still_sees_its_runs_and_bank_change(legacy):
     vendor = vendor_client("legacy-uk@example.test")
