@@ -40,8 +40,8 @@ The two `-e` settings turn on the demo accounts over plain http, as in the Compo
 
 Procurement staff sign in with one of three roles, and each role can do everything the one before it can. Vendors are a fourth, separate kind of account (see "Vendors and Pip" below):
 
-- **Viewer:** reads everything (dashboard, runs, documents, models). Changes nothing.
-- **Reviewer:** also submits vendors, sends corrections, and approves or rejects runs waiting on review.
+- **Viewer:** reads everything (dashboard, runs, documents, models). Changes nothing. Bank account numbers show only their last 4 digits, and bank letters and the editing (ELA) map are for reviewers: the map is a crop of the scan, which on a bank letter is the account number, so it is reviewer-only for every document.
+- **Reviewer:** also submits vendors, sends corrections, and approves or rejects runs waiting on review. Approving needs a second person when the reviewer sent the run themselves (the staff form) or changed its bank or contact details in a correction: they can still reject it, and someone else approves. Built-in sample runs are exempt, so the demo works with one reviewer.
 - **Admin:** also adds and manages users and verifies the audit trail.
 - **Vendor:** signs up on their own and sees only their own submissions.
 
