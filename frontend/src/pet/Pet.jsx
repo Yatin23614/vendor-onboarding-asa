@@ -121,7 +121,8 @@ export default function Pet({ step, intro, payload }) {
         </section>
       )}
       {narrow ? (
-        <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>
+        // While the chat is open the hint is its first log item, which is announced already: one region only.
+        !open && <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>
       ) : (
         <div className="pet-speech">
           <p className="pet-bubble" aria-live="polite" aria-atomic="true">{say}</p>

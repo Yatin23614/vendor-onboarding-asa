@@ -165,3 +165,11 @@ def test_the_interface_tidies_a_phone_like_the_server():
     out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
                          check=True).stdout
     assert json.loads(out) == [tidy_phone(v) for v in values]
+
+
+def test_pips_hint_is_announced_once_on_phones_while_the_chat_is_open():
+    """Final review M7: with the chat open the hint is the log's first item; the sr-only live region is rendered
+    only while the chat is closed (rendered conditionally, not blanked, so closing does not re-announce it)."""
+    pet = (SRC / "pet" / "Pet.jsx").read_text()
+    assert '!open && <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>' in pet
+    assert '{narrow && say && <li className="pet-say">{say}</li>}' in pet
