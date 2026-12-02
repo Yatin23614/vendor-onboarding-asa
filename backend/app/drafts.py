@@ -43,8 +43,9 @@ def clean(data) -> dict:
     if len(db.dumps(data).encode()) > MAX_BYTES:
         raise HTTPException(413, TOO_LARGE)
     try:
-        return Submission.model_validate({k: v for k, v in data.items() if k != "documents"}).model_dump(
-            exclude={"documents"})
+        # No documents, and no review requests: they belong to files, which drafts never hold.
+        kept = {k: v for k, v in data.items() if k not in ("documents", "document_reviews")}
+        return Submission.model_validate(kept).model_dump(exclude={"documents", "document_reviews"})
     except ValidationError as error:
         raise HTTPException(422, intake.safe_errors(error.errors(include_url=False, include_input=False,
                                                                  include_context=False)))

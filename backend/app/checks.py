@@ -234,7 +234,21 @@ def check_documents(ctx: Ctx) -> list[dict]:
             c.ok(f"doc_type:{doc_type}", f"{label} is the right document", method=ext["method"])
         if ext.get("scan"):
             _check_scan(c, doc_type, doc, ext)
+    _check_review_requests(c, ctx)
     return c.items
+
+
+def _check_review_requests(c: Checks, ctx: Ctx):
+    """A document the vendor asked a person to look at (ADR-0008) goes to a reviewer: a review row, never a
+    blocker, and never in place of any other check (they all ran above, on the file itself)."""
+    for doc_type, request in sorted((ctx.sub.get("document_reviews") or {}).items()):
+        if doc_type not in ctx.docs or not isinstance(request, dict) or request.get("review_requested") is not True:
+            continue
+        label = DOC_LABELS.get(doc_type, doc_type)
+        note = request.get("note")
+        c.review(f"vendor_asked_review:{doc_type}", f"{label}: vendor asked for a person to check it",
+                 "The vendor asked for a person to look at this document when they sent it. "
+                 + (f"Their note: \"{note}\"" if note else "They left no note."), note=note)
 
 
 def _too_poor_to_read(ext: dict) -> bool:

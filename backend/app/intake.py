@@ -94,5 +94,10 @@ async def new_run(request: Request, *, actor: str, owner_user_id: int | None = N
 async def correction(request: Request, parent: dict, *, actor: str) -> str:
     """A correction to `parent`: the new run keeps the parent's owner (create_run copies it)."""
     patch, files = await read_files(request)
-    merged = pipeline.merge(parent["submission"], {k: v for k, v in patch.items() if k != "documents"})
+    base = dict(parent["submission"])
+    # A review request belongs to a file: a slot with a new file drops the old request unless the patch asks again.
+    reviews = base.get("document_reviews")
+    if isinstance(reviews, dict):
+        base["document_reviews"] = {k: v for k, v in reviews.items() if k not in files}
+    merged = pipeline.merge(base, {k: v for k, v in patch.items() if k != "documents"})
     return pipeline.create_run(submission(merged), files, source="resubmission", parent=parent, actor=actor)
