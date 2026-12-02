@@ -1,13 +1,13 @@
 /* ADR-0004: Liquid Glass structure. Two layers with strict jobs:
    - content (solid surfaces): everything a person reads, such as checks, tables and the verdict;
    - controls (glass, few and small): the floating nav, the stage rail, the live-progress pill.
-   Glass sits over a soft colour field, so it has something to bend. It never sits on other glass. */
+   The page is one calm colour (--bg) with a single soft glow of the accent hue at the top (--bg-glow), fading to
+   nothing: glass has light to bend at the top and content to bend once scrolled. It never sits on other glass. */
 
 :root {
   color-scheme: light;
-  --field-a: #e7edf7;
-  --field-b: #f4eef6;
-  --field-c: #e6f3ef;
+  --bg: #f4f6fa;
+  --bg-glow: #e3ebf9;
 
   --surface: #ffffff;
   --surface-2: #f5f7fb;
@@ -59,9 +59,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --field-a: #0d1220;
-    --field-b: #161327;
-    --field-c: #0d1c1b;
+    --bg: #0f1219;
+    --bg-glow: #182239;
     --surface: #1a1f2c;
     --surface-2: #222838;
     --ink: #f2f4f7;
@@ -93,12 +92,13 @@
 }
 
 * { box-sizing: border-box; }
-html { min-height: 100%; }
-body { margin: 0; min-height: 100vh; background: var(--field-a); }
-/* The colour field the glass bends: fixed to the viewport, behind everything. */
+html { min-height: 100%; background: var(--bg); }
+body { margin: 0; min-height: 100vh; background: var(--bg); }
+/* The page atmosphere: one soft glow of the accent hue at the top, fixed to the viewport and fading to --bg, so
+   there is no edge anywhere. No pattern, nothing under text that costs contrast (contrast.py checks both ends). */
 body::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background-image: linear-gradient(160deg, var(--field-a), var(--field-b) 55%, var(--field-c));
+  background-image: radial-gradient(120% 70% at 50% -12%, var(--bg-glow), transparent 72%);
 }
 h1, h2, h3 { line-height: 1.2; margin: 0; }
 /* One type scale: 32 / 20 / 16 / 15 (body) / 13 (small). */
