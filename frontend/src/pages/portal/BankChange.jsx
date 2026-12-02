@@ -20,7 +20,7 @@ const LINE = {
   'Not changed': 'We did not change your bank details. Payments keep going to the account we already hold.',
 }
 const WAITING = ['Received', 'Being checked']
-const OPTIONAL = ['bank_name', 'swift']
+const OPTIONAL = ['bank_name']
 
 const Chip = ({ word }) => <span className={`chip chip-${TONE[word] || 'running'}`}>{word}</span>
 
@@ -64,8 +64,8 @@ export default function BankChange() {
 
   useEffect(() => { if (focusTick) heading.current?.focus() }, [focusTick])
 
-  const country = record?.country
-  const required = (key) => !OPTIONAL.includes(key) && !(country === 'GB' && key === 'iban')
+  const required = (key) => !OPTIONAL.includes(key)
+  const bankKeys = ['account_holder', 'bank_name', ...BANK_FIELDS.map(([k]) => k)]
   const bind = (key) => ({
     value: form[key] ?? '', error: errors[key], required: required(key),
     onChange: (e) => { setForm((f) => ({ ...f, [key]: e.target.value })); setErrors((x) => { const n = { ...x }; delete n[key]; return n }) },
@@ -75,18 +75,17 @@ export default function BankChange() {
     e.preventDefault()
     setSendError(null)
     const found = {}
-    const keys = ['account_holder', ...BANK_FIELDS[country].map(([k]) => k)].filter(required)
-    for (const key of keys) if (!(form[key] || '').trim()) found[key] = 'Required'
+    for (const key of bankKeys.filter(required)) if (!(form[key] || '').trim()) found[key] = 'Required'
     if (!letter) found.bank_letter = 'Attach the bank letter (PDF).'
     setErrors(found)
     if (Object.keys(found).length) {
-      const first = ['account_holder', 'bank_name', ...BANK_FIELDS[country].map(([k]) => k), 'bank_letter'].find((k) => found[k])
+      const first = [...bankKeys, 'bank_letter'].find((k) => found[k])
       summary.current?.focus()
       document.getElementById(`f-${first}`)?.focus()
       return
     }
-    const bank = { bank_country: country }
-    for (const key of ['account_holder', 'bank_name', ...BANK_FIELDS[country].map(([k]) => k)]) {
+    const bank = {}
+    for (const key of bankKeys) {
       const value = (form[key] || '').trim()
       if (value) bank[key] = value
     }
@@ -142,7 +141,9 @@ export default function BankChange() {
     )
   }
 
-  const canAsk = !current || !WAITING.includes(word)
+  // A vendor record made before the app became India-only (ADR-0009): its bank can't be changed here.
+  const outsideIndia = record.country && record.country !== 'IN'
+  const canAsk = !outsideIndia && (!current || !WAITING.includes(word))
   const older = list.slice(1)
   const fieldProblem = Object.keys(errors).length > 0
   return (
@@ -166,6 +167,14 @@ export default function BankChange() {
         </section>
       )}
 
+      {outsideIndia && (
+        <section className="panel notice">
+          <p className="lede">Your company is registered outside India, so its bank details can't be changed here.
+            Please write to the procurement team.</p>
+          <ContactLine email={contact} />
+        </section>
+      )}
+
       {canAsk && (
         <form className="panel bank-form" onSubmit={send} noValidate aria-labelledby="bank-form-title">
           <h2 id="bank-form-title">{current ? 'Ask for a different change' : 'Your new bank account'}</h2>
@@ -176,7 +185,7 @@ export default function BankChange() {
             </p>
           )}
           <div className="bank-fields">
-            <BankFields country={country} bind={bind} />
+            <BankFields bind={bind} />
             <FileField name="bank_letter" label="Bank letter (PDF)" note="From your new bank, on the account above."
                        error={letterError || errors.bank_letter} chosen={letter?.name} onChange={chooseLetter}
                        onRemove={() => { setLetter(null); const el = document.getElementById('f-bank_letter'); if (el) el.value = '' }} />

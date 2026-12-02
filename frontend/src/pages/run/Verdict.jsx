@@ -111,7 +111,7 @@ function VendorFix({ run }) {
     const patch = {}
     if (v('tax_id')) patch.tax = { tax_id: v('tax_id') }
     const bank = {}
-    for (const k of ['account_holder', 'account_number', 'iban']) if (v(k)) bank[k] = v(k)
+    for (const k of ['account_holder', 'account_number', 'ifsc']) if (v(k)) bank[k] = v(k)
     if (Object.keys(bank).length) patch.bank = bank
     if (v('phone')) patch.contact = { phone: v('phone') }
     const body = new FormData()
@@ -135,10 +135,10 @@ function VendorFix({ run }) {
       {open && (
         <form className="form compact-form" onSubmit={upload}>
           <p className="muted small">Only fill in what changed. Everything else carries over from this attempt.</p>
-          <label><span>Corrected tax ID</span><input name="tax_id" /></label>
+          <label><span>Corrected GSTIN</span><input name="tax_id" /></label>
           <label><span>Account holder</span><input name="account_holder" /></label>
           <label><span>Account number</span><input name="account_number" /></label>
-          <label><span>IBAN</span><input name="iban" /></label>
+          <label><span>IFSC code</span><input name="ifsc" /></label>
           <label><span>Contact phone</span><input name="phone" type="tel" maxLength={40} aria-describedby="fix-phone-hint" /></label>
           <p className="muted small wide" id="fix-phone-hint">Phone: {PHONE_HINT} If you change the bank or contact details, someone else must approve the run.</p>
           {Object.entries(DOC_LABELS).map(([k, label]) => (
@@ -185,7 +185,7 @@ function ReviewForm({ run, onDone }) {
       <label className="wide">
         <span>What did you check?</span>
         <textarea ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Read the scanned bank letter; IBAN and holder match the form." />
+                  placeholder="e.g. Read the scanned bank letter; account number and holder match the form." />
       </label>
       {changedByMe && (
         <p className="small" id="review-self">You sent this submission, or changed its bank or contact details in a correction, so someone else must approve this run. You can still reject it.</p>

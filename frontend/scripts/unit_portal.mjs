@@ -15,30 +15,37 @@ check('429 without a JSON body is plain', /sent a lot today/.test(await message(
 check('the server text wins when there is one', (await message(answer(413, { detail: 'This upload is too large.' }))) === 'This upload is too large.')
 check('other statuses keep the generic text', (await message(answer(500, null, false))) === 'Request failed (500)')
 
-const patch = buildPatch({ 'company.legal_name': ' Acme Ltd ', 'company.address.city': 'Pune', 'bank.iban': '', '.category': 'goods', '.annual_spend_usd': '1200' })
+const patch = buildPatch({ 'company.legal_name': ' Acme Ltd ', 'company.address.city': 'Pune', 'bank.ifsc': '', '.category': 'goods', '.annual_spend_usd': '1200' })
 check('patch holds only filled fields, nested', JSON.stringify(patch) === JSON.stringify({ company: { legal_name: 'Acme Ltd', address: { city: 'Pune' } }, category: 'goods', annual_spend_usd: 1200 }), JSON.stringify(patch))
 check('an empty correction is an empty patch', Object.keys(buildPatch({})).length === 0)
 check('Pip knows the thinking mood the server gives fallback answers', MOODS.includes('thinking'))
 
 // Format hints (walkthrough 2): the values that used to reach "Check and send" now get a hint; good ones don't.
 const typos = { tax_id: 'BADTAX', pan: '123', account_number: 'abc', ifsc: 'xx', email: 'not-an-email', phone: 'abc-phone' }
-for (const [key, value] of Object.entries(typos)) check(`a hint for ${key} "${value}"`, !!formatProblem(key, value, 'IN'))
+for (const [key, value] of Object.entries(typos)) check(`a hint for ${key} "${value}"`, !!formatProblem(key, value))
 const good = { tax_id: '27AAPCB1234F1ZU', pan: 'AAPCB1234F', account_number: '123456789', ifsc: 'SFHB0001234', email: 'a@b.example', phone: '+91 98200 11223' }
-check('no hint for good values', Object.keys(formatProblems(Object.keys(good), { ...good, country: 'IN' })).length === 0,
-  JSON.stringify(formatProblems(Object.keys(good), { ...good, country: 'IN' })))
-check('an empty value is left to Required', formatProblem('tax_id', '  ', 'IN') === null)
-check('a German VAT ID typed for India says so', /from Germany/.test(formatProblem('tax_id', 'DE136695976', 'IN') || ''), formatProblem('tax_id', 'DE136695976', 'IN'))
-// The correction form (walkthrough 13): the server's asked_fields paths name real slots, and hints follow the country.
+check('no hint for good values', Object.keys(formatProblems(Object.keys(good), good)).length === 0,
+  JSON.stringify(formatProblems(Object.keys(good), good)))
+check('an empty value is left to Required', formatProblem('tax_id', '  ') === null)
+check('a PAN typed as the GSTIN says so', /your PAN, not your GSTIN/.test(formatProblem('tax_id', 'AAPCB1234F') || ''), formatProblem('tax_id', 'AAPCB1234F'))
+check('a CIN typed as the GSTIN says so', /\(CIN\), not your GSTIN/.test(formatProblem('tax_id', 'U63030MH2019PTC324519') || ''))
+check('a foreign VAT number is just not a GSTIN', /This GSTIN/.test(formatProblem('tax_id', 'DE136695976') || ''))
+check('an account number must be 9 to 18 digits', /9 to 18 digits/.test(formatProblem('account_number', '12345678') || '')
+  && formatProblem('account_number', '123456789012345678') === null && !!formatProblem('account_number', '1234567890123456789'))
+check('no IBAN, sort code or routing rule is left', ['iban', 'sort_code', 'routing_number', 'registration_number']
+  .every((k) => formatProblem(k, 'anything') === null))
+// The correction form (walkthrough 13): the server's asked_fields paths name real slots, with the first form's hints.
 check('asked paths become form slots', slotOfPath('tax.tax_id') === 'tax.tax_id' && slotOfPath('category') === '.category'
   && slotOfPath('company.address.state') === 'company.address.state')
 const slots = new Set(FIELDS.map(([g, k]) => slot(g, k)))
 check('every slot of a path is a field', ['tax.tax_id', 'category', 'annual_spend_usd', 'bank.account_holder'].every((p) => slots.has(slotOfPath(p))))
-check('a GSTIN typo gets a hint when the country is India', /GSTIN/.test(correctionHint('tax', 'tax_id', '27AAPCB1234F1ZX', 'IN') || ''))
-check('no tax ID hint without the country', correctionHint('tax', 'tax_id', '27AAPCB1234F1ZX', null) === null)
-check('an IFSC typo gets a hint even without the country', !!correctionHint('bank', 'ifsc', 'xx', null))
-check('a bad email gets a hint', !!correctionHint('contact', 'email', 'not-an-email', 'GB'))
-check('no hint for a field with no format', correctionHint('company', 'city', '!!', 'IN') === null)
-check('no hint for an empty value', correctionHint('tax', 'pan', '', 'IN') === null)
+check('a GSTIN typo gets a hint', /GSTIN/.test(correctionHint('tax', 'tax_id', '27AAPCB1234F1ZX') || ''))
+check('an IFSC typo gets a hint', !!correctionHint('bank', 'ifsc', 'xx'))
+check('a bad email gets a hint', !!correctionHint('contact', 'email', 'not-an-email'))
+check('no hint for a field with no format', correctionHint('company', 'city', '!!') === null)
+check('no hint for an empty value', correctionHint('tax', 'pan', '') === null)
+check('the correction form has only Indian bank fields', !slots.has('bank.iban') && !slots.has('bank.sort_code')
+  && !slots.has('bank.routing_number') && !slots.has('bank.swift') && slots.has('bank.ifsc'))
 
 // The live document check (ADR-0008): only a well-formed answer counts; anything else is a quiet "couldn't check".
 check('a good answer is kept', JSON.stringify(readAnswer({ status: 'ok', reasons: [] })) === JSON.stringify({ state: 'done', status: 'ok', reasons: [] }))

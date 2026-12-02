@@ -79,7 +79,7 @@ let runId
     data: { email: 'reviewer@example.test', password: 'demo-password-reviewer' },
   })
   const { csrf } = await login.json()
-  const made = await context.request.post(`${BASE}/api/runs/sample/02_happy_germany_scanned`, {
+  const made = await context.request.post(`${BASE}/api/runs/sample/02_happy_india_scanned`, {
     headers: { 'X-CSRF-Token': csrf },
   })
   runId = (await made.json()).run_id
@@ -98,7 +98,7 @@ check('made a run to look at', !!runId)
   await page.waitForURL(`${BASE}/runs/${runId}`)
   check('viewer returns to the run', page.url() === `${BASE}/runs/${runId}`)
 
-  // the outside checks: a sample run is never sent out, so the DE sample's VAT ID gives a skipped external:vies row
+  // the outside checks: a sample run is never sent out, so the sample's IFSC gives a skipped external:ifsc row
   let detail
   for (let i = 0; i < 60; i++) {  // the run is still going when it is made in the background
     detail = await (await context.request.get(`${BASE}/api/runs/${runId}`)).json()
@@ -106,7 +106,7 @@ check('made a run to look at', !!runId)
     await page.waitForTimeout(500)
   }
   const externalRow = (detail.result?.checks || []).find((c) => c.id.startsWith('external:'))
-  check('a staff run shows an external: check row', externalRow?.id === 'external:vies' && externalRow.stage === 'risk', JSON.stringify(externalRow))
+  check('a staff run shows an external: check row', externalRow?.id === 'external:ifsc' && externalRow.stage === 'risk', JSON.stringify(externalRow))
   check('a sample run skips the outside checks with a plain reason',
     externalRow?.result === 'skipped' && externalRow?.reason === 'Sample data — not checked against outside services.', JSON.stringify(externalRow))
   allow(403, /^\/api\/verifiers$/)
@@ -183,7 +183,8 @@ check('made a run to look at', !!runId)
   check('admin opens /users', true)
   await page.goto(`${BASE}/models`)
   await page.getByRole('heading', { name: 'Outside checks' }).waitFor()
-  check('admin sees the Outside checks table on Models', (await page.getByRole('cell', { name: 'EU VIES' }).count()) === 1)
+  check('admin sees the Outside checks table on Models', (await page.getByRole('cell', { name: 'IFSC directory' }).count()) === 1
+    && (await page.getByRole('cell', { name: 'EU VIES' }).count()) === 0 && (await page.getByRole('cell', { name: 'Companies House' }).count()) === 0)
   await page.goto(`${BASE}/users`)
   await page.getByRole('heading', { name: 'Users' }).waitFor()
   await page.getByRole('button', { name: /Admin|admin/ }).first().click()
@@ -405,20 +406,18 @@ async function clearOfPip(page, selectors, which = 'all') {
       await f('Legal company name', sub.company.legal_name)
       await f('Trade name (if different)', sub.company.trade_name)
       await page.getByLabel('Type of business').selectOption(sub.company.entity_type)
-      await page.getByLabel('Country of registration').selectOption(sub.company.country)
       await f('Registered address', sub.company.address.line1)
       await f('City', sub.company.address.city)
       await f('State / region', sub.company.address.state)
       await f('Postal code', sub.company.address.postal_code)
     } else if (step === 'tax') {
-      await page.getByLabel(L({ IN: 'GSTIN', GB: 'UK VAT number', DE: 'USt-IdNr. (VAT ID)', US: 'EIN' }[sub.company.country])).fill(sub.tax.tax_id)
+      await page.getByLabel(L('GSTIN')).fill(sub.tax.tax_id)
       if (sub.tax.pan) await f('PAN', sub.tax.pan)
     } else if (step === 'bank') {
       await f('Account holder name', sub.bank.account_holder)
       await f('Bank name', sub.bank.bank_name)
       await f('Account number', sub.bank.account_number)
       await f('IFSC code', sub.bank.ifsc)
-      await f('Sort code', sub.bank.sort_code)
     } else if (step === 'contact') {
       await f('Contact person', sub.contact.name)
       await f('Contact email', sub.contact.email)
@@ -757,7 +756,8 @@ async function clearOfPip(page, selectors, which = 'all') {
     for (const label of ['Account holder name', 'Bank name', 'Account number', 'IFSC code', 'Bank letter (PDF)']) {
       if ((await page.getByLabel(L(label)).count()) !== 1) check(`the bank change form has ${label}`, false)
     }
-    check('the form takes the vendor country (India: IFSC, no sort code)', (await page.getByLabel(L('Sort code')).count()) === 0)
+    check('the form has only Indian bank fields (IFSC, no sort code or IBAN)',
+      (await page.getByLabel(L('Sort code')).count()) === 0 && (await page.getByLabel(L('IBAN')).count()) === 0)
     await page.setViewportSize({ width: 380, height: 900 })
     check('no horizontal scroll at 380px on the bank change form', (await overflow(page)) <= 0, String(await overflow(page)))
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-change-form-380.png`, fullPage: true })
@@ -920,10 +920,12 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('a field we did not ask about is not marked', (await page.getByLabel(L('City')).getAttribute('aria-invalid')) === null)
   await page.locator('.asked-summary').getByRole('button', { name: 'Account holder name' }).click()
   check('the list above the form moves focus to the field', await holder.evaluate((el) => el === document.activeElement))
-  await page.getByLabel(L('Sort code')).fill('12-AB')
+  await page.getByLabel(L('IFSC code')).fill('ASCB1')
   await page.getByLabel(L('City')).focus()
-  check('the correction form gives the same format hint as the first form', await page.getByText('It is 6 digits, like 20-00-00.').count() > 0)
-  await page.getByLabel(L('Sort code')).fill('')
+  check('the correction form gives the same format hint as the first form', await page.getByText('It is 11 characters, like SFHB0001234.').count() > 0)
+  check('the correction form has no foreign bank fields', (await page.getByLabel(L('Sort code')).count()) === 0
+    && (await page.getByLabel(L('IBAN')).count()) === 0 && (await page.getByLabel('Country of registration').count()) === 0)
+  await page.getByLabel(L('IFSC code')).fill('')
   await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
   await page.getByRole('button', { name: 'Send the correction' }).click()
   await page.getByText('One of the files cannot be sent').waitFor()
@@ -933,8 +935,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByLabel(L('Account holder name')).fill(fix.bank.account_holder)
   await page.getByLabel(L('Bank name')).fill(fix.bank.bank_name)
   await page.getByLabel(L('Account number')).fill(fix.bank.account_number)
-  await page.getByLabel(L('Sort code')).fill(fix.bank.sort_code)
-  await page.getByLabel(L('IBAN')).fill(fix.bank.iban)
+  await page.getByLabel(L('IFSC code')).fill(fix.bank.ifsc)
   await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(SAMPLES, '03_edge_personal_bank_account', fix.documents.bank_letter))
   await page.getByRole('button', { name: 'Send the correction' }).click()
   await page.waitForFunction((old) => location.href !== old && /\/portal\/runs\//.test(location.href), edgeUrl)

@@ -101,6 +101,7 @@ export const api = {
     }),
 }
 
+// New vendors are Indian (ADR-0009); the other names are for showing runs and vendors stored before that.
 export const COUNTRIES = { IN: 'India', US: 'United States', GB: 'United Kingdom', DE: 'Germany' }
 
 export const DOC_LABELS = {

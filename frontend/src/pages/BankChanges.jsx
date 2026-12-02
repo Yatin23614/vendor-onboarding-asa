@@ -88,6 +88,9 @@ export default function BankChanges() {
   )
 }
 
+// Requests made before the app became India-only (ADR-0009) may hold these; they are shown as stored.
+const OLD_LABELS = { routing_number: 'ABA routing number', sort_code: 'Sort code', iban: 'IBAN', swift: 'BIC / SWIFT' }
+
 function BankBlock({ title, bank }) {
   const country = bank?.bank_country
   const keys = ['account_holder', 'bank_name', 'account_number', 'ifsc', 'routing_number', 'sort_code', 'iban', 'swift']
@@ -96,7 +99,7 @@ function BankBlock({ title, bank }) {
       <h3>{title}</h3>
       {bank ? (
         <dl className="facts compact">
-          {keys.filter((k) => bank[k]).map((k) => <Fact key={k} k={labelOf(k, country)} v={bank[k]} />)}
+          {keys.filter((k) => bank[k]).map((k) => <Fact key={k} k={OLD_LABELS[k] || labelOf(k)} v={bank[k]} />)}
           {country && <Fact k="Country" v={COUNTRIES[country] || country} />}
         </dl>
       ) : <p className="muted small">Not shown: these details are now the ones in use.</p>}

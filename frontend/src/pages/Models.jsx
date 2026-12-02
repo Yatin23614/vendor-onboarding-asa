@@ -95,7 +95,7 @@ function OutsideChecks({ v }) {
         <span className={`status status-${v.mode === 'off' ? 'off' : 'live'}`}>{v.mode === 'off' ? 'Off' : v.mode === 'fake' ? 'Test answers' : 'On'}</span>
       </header>
       <p>
-        Free official registers (EU VIES, Companies House, GLEIF, the IFSC directory). They only report facts: a miss
+        Free official registers (GLEIF for the optional LEI, and the IFSC directory). They only report facts: a miss
         or an outage sends the vendor to a reviewer, it never rejects anyone.
       </p>
       <div className="runs">
