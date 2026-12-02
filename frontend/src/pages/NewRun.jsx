@@ -76,7 +76,6 @@ function Sample({ s, busy, onRun }) {
 }
 
 export function OwnForm({ onDone }) {
-  const [country, setCountry] = useState('IN')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
 
@@ -84,7 +83,7 @@ export function OwnForm({ onDone }) {
     event.preventDefault()
     const f = new FormData(event.currentTarget)
     const v = (k) => (f.get(k) || '').toString().trim() || null
-    const body = buildBody(buildSubmission(v, country), (docType) => f.get(docType))
+    const body = buildBody(buildSubmission(v), (docType) => f.get(docType))
     setSending(true)
     setError(null)
     try {
@@ -103,15 +102,15 @@ export function OwnForm({ onDone }) {
       </p>
       <fieldset>
         <legend>Company</legend>
-        <CompanyFields country={country} setCountry={setCountry} />
+        <CompanyFields />
       </fieldset>
       <fieldset>
         <legend>Tax</legend>
-        <TaxFields country={country} />
+        <TaxFields />
       </fieldset>
       <fieldset>
         <legend>Bank account for payments</legend>
-        <BankFields country={country} />
+        <BankFields />
       </fieldset>
       <fieldset>
         <legend>Contact and scope</legend>

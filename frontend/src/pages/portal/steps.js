@@ -1,16 +1,17 @@
 // The steps of the vendor form, in the order the vendor sees them. The first five ids are the same as
 // `backend/app/pet/steps.py` STEPS, because the helper reads `{step, form}` and calls /api/pet/hint with them.
 //
-// `form` is one flat object, keyed like the inputs (legal_name, tax_id, account_number, ...), plus `country`.
+// `form` is one flat object, keyed like the inputs (legal_name, tax_id, account_number, ...). Every vendor is
+// registered in India (ADR-0009), so there is no country to choose.
 // The attached files are kept next to it as `files` ({document type: File}). Both live in React state only.
-import { COUNTRIES, DOC_LABELS } from '../../api.js'
+import { DOC_LABELS } from '../../api.js'
 import { BANK_FIELDS, buildSubmission, labelOf } from '../../components/VendorFields.jsx'
 
 // `intro` is the one line Pip (the helper pet) says when a step opens. Pip only guides: it never says a step
 // will pass or fail.
 export const STEPS = [
   { id: 'company', label: 'Company', intro: "Hi, I'm Pip. Tell me about your company and I'll point out anything that looks off." },
-  { id: 'tax', label: 'Tax', intro: 'Type your tax ID as it appears on your tax certificate. I can spot a typo.' },
+  { id: 'tax', label: 'Tax', intro: 'Type your GSTIN and PAN as they appear on your GST certificate. I can spot a typo.' },
   { id: 'bank', label: 'Bank', intro: 'The account holder should match your company name. Ask me if you are unsure what to enter.' },
   { id: 'contact', label: 'Contact and spend', intro: 'Who should we write to? Use an address you check often.' },
   { id: 'documents', label: 'Documents', intro: 'Attach each PDF in its own box. Ask me which ones your company needs.' },
@@ -22,21 +23,16 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const INSURANCE_CATEGORIES = ['logistics', 'facilities']
 export const INSURANCE_SPEND_USD = 250000
 
-export const EMPTY_FORM = { country: 'IN', entity_type: 'company' }
+export const EMPTY_FORM = { entity_type: 'company' }
 
 const text = (form, key) => (form[key] ?? '').toString().trim()
 
-// Mirrors checks.required_fields: the keys that must be filled in this step for this country.
-export function requiredKeys(stepId, form) {
-  const country = form.country
+// Mirrors checks.required_fields: the keys that must be filled in this step.
+export function requiredKeys(stepId) {
   if (stepId === 'company') return ['legal_name', 'entity_type', 'line1', 'city', 'postal_code']
-  if (stepId === 'tax') return country === 'IN' ? ['tax_id', 'pan'] : ['tax_id']
+  if (stepId === 'tax') return ['tax_id', 'pan']
   if (stepId === 'contact') return ['contact_name', 'email', 'category']
-  if (stepId === 'bank') {
-    const bank = { IN: ['account_number', 'ifsc'], US: ['account_number', 'routing_number'], DE: ['iban'],
-      GB: text(form, 'iban') ? [] : ['account_number', 'sort_code'] }[country] || []
-    return ['account_holder', ...bank]
-  }
+  if (stepId === 'bank') return ['account_holder', ...BANK_FIELDS.map(([k]) => k)]
   return []
 }
 
@@ -76,13 +72,15 @@ export function fileProblem(file) {
 // True when the vendor has typed or attached anything (the defaults do not count).
 export function hasValues(form, files) {
   return Object.keys(files).length > 0 ||
-    Object.keys(form).some((key) => !['country', 'entity_type'].includes(key) && text(form, key))
+    Object.keys(form).some((key) => key !== 'entity_type' && text(form, key))
 }
 
 // The submission JSON the portal route reads.
-export const toSubmission = (form) => buildSubmission((key) => text(form, key) || null, form.country)
+export const toSubmission = (form) => buildSubmission((key) => text(form, key) || null)
 
-// The form values back from a saved draft (the inverse of toSubmission). Missing values stay missing.
+// The form values back from a saved draft (the inverse of toSubmission). Missing values stay missing. A draft
+// saved before ADR-0009 may hold a country or IBAN, sort code or routing number: those are left out, so the form
+// only ever holds what an Indian vendor is asked for.
 export function fromSubmission(data) {
   const d = data || {}
   const c = d.company || {}
@@ -91,12 +89,10 @@ export function fromSubmission(data) {
   const t = d.tax || {}
   const k = d.contact || {}
   const pairs = {
-    country: c.country, entity_type: c.entity_type, legal_name: c.legal_name, trade_name: c.trade_name,
-    registration_number: c.registration_number, lei: c.lei,
+    entity_type: c.entity_type, legal_name: c.legal_name, trade_name: c.trade_name, lei: c.lei,
     line1: a.line1, city: a.city, state: a.state, postal_code: a.postal_code,
     tax_id: t.tax_id, pan: t.pan,
-    account_holder: b.account_holder, bank_name: b.bank_name, account_number: b.account_number, iban: b.iban,
-    ifsc: b.ifsc, routing_number: b.routing_number, sort_code: b.sort_code, swift: b.swift,
+    account_holder: b.account_holder, bank_name: b.bank_name, account_number: b.account_number, ifsc: b.ifsc,
     contact_name: k.name, email: k.email, phone: k.phone, category: d.category,
     spend: d.annual_spend_usd == null ? null : String(d.annual_spend_usd),
   }
@@ -125,21 +121,19 @@ const CATEGORY = { software: 'Software', professional_services: 'Professional se
 
 // Every value, grouped by step, for the "Check and send" step. Account numbers show only the last 4.
 export function summary(form, files) {
-  const country = form.country
   const rows = (keys) => keys.filter((k) => text(form, k)).map((k) => {
     let value = text(form, k)
-    if (['account_number', 'iban'].includes(k)) value = mask(value)
+    if (k === 'account_number') value = mask(value)
     if (k === 'entity_type') value = ENTITY[value] || value
     if (k === 'category') value = CATEGORY[value] || value
     if (k === 'spend') value = `$${Number(value).toLocaleString('en-US')}`
-    return [labelOf(k, country), value]
+    return [labelOf(k), value]
   })
-  const bankKeys = ['account_holder', 'bank_name', ...BANK_FIELDS[country].map(([k]) => k)]
+  const bankKeys = ['account_holder', 'bank_name', ...BANK_FIELDS.map(([k]) => k)]
   return [
     { step: 'company', title: 'Company',
-      rows: [['Country of registration', COUNTRIES[country]], ...rows(['legal_name', 'trade_name', 'entity_type', 'line1', 'city', 'state', 'postal_code',
-        ...(country === 'GB' ? ['registration_number'] : []), 'lei'])] },
-    { step: 'tax', title: 'Tax', rows: rows(country === 'IN' ? ['tax_id', 'pan'] : ['tax_id']) },
+      rows: [['Country of registration', 'India'], ...rows(['legal_name', 'trade_name', 'entity_type', 'line1', 'city', 'state', 'postal_code', 'lei'])] },
+    { step: 'tax', title: 'Tax', rows: rows(['tax_id', 'pan']) },
     { step: 'bank', title: 'Bank', rows: rows(bankKeys) },
     { step: 'contact', title: 'Contact and spend', rows: rows(['contact_name', 'email', 'phone', 'category', 'spend']) },
     { step: 'documents', title: 'Documents',

@@ -17,9 +17,8 @@ import useTitle from '../../useTitle.js'
 
 const AUTOSAVE_MS = 2000
 // The fields of each step whose format the server checks (formats.js mirrors those rules).
-const formatKeys = (step, country) => ({
-  company: ['registration_number', 'lei'], tax: ['tax_id', 'pan'], contact: ['email', 'phone'],
-  bank: (BANK_FIELDS[country] || []).map(([k]) => k),
+const formatKeys = (step) => ({
+  company: ['lei'], tax: ['tax_id', 'pan'], contact: ['email', 'phone'], bank: BANK_FIELDS.map(([k]) => k),
 }[step] || [])
 
 export default function PortalNew() {
@@ -156,14 +155,13 @@ export default function PortalNew() {
     if (focusTick) document.querySelector('[aria-invalid="true"]')?.focus()
   }, [focusTick])
 
-  const country = form.country
   const set = (key, value) => {
     setForm((f) => ({ ...f, [key]: value }))
     setErrors((e) => { if (!e[key]) return e; const next = { ...e }; delete next[key]; return next })
   }
   // On leaving a field, its format hint (or none). A "Required" error stays until the vendor types.
   const checkFormat = (key) => {
-    const problem = formatProblem(key, formRef.current[key], formRef.current.country)
+    const problem = formatProblem(key, formRef.current[key])
     setErrors((e) => {
       if (problem) return e[key] === problem ? e : { ...e, [key]: problem }
       if (!e[key] || e[key] === 'Required') return e
@@ -186,8 +184,8 @@ export default function PortalNew() {
       setFocusTick((t) => t + 1)
       return
     }
-    const formats = formatProblems(formatKeys(step, country), form)
-    const key = `${step}:${JSON.stringify(formats)}:${formatKeys(step, country).map((k) => form[k]).join('|')}`
+    const formats = formatProblems(formatKeys(step), form)
+    const key = `${step}:${JSON.stringify(formats)}:${formatKeys(step).map((k) => form[k]).join('|')}`
     if (Object.keys(formats).length && warned.current !== key) {
       warned.current = key
       setErrors(formats)
@@ -249,14 +247,13 @@ export default function PortalNew() {
         {step !== 'review' && (
           <form className="step-fields" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
             {step !== 'documents' && <p className="req-legend wide-row"><span aria-hidden="true">*</span> Required</p>}
-            {step === 'company' && <CompanyFields country={country} setCountry={(c) => set('country', c)}
-              bind={(k) => ({ ...bind(k), required: isRequired(k, country),
+            {step === 'company' && <CompanyFields
+              bind={(k) => ({ ...bind(k), required: isRequired(k),
                 ...(k === 'legal_name' && prefill && form.legal_name === prefill
                   ? { hint: 'Filled in from your account. Change it if your legal name is different.' } : {}) })} />}
-            {step === 'tax' && <TaxFields country={country} bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
-            {step === 'bank' && <BankFields country={country}
-              bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
-            {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
+            {step === 'tax' && <TaxFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
+            {step === 'bank' && <BankFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
+            {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
             {step === 'documents' && (
               <>
                 <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>

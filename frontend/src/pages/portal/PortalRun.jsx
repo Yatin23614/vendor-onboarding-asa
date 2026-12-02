@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
-import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select, TAX_LABEL } from '../../components/VendorFields.jsx'
+import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { withdrawals } from './docCheck.js'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from './patch.js'
@@ -113,7 +113,16 @@ export default function PortalRun() {
         ))}
       </div>
 
-      {needsYou && <Correction id={run.id} country={run.country} askedFields={run.asked_fields || []}
+      {/* A submission stored before the app became India-only (ADR-0009) opens, but can't be corrected here. */}
+      {needsYou && run.country && run.country !== 'IN' && (
+        <section className="step-card correction" aria-labelledby="fix-title">
+          <h2 id="fix-title">Send the correction</h2>
+          <p className="lede">This submission is for a business registered outside India, so it can't be corrected
+            here. Please write to the procurement team instead.</p>
+          <ContactLine email={contact} />
+        </section>
+      )}
+      {needsYou && (!run.country || run.country === 'IN') && <Correction id={run.id} askedFields={run.asked_fields || []}
                                askedDocuments={run.asked_documents || []} reviewRequested={run.review_requested_documents || []} />}
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
@@ -123,7 +132,7 @@ export default function PortalRun() {
 const ASKED_LINE = 'We asked about this.'
 const inputId = (group, key) => `f-fix_${group.replace('.', '_')}_${key}`
 
-function Correction({ id, country, askedFields, askedDocuments, reviewRequested = [] }) {
+function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
   // Documents the vendor earlier asked a person to check. A file kept as it is keeps its request unless withdrawn.
   const [withdrawn, setWithdrawn] = useState({})
   const [values, setValues] = useState({})
@@ -145,11 +154,11 @@ function Correction({ id, country, askedFields, askedDocuments, reviewRequested 
   const fields = [...FIELDS.filter(([g, k]) => asked.has(slot(g, k))), ...FIELDS.filter(([g, k]) => !asked.has(slot(g, k)))]
   const docs = [...askedDocuments.filter((d) => d in DOC_LABELS), ...Object.keys(DOC_LABELS).filter((d) => !askedDocuments.includes(d))]
   const pointers = [
-    ...FIELDS.filter(([g, k]) => asked.has(slot(g, k))).map(([g, k, label]) => [inputId(g, k), labelFor(g, k, label, country)]),
+    ...FIELDS.filter(([g, k]) => asked.has(slot(g, k))).map(([g, k, label]) => [inputId(g, k), label]),
     ...askedDocuments.filter((d) => d in DOC_LABELS).map((d) => [`f-${d}`, DOC_LABELS[d]]),
   ]
 
-  const hintFor = (group, key, value) => correctionHint(group, key, value, country)
+  const hintFor = (group, key, value) => correctionHint(group, key, value)
   const problems = () => {
     const out = {}
     for (const [group, key] of FIELDS) {
@@ -228,7 +237,7 @@ function Correction({ id, country, askedFields, askedDocuments, reviewRequested 
           }
           if (kind === 'entity') return <Select key={name} name={name} label={label} options={ENTITY_TYPES} placeholder="Leave as it is" {...bind} />
           if (kind === 'category') return <Select key={name} name={name} label={label} options={CATEGORIES} placeholder="Leave as it is" {...bind} />
-          return <Field key={name} name={name} label={labelFor(group, key, label, country)} type={kind === 'email' || kind === 'number' || kind === 'tel' ? kind : 'text'}
+          return <Field key={name} name={name} label={label} type={kind === 'email' || kind === 'number' || kind === 'tel' ? kind : 'text'}
                         hint={kind === 'tel' ? PHONE_HINT : undefined} maxLength={kind === 'tel' ? 40 : undefined} wide={key === 'line1'}
                         error={hints[at]} onBlur={(e) => {
                           if (e.relatedTarget?.type === 'submit') return  // the send shows it; the button must not jump away
@@ -261,9 +270,4 @@ function Correction({ id, country, askedFields, askedDocuments, reviewRequested 
       </form>
     </section>
   )
-}
-
-// The tax ID's label names the kind the vendor's country uses ("Tax ID (GSTIN)"), when the country is known.
-function labelFor(group, key, label, country) {
-  return group === 'tax' && key === 'tax_id' && TAX_LABEL[country] ? `${label} (${TAX_LABEL[country]})` : label
 }

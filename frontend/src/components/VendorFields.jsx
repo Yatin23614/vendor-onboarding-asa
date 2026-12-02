@@ -1,15 +1,12 @@
 // The form fields a vendor's details are typed into. The staff "fill in a submission" form and the vendor portal
-// both use these, so the labels, the per-country bank fields and the submission shape live in one place.
-import { COUNTRIES, DOC_LABELS } from '../api.js'
+// both use these, so the labels, the bank fields and the submission shape live in one place.
+// Every vendor is registered in India (ADR-0009): a GSTIN and a PAN, and an Indian bank account (IFSC).
+import { DOC_LABELS } from '../api.js'
+import { TAX_LABEL } from '../formats.js'
 import { PHONE_HINT } from '../phone.js'
 
-export const BANK_FIELDS = {
-  IN: [['account_number', 'Account number'], ['ifsc', 'IFSC code']],
-  US: [['account_number', 'Account number'], ['routing_number', 'ABA routing number']],
-  GB: [['account_number', 'Account number'], ['sort_code', 'Sort code'], ['iban', 'IBAN (optional)']],
-  DE: [['iban', 'IBAN'], ['swift', 'BIC / SWIFT']],
-}
-export const TAX_LABEL = { IN: 'GSTIN', US: 'EIN', GB: 'UK VAT number', DE: 'USt-IdNr. (VAT ID)' }
+export { TAX_LABEL }
+export const BANK_FIELDS = [['account_number', 'Account number'], ['ifsc', 'IFSC code']]
 export const ENTITY_TYPES = [['company', 'Company'], ['llp', 'LLP'], ['partnership', 'Partnership'], ['sole_proprietor', 'Sole proprietor']]
 export const CATEGORIES = [
   ['software', 'Software'], ['professional_services', 'Professional services'], ['goods', 'Goods'],
@@ -19,24 +16,21 @@ export const CATEGORIES = [
 // One label per form key (the key is the name of the input).
 export const LABELS = {
   legal_name: 'Legal company name', trade_name: 'Trade name (if different)', entity_type: 'Type of business',
-  country: 'Country of registration', line1: 'Registered address', city: 'City', state: 'State / region',
-  postal_code: 'Postal code', pan: 'PAN', account_holder: 'Account holder name', bank_name: 'Bank name',
-  account_number: 'Account number', ifsc: 'IFSC code', routing_number: 'ABA routing number', sort_code: 'Sort code',
-  iban: 'IBAN', swift: 'BIC / SWIFT', contact_name: 'Contact person', email: 'Contact email', phone: 'Contact phone',
-  registration_number: 'Company number (Companies House)', lei: 'LEI (optional)',
+  line1: 'Registered address', city: 'City', state: 'State / region',
+  postal_code: 'Postal code', tax_id: TAX_LABEL, pan: 'PAN', account_holder: 'Account holder name', bank_name: 'Bank name',
+  account_number: 'Account number', ifsc: 'IFSC code', contact_name: 'Contact person', email: 'Contact email',
+  phone: 'Contact phone', lei: 'LEI (optional)',
   category: 'What will you supply?', spend: 'Expected spend per year (USD)',
 }
-export const labelOf = (key, country) =>
-  key === 'tax_id' ? TAX_LABEL[country] || 'Tax ID'
-    : (BANK_FIELDS[country] || []).find(([k]) => k === key)?.[1].replace(' (optional)', '') || LABELS[key] || key
+export const labelOf = (key) => LABELS[key] || key
 
 const none = {}
 
 // The fields every submission needs (they get a * and aria-required). It mirrors checks.required_fields
 // and the portal's steps.js; the staff form uses it too, so both forms mark the same fields.
-const OPTIONAL = new Set(['trade_name', 'state', 'registration_number', 'lei', 'spend', 'bank_name', 'swift'])
-export const isRequired = (key, country) => !OPTIONAL.has(key) && !(country === 'GB' && key === 'iban')
-const star = (country) => (key) => ({ required: isRequired(key, country) })
+const OPTIONAL = new Set(['trade_name', 'state', 'lei', 'spend', 'bank_name'])
+export const isRequired = (key) => !OPTIONAL.has(key)
+const star = () => (key) => ({ required: isRequired(key) })
 
 // The star is for the eye only: aria-required already tells a screen reader.
 const Req = ({ show }) => (show ? <span className="req" aria-hidden="true"> *</span> : null)
@@ -117,44 +111,40 @@ export function FileField({ name, label, required, error, note, chosen, onRemove
 }
 
 // `bind(key)` gives {value, onChange, error, required} for a key (the portal); the staff form passes nothing.
-export function CompanyFields({ country, setCountry, bind = star(country) }) {
+export const INDIA_ONLY = 'We onboard businesses registered in India: the name as on your GST certificate.'
+
+export function CompanyFields({ bind = star() }) {
   return (
     <>
-      <Field name="legal_name" label={LABELS.legal_name} {...bind('legal_name')} />
+      <Field name="legal_name" label={LABELS.legal_name} hint={INDIA_ONLY} {...bind('legal_name')} />
       <Field name="trade_name" label={LABELS.trade_name} {...bind('trade_name')} />
       <Select name="entity_type" label={LABELS.entity_type} options={ENTITY_TYPES} required
               {...(bind('entity_type').value === undefined ? { defaultValue: 'company' } : bind('entity_type'))} />
-      <Select name="country" label={LABELS.country} options={Object.entries(COUNTRIES)} required value={country}
-              onChange={(e) => setCountry(e.target.value)} />
       <Field name="line1" label={LABELS.line1} wide {...bind('line1')} />
       <Field name="city" label={LABELS.city} {...bind('city')} />
       <Field name="state" label={LABELS.state} {...bind('state')} />
       <Field name="postal_code" label={LABELS.postal_code} {...bind('postal_code')} />
-      {country === 'GB' && (
-        <Field name="registration_number" label={LABELS.registration_number} {...bind('registration_number')}
-               hint="8 characters, on your certificate of incorporation, e.g. 00000006 or SC123456." />
-      )}
       <Field name="lei" label={LABELS.lei} {...bind('lei')}
              hint="Legal Entity Identifier: 20 letters and numbers. Leave it empty if you don't have one." />
     </>
   )
 }
 
-export function TaxFields({ country, bind = star(country) }) {
+export function TaxFields({ bind = star() }) {
   return (
     <>
-      <Field name="tax_id" label={TAX_LABEL[country]} {...bind('tax_id')} />
-      {country === 'IN' && <Field name="pan" label={LABELS.pan} {...bind('pan')} />}
+      <Field name="tax_id" label={TAX_LABEL} {...bind('tax_id')} />
+      <Field name="pan" label={LABELS.pan} {...bind('pan')} />
     </>
   )
 }
 
-export function BankFields({ country, bind = star(country) }) {
+export function BankFields({ bind = star() }) {
   return (
     <>
       <Field name="account_holder" label={LABELS.account_holder} {...bind('account_holder')} />
       <Field name="bank_name" label={LABELS.bank_name} {...bind('bank_name')} />
-      {BANK_FIELDS[country].map(([key, label]) => <Field key={`${country}-${key}`} name={key} label={label} {...bind(key)} />)}
+      {BANK_FIELDS.map(([key, label]) => <Field key={key} name={key} label={label} {...bind(key)} />)}
     </>
   )
 }
@@ -174,16 +164,16 @@ export function ContactFields({ bind = star() }) {
 }
 
 // The same submission JSON the backend reads, from `get(key)` (a trimmed string, or null when empty).
-export function buildSubmission(get, country) {
-  const bank = { account_holder: get('account_holder'), bank_name: get('bank_name'), bank_country: country }
-  for (const [key] of BANK_FIELDS[country]) bank[key] = get(key)
+export function buildSubmission(get) {
+  const bank = { account_holder: get('account_holder'), bank_name: get('bank_name') }
+  for (const [key] of BANK_FIELDS) bank[key] = get(key)
   return {
     company: {
-      legal_name: get('legal_name'), trade_name: get('trade_name'), entity_type: get('entity_type'), country,
-      registration_number: country === 'GB' ? get('registration_number') : null, lei: get('lei'),
-      address: { line1: get('line1'), city: get('city'), state: get('state'), postal_code: get('postal_code'), country },
+      legal_name: get('legal_name'), trade_name: get('trade_name'), entity_type: get('entity_type'), country: 'IN',
+      lei: get('lei'),
+      address: { line1: get('line1'), city: get('city'), state: get('state'), postal_code: get('postal_code'), country: 'IN' },
     },
-    tax: { tax_id: get('tax_id'), pan: country === 'IN' ? get('pan') : null },
+    tax: { tax_id: get('tax_id'), pan: get('pan') },
     bank,
     contact: { name: get('contact_name'), email: get('email'), phone: get('phone') },
     category: get('category'),

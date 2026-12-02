@@ -39,11 +39,11 @@ fs.mkdirSync(OUT, { recursive: true });
     console.log(name, 'overflow', over); await ctx.close();
   };
   const runs = await (await boot.request.get('http://localhost:8000/api/runs')).json();
-  const kestrel = runs.find(r => r.vendor_name.startsWith('Kestrel')).id;
-  const copper = runs.find(r => r.vendor_name.startsWith('Copperfield')).id;
+  const konkan = runs.find(r => r.vendor_name.startsWith('Konkan')).id;
+  const copper = runs.find(r => r.vendor_name.startsWith('Coromandel')).id;
   const desk = { viewport: { width: 1280, height: 860 } };
   await shot('dash-light', '/', desk);
-  await shot('run-light', '/runs/' + kestrel, desk);
+  await shot('run-light', '/runs/' + konkan, desk);
   await shot('run-copper', '/runs/' + copper, desk);
   await shot('models-light', '/models', desk);
   await shot('users-light', '/users', desk);
@@ -60,10 +60,10 @@ fs.mkdirSync(OUT, { recursive: true });
   await shot('account-contrast', '/account', { ...desk, contrast: 'more' });
   await shot('dash-contrast', '/', { ...desk, contrast: 'more' });
   await shot('dash-dark', '/', { ...desk, colorScheme: 'dark' });
-  await shot('run-dark', '/runs/' + kestrel, { ...desk, colorScheme: 'dark' });
+  await shot('run-dark', '/runs/' + konkan, { ...desk, colorScheme: 'dark' });
   await shot('dash-phone', '/', { viewport: { width: 380, height: 800 }, full: false });
-  await shot('run-phone', '/runs/' + kestrel, { viewport: { width: 380, height: 800 } });
-  await shot('run-contrast', '/runs/' + kestrel, { ...desk, contrast: 'more', reducedMotion: 'reduce' });
+  await shot('run-phone', '/runs/' + konkan, { viewport: { width: 380, height: 800 } });
+  await shot('run-contrast', '/runs/' + konkan, { ...desk, contrast: 'more', reducedMotion: 'reduce' });
   // vendor portal: one submission that needs a correction and one that is approved, then the form at two steps
   const SAMPLES = require('path').join(__dirname, '../../backend/samples');
   const send = async (sample) => {
@@ -120,7 +120,7 @@ fs.mkdirSync(OUT, { recursive: true });
   // mid-run
   const ctx = await b.newContext({ ...desk, storageState: state });
   const p = await ctx.newPage();
-  const r = await (await boot.request.post('http://localhost:8000/api/runs/sample/02_happy_germany_scanned',
+  const r = await (await boot.request.post('http://localhost:8000/api/runs/sample/02_happy_india_scanned',
     { headers: { 'X-CSRF-Token': csrf } })).json();
   await p.goto('http://localhost:8000/runs/' + r.run_id); await p.waitForTimeout(1400);
   await p.screenshot({ path: '' + OUT + '/run-live.png' });

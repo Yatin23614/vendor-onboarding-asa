@@ -30,6 +30,7 @@ export default function StageDetail({ stage, run }) {
           <Fact k="Tax ID" v={sub.tax?.tax_id} />
           {sub.tax?.pan && <Fact k="PAN" v={sub.tax.pan} />}
           <Fact k="Account holder" v={sub.bank?.account_holder} />
+          {/* An IBAN, sort code or routing number only on runs stored before ADR-0009 (India only). */}
           <Fact k="Bank account" v={sub.bank?.iban || [sub.bank?.ifsc || sub.bank?.routing_number || sub.bank?.sort_code, sub.bank?.account_number].filter(Boolean).join(' / ')} />
           <Fact k="Contact" v={[sub.contact?.name, sub.contact?.email].filter(Boolean).join(', ')} />
           <Fact k="Supplies" v={sub.category?.replaceAll('_', ' ')} />

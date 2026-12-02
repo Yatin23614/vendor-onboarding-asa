@@ -7,10 +7,9 @@ export const FIELDS = [
   ['company', 'entity_type', 'Type of business', 'entity'],
   ['company.address', 'line1', 'Registered address'], ['company.address', 'city', 'City'],
   ['company.address', 'state', 'State / region'], ['company.address', 'postal_code', 'Postal code'],
-  ['tax', 'tax_id', 'Tax ID'], ['tax', 'pan', 'PAN'],
+  ['tax', 'tax_id', 'GSTIN'], ['tax', 'pan', 'PAN'],
   ['bank', 'account_holder', 'Account holder name'], ['bank', 'bank_name', 'Bank name'],
-  ['bank', 'account_number', 'Account number'], ['bank', 'iban', 'IBAN'], ['bank', 'sort_code', 'Sort code'],
-  ['bank', 'routing_number', 'ABA routing number'], ['bank', 'ifsc', 'IFSC code'], ['bank', 'swift', 'BIC / SWIFT'],
+  ['bank', 'account_number', 'Account number'], ['bank', 'ifsc', 'IFSC code'],
   ['contact', 'name', 'Contact person'], ['contact', 'email', 'Contact email', 'email'],
   ['contact', 'phone', 'Contact phone', 'tel'],
   ['', 'category', 'What will you supply?', 'category'], ['', 'annual_spend_usd', 'Expected spend per year (USD)', 'number'],
@@ -36,14 +35,12 @@ export const slotOfPath = (path) => slot(path.split('.').slice(0, -1).join('.'),
 
 // The correction fields whose format the first form also checks, and the key formats.js knows each by.
 const FORMAT_KEY = {
-  'tax.tax_id': 'tax_id', 'tax.pan': 'pan', 'bank.iban': 'iban', 'bank.ifsc': 'ifsc', 'bank.routing_number': 'routing_number',
-  'bank.sort_code': 'sort_code', 'bank.account_number': 'account_number', 'contact.email': 'email', 'contact.phone': 'phone',
+  'tax.tax_id': 'tax_id', 'tax.pan': 'pan', 'bank.ifsc': 'ifsc', 'bank.account_number': 'account_number',
+  'contact.email': 'email', 'contact.phone': 'phone',
 }
 
-// The format hint for one correction field, in the server's words, or null. Without the country, the tax ID, PAN
-// and account number get none (their rules depend on it); IBAN, IFSC, routing number, sort code, email and phone
-// do not need it.
-export function correctionHint(group, key, value, country) {
+// The format hint for one correction field, in the server's words, or null.
+export function correctionHint(group, key, value) {
   const formatKey = FORMAT_KEY[`${group}.${key}`]
-  return formatKey ? formatProblem(formatKey, value, country) : null
+  return formatKey ? formatProblem(formatKey, value) : null
 }
