@@ -161,6 +161,7 @@ def resubmit_sample(run_id: str, user: dict = Depends(auth.require_role("reviewe
         raise HTTPException(404, "This run has no prepared resubmission")
     if parent["status"] != "pending" or parent["superseded_by"]:
         raise HTTPException(409, "Only the latest pending run can be resubmitted")
+    intake.refuse_outside_india(parent)  # an old UK run of a sample now prepared for India: a plain 409 (review M3)
     patch, files = loaded
     merged = _merge(parent["submission"], patch)
     return {"run_id": pipeline.create_run(_submission(merged), files, source="resubmission", parent=parent,
