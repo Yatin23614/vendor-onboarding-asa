@@ -120,11 +120,15 @@ export default function PortalNew() {
     setStatus({ text: savedAt(offered.updated_at), problem: false })
     setDraftState('ready')
   }
-  const startAgain = async () => {
-    try { await api.portalDeleteDraft() } catch { /* the next save replaces it anyway */ }
+  // Ready at once, so nothing typed straight after the click is lost (the form is inert while the banner shows).
+  // The delete goes on the save chain, so an autosave can't reach the server first and then be deleted.
+  const startAgain = () => {
     base.current = offered.updated_at
     setStatus({ text: '', problem: false })
     setDraftState('ready')
+    const removal = chain.current.then(() => api.portalDeleteDraft()).catch(() => { /* the next save replaces it anyway */ })
+    chain.current = removal
+    requestAnimationFrame(() => heading.current?.focus())  // the banner, and its focused button, are gone
   }
   async function finishLater() {
     if (typed && formKey !== savedKey && !(await save())) return  // a failed save keeps the vendor here
@@ -257,7 +261,6 @@ export default function PortalNew() {
                 <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked needed must be attached to go on.</p>
                 <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
                 <p className="lede wide-row">We take a quick look at each file as you attach it. It's only advice: you can always go on.</p>
-                <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
                 {[...required, ...Object.keys(DOC_LABELS).filter((d) => !required.includes(d))].map((doc) => (
                   <FileField key={doc} name={doc} label={DOC_LABELS[doc]}
                              note={required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'}
@@ -307,7 +310,7 @@ export default function PortalNew() {
                     <li key={a.doc}>
                       <strong>{a.label}</strong>
                       {a.reasons.map((r) => <span key={r} className="sub">{r}</span>)}
-                      <span className="attention-choice">{a.choice}</span>
+                      <span className={`attention-choice${a.pending ? ' pending' : ''}`}>{a.choice}</span>
                     </li>
                   ))}
                 </ul>
@@ -324,6 +327,8 @@ export default function PortalNew() {
         )}
       </section>
 
+      {/* Outside the step body, so a check result that arrives after Next is still announced. */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
       <Pet step={step} intro={STEPS[index].intro} payload={step === 'review' ? null : hintPayload(step, form, files)} />
 
       {blocker.state === 'blocked' && <LeaveDialog onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />}

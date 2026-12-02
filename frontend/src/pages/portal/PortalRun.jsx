@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select, TAX_LABEL } from '../../components/VendorFields.jsx'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
+import { withdrawals } from './docCheck.js'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
 import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
@@ -113,7 +114,7 @@ export default function PortalRun() {
       </div>
 
       {needsYou && <Correction id={run.id} country={run.country} askedFields={run.asked_fields || []}
-                               askedDocuments={run.asked_documents || []} />}
+                               askedDocuments={run.asked_documents || []} reviewRequested={run.review_requested_documents || []} />}
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
   )
@@ -122,7 +123,9 @@ export default function PortalRun() {
 const ASKED_LINE = 'We asked about this.'
 const inputId = (group, key) => `f-fix_${group.replace('.', '_')}_${key}`
 
-function Correction({ id, country, askedFields, askedDocuments }) {
+function Correction({ id, country, askedFields, askedDocuments, reviewRequested = [] }) {
+  // Documents the vendor earlier asked a person to check. A file kept as it is keeps its request unless withdrawn.
+  const [withdrawn, setWithdrawn] = useState({})
   const [values, setValues] = useState({})
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
@@ -177,7 +180,7 @@ function Correction({ id, country, askedFields, askedDocuments }) {
       return
     }
     const body = new FormData()
-    const asks = documentReviews()
+    const asks = { ...withdrawals(reviewRequested, withdrawn, files), ...documentReviews() }
     body.append('submission', JSON.stringify(Object.keys(asks).length ? { ...patch, document_reviews: asks } : patch))
     for (const doc of Object.keys(DOC_LABELS)) if (files[doc]) body.append(doc, files[doc])
     setSending(true)
@@ -240,6 +243,14 @@ function Correction({ id, country, askedFields, askedDocuments }) {
                      onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }}>
             {files[doc] && <DocCheck doc={doc} check={checks[doc]} review={reviews[doc]} onAskReview={() => askReview(doc)}
                                      onUndo={() => undoReview(doc)} onNote={(note) => setNote(doc, note)} />}
+            {!files[doc] && reviewRequested.includes(doc) && (
+              <p className="doc-check doc-check-line" aria-live="polite">
+                {withdrawn[doc] ? 'You withdrew your request for a person to check this document.' : 'You asked a person to check this document.'}
+                <button type="button" className="link" onClick={() => setWithdrawn((w) => ({ ...w, [doc]: !w[doc] }))}>
+                  {withdrawn[doc] ? 'Undo' : 'Withdraw'}<span className="sr-only"> the request for {DOC_LABELS[doc].toLowerCase()}</span>
+                </button>
+              </p>
+            )}
           </FileField>
         ))}
         <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>

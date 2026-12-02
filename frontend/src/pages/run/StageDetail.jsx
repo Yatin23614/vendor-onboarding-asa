@@ -227,6 +227,13 @@ export function CheckList({ checks }) {
                 <span className="check-result">{resultText(c)}</span>
               </p>
               {c.reason && <p className="check-reason">{c.reason}</p>}
+              {/* The vendor's own note (M3): free text, so it is quoted apart from our words and never in the reason. */}
+              {c.id?.startsWith('vendor_asked_review:') && c.evidence?.note && (
+                <figure className="vendor-words">
+                  <figcaption>Vendor's words (not checked by the app)</figcaption>
+                  <blockquote>{c.evidence.note}</blockquote>
+                </figure>
+              )}
               {c.request && <p className="check-request">We ask the vendor: {c.request}</p>}
             </div>
           </li>
