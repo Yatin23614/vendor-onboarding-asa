@@ -504,7 +504,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   // Pip: says the step intro, turns worried at a wrong tax ID, happy once it is fixed. It only guides.
   const pip = page.locator('.pet')
   const bubble = page.locator('.pet-bubble')
-  check('Pip says the Tax step intro', /tax ID/.test(await bubble.innerText()), await bubble.innerText())
+  check('Pip says the Tax step intro', /GSTIN/.test(await bubble.innerText()), await bubble.innerText())
   check('the bubble is a polite live region', (await bubble.getAttribute('aria-live')) === 'polite')
   const taxLabel = page.getByLabel(L('GSTIN'))
   const goodGstin = happy.tax.tax_id
@@ -567,11 +567,11 @@ async function clearOfPip(page, selectors, which = 'all') {
   // ask Pip a question: with VO_LLM=off the answer is the best help passage, with its page title as a chip
   await page.locator('.pet-button').click()
   const ask = page.getByLabel('Ask Pip a question')
-  await ask.fill('which documents do I need in Germany?')
+  await ask.fill('which documents do I need in India?')
   await ask.press('Enter')
   await page.locator('.pet-chat .pet-source').first().waitFor({ timeout: 10000 })
   check('Pip answers with a source chip showing the help page title (the section heading in backend/help/documents.md)',
-    (await page.locator('.pet-chat .pet-source').first().innerText()) === 'Which documents do I need in Germany?', await page.locator('.pet-chat').innerText())
+    (await page.locator('.pet-chat .pet-source').first().innerText()) === 'Which documents do I need in India?', await page.locator('.pet-chat').innerText())
   check('the answer is plain text', (await page.locator('.pet-chat .pet-answer').first().innerText()).length > 20)
   check('an answer from the help pages has no contact line', (await page.locator('.pet-chat .pet-contact').count()) === 0)
   await ask.fill('tell me a joke')
