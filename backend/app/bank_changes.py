@@ -46,6 +46,15 @@ SELF_CONFIRM = "You approved this; another person must confirm it."
 NOT_WAITING = "This request is no longer waiting for confirmation."
 NOW_SHARED = "This bank account is now on file for another vendor, so the change can't be applied."
 NOT_ACTIVE = "This vendor record is no longer active, so the change can't be applied."
+OUTSIDE_INDIA_STAFF = ("This vendor is registered outside India, so its bank can no longer be changed here "
+                       "(ADR-0009). Reject the request; the old bank stays in use.")
+
+
+def _refuse_outside_india(vendor: dict) -> None:
+    """A request made for a UK, German or US vendor before ADR-0009 can't be approved or applied (review M2):
+    old records cannot change. Rejecting stays open, because it never moves money."""
+    if (vendor.get("country") or "IN") != "IN":
+        raise Conflict(OUTSIDE_INDIA_STAFF)
 
 
 def outside_india() -> str:
@@ -291,7 +300,9 @@ def approve(change_id: str, user: dict, note: str, called_number: str | None = N
     """The first approver: they phoned the vendor on the number we already hold (the route insists on it).
     With no number on file, they must say which number they called and where it came from (Ruling BO). Either
     way the number goes into the audit line, so the trail shows which number was called and why we trusted it."""
-    phone = on_file(_vendor_for(_row(change_id)))["contact_phone"]
+    vendor = _vendor_for(_row(change_id))
+    _refuse_outside_india(vendor)
+    phone = on_file(vendor)["contact_phone"]
     if phone:
         called, source = phone, "on_file"  # a number sent as well is ignored: the run's number is the one
     elif called_number and number_source:
@@ -313,6 +324,7 @@ def confirm(change_id: str, user: dict) -> dict:
     """The second approver, never the first: the new details replace the old ones on the vendor record."""
     row = _row(change_id)
     vendor = _vendor_for(row)
+    _refuse_outside_india(vendor)
     bank = db.loads(row["bank"])
     key = registry.bank_key(bank, vendor.get("country")) or ""
     email, name = _contact(vendor["submission"])
