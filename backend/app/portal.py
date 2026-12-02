@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, bank_changes, db, drafts, intake, reminders, site
+from app.pet.guard import BANNED
 
 router = APIRouter(prefix="/api/portal")
 
@@ -44,6 +45,37 @@ def status_line(run: dict) -> str | None:
     """A plain line that replaces the usual one for the status word, or None for the usual one. A run that hit
     a process error still says "Being checked", but tells the vendor we know about the problem."""
     return PROBLEM_LINE if run["status"] == "error" else None
+
+
+# What a generic ask names when a check's own request could reveal an internal check (BANNED words). The key is
+# the start of the check id; the first match wins.
+_ASK_FIELDS = (("doc_present:", "the documents you sent"), ("doc_type:", "the documents you sent"),
+               ("scan_quality:", "the documents you sent"), ("bank", "your bank details"),
+               ("tax", "your tax ID"), ("pan", "your PAN"), ("gst", "your GSTIN and address"),
+               ("company", "your company details"), ("lei", "your company details"),
+               ("email", "your contact details"), ("phone", "your contact details"),
+               ("insurance", "your insurance certificate"))
+
+
+def _ask_text(check: dict) -> str:
+    text = check.get("request") or ""
+    if text and not BANNED.search(text):
+        return text
+    field = next((label for start, label in _ASK_FIELDS if check["id"].startswith(start)), "the details you sent")
+    return f"Please check {field}."
+
+
+def asks(result: dict | None) -> list[str]:
+    """What the vendor must fix or send, in the words the email uses (one per group, as decide.decide makes
+    them). An ask whose words could name an internal check becomes "Please check <field>". Shown on the
+    status page whether or not an email could be sent."""
+    out, seen = [], set()
+    for check in (result or {}).get("checks") or []:
+        group = check.get("group") or check["id"]
+        if check.get("result") == "failed" and check.get("severity") == "fixable" and group not in seen:
+            seen.add(group)
+            out.append(_ask_text(check))
+    return out
 
 
 MAX_IN_PROGRESS = 3
@@ -118,8 +150,13 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
         return {"moved_to": _newest_in_chain(row, user)}
     messages = db.conn().execute("SELECT at, subject, body FROM outbox WHERE run_id = ? ORDER BY id",
                                  (run_id,)).fetchall()
+    word = status_word(dict(row))
+    needed = []
+    if word == NEEDS_YOU:
+        result = db.conn().execute("SELECT result FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
+        needed = asks(db.loads(result) if result else None)
     return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
-            "status_word": status_word(dict(row)), "status_line": status_line(dict(row)),
+            "status_word": word, "status_line": status_line(dict(row)), "asks": needed,
             "messages": [dict(m) for m in messages]}
 
 

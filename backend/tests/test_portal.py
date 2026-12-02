@@ -9,7 +9,7 @@ from app import auth, db, samples
 from tests.test_permissions import _settle
 
 NAMES = [s["name"] for s in samples.list_samples()]
-SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "messages"}
+SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "asks", "messages"}
 LIST_KEYS = {"id", "vendor_name", "created_at", "status_word", "needs_you"}
 BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk|borrow|belongs to", re.I)
 
@@ -164,7 +164,8 @@ def test_duplicate_vendor_email_is_generic_but_staff_keep_the_reason(as_role):
     submit_and_wait(vendor, "01_happy_india")  # onboards Brightline
     again = submit_and_wait(vendor, "01_happy_india")  # the same tax ID again
     body = vendor.get(f"/api/portal/runs/{again}").json()["messages"][0]["body"]
-    assert "match a vendor we already have on file" in body
+    assert "We couldn't accept the registration for" in body and "if you have questions" in body
+    assert "match" not in body and "on file" not in body and "already" not in body
     assert "V-" not in body and "onboarded" not in body
     detail = staff.get(f"/api/runs/{again}").json()
     reason = next(c["reason"] for c in detail["result"]["checks"] if c["id"] == "duplicate_vendor")
@@ -485,3 +486,43 @@ def test_a_vendor_can_fix_a_bad_phone_number_from_the_portal(as_role):
     row = db.conn().execute("SELECT status, result FROM runs WHERE id = ?", (again.json()["run_id"],)).fetchone()
     assert not [c for c in json.loads(row["result"])["checks"] if c["id"] == "phone" and c["result"] == "failed"]
     assert row["status"] == "approved"
+
+
+def test_needs_you_lists_the_asks_even_when_no_email_could_be_sent(as_role):
+    """Walkthrough 1: a bad contact email means no message, but the page still says what to fix."""
+    vendor = as_role("vendor")
+    data, files = samples.load("01_happy_india")
+    data["contact"]["email"] = "not-an-email"
+    response = vendor.post("/api/portal/runs", data={"submission": json.dumps(data)},
+                           files={k: (f, c, "application/pdf") for k, (f, c) in files.items()})
+    assert response.status_code == 201, response.text
+    _settle()
+    detail = vendor.get(f"/api/portal/runs/{response.json()['run_id']}").json()
+    assert detail["status_word"] == "We need something from you"
+    assert detail["messages"] == []
+    assert "Please give a valid contact email." in detail["asks"]
+    assert not BANNED.search(json.dumps(detail["asks"]))
+
+
+def test_asks_are_empty_unless_we_need_something(as_role):
+    vendor = as_role("vendor")
+    run_id = submit_and_wait(vendor, "01_happy_india")
+    assert vendor.get(f"/api/portal/runs/{run_id}").json()["asks"] == []
+
+
+def test_an_ask_that_could_name_an_internal_check_becomes_generic():
+    from app import portal
+
+    result = {"checks": [
+        {"id": "bank_holder:form", "group": "bank_holder", "result": "failed", "severity": "fixable",
+         "request": "This looks like a fraud pattern; send another account."},
+        {"id": "bank_holder:letter", "group": "bank_holder", "result": "failed", "severity": "fixable",
+         "request": "A second row of the same group is not asked twice."},
+        {"id": "email", "result": "failed", "severity": "fixable", "request": "Please give a valid contact email."},
+        {"id": "sanctions:vendor", "result": "failed", "severity": "blocker", "request": None},
+        {"id": "odd_one", "result": "failed", "severity": "fixable", "request": None},
+        {"id": "phone", "result": "passed", "severity": "fixable", "request": "not asked"},
+    ]}
+    assert portal.asks(result) == ["Please check your bank details.", "Please give a valid contact email.",
+                                   "Please check the details you sent."]
+    assert portal.asks(None) == [] and portal.asks({}) == []
