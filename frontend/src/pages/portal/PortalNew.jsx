@@ -161,8 +161,10 @@ export default function PortalNew() {
       return nextErrors
     })
   }
+  // Not when the focus goes to Back or Next: the hint would push the button down under the pointer and the click
+  // would miss it. Next checks every field anyway.
   const bind = (key) => ({ value: form[key] ?? '', onChange: (e) => set(key, e.target.value), error: errors[key],
-    onBlur: () => checkFormat(key) })
+    onBlur: (e) => { if (!e.relatedTarget?.closest?.('.step-actions')) checkFormat(key) } })
   const go = (id) => { setErrors({}); setSendError(null); setFormatNote(false); setStep(id) }
 
   function next() {
@@ -299,6 +301,7 @@ export default function PortalNew() {
 // and the page behind can't be clicked or read), and Escape anywhere means Stay.
 function LeaveDialog({ onStay, onLeave }) {
   const stay = useRef(null)
+  const box = useRef(null)
   const stayRef = useRef(onStay)
   stayRef.current = onStay
   useEffect(() => {
@@ -306,7 +309,17 @@ function LeaveDialog({ onStay, onLeave }) {
     const before = document.activeElement
     root?.setAttribute('inert', '')
     stay.current?.focus()
-    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); stayRef.current() } }
+    const esc = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); stayRef.current(); return }
+      if (e.key !== 'Tab') return
+      // Keep Tab inside the dialog (the page behind is inert, but the browser's own bar is not).
+      const buttons = [...(box.current?.querySelectorAll('button') || [])]
+      if (!buttons.length) return
+      const at = buttons.indexOf(document.activeElement)
+      const to = e.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at === -1 || at === buttons.length - 1 ? 0 : at + 1)
+      e.preventDefault()
+      buttons[to].focus()
+    }
     document.addEventListener('keydown', esc)
     return () => {
       document.removeEventListener('keydown', esc)
@@ -316,7 +329,7 @@ function LeaveDialog({ onStay, onLeave }) {
   }, [])
   return createPortal(
     <div className="scrim">
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
+      <div className="dialog" ref={box} role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
         <h2 id="leave-title">Leave without sending?</h2>
         <p id="leave-text">What you have typed will be lost.</p>
         <div className="step-actions">
