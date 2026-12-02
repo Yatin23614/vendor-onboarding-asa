@@ -45,6 +45,7 @@ def test_seed_leaves_users_empty_when_demo_mode_is_off(monkeypatch):
 
 
 def test_demo_users_only_in_demo_mode(monkeypatch):
+    monkeypatch.delenv("VO_DEMO_USERS", raising=False)
     auth.seed_demo_users()
     assert auth.find_user("admin@example.test") is None
     monkeypatch.setenv("VO_DEMO_USERS", "1")

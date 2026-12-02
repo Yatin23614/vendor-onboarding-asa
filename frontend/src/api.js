@@ -80,7 +80,7 @@ export const api = {
   vendors: () => request('/api/vendors'),
   bankChanges: (status) => request(`/api/bank-changes${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   bankChange: (id) => request(`/api/bank-changes/${encodeURIComponent(id)}`),
-  approveBankChange: (id, note) => request(`/api/bank-changes/${encodeURIComponent(id)}/approve`, { method: 'POST', ...json({ called_vendor: true, note }) }),
+  approveBankChange: (id, note, extra = {}) => request(`/api/bank-changes/${encodeURIComponent(id)}/approve`, { method: 'POST', ...json({ called_vendor: true, note, ...extra }) }),
   confirmBankChange: (id) => request(`/api/bank-changes/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
   rejectBankChange: (id, note) => request(`/api/bank-changes/${encodeURIComponent(id)}/reject`, { method: 'POST', ...json({ note }) }),
   petHint: (body, signal) => request('/api/pet/hint', { method: 'POST', signal, ...json(body) }),

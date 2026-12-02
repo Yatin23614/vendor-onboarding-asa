@@ -109,6 +109,8 @@ export function BankChangeDetail() {
   const [actionError, setActionError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [called, setCalled] = useState(false)
+  const [number, setNumber] = useState('')
+  const [source, setSource] = useState('')
   const [note, setNote] = useState('')
   const [why, setWhy] = useState('')
   const statusRef = useRef(null)
@@ -157,6 +159,7 @@ export function BankChangeDetail() {
   const mine = row.first_by === user.id
   const [statusText] = STATUS[row.status] || [row.status]
   const waitingFirst = row.status === 'awaiting_first'
+  const noPhone = !row.contact_phone
   const waitingSecond = row.status === 'awaiting_second'
 
   return (
@@ -202,8 +205,20 @@ export function BankChangeDetail() {
           <h2 id="bc-decide">Your decision</h2>
           {actionError && <p className="error" role="alert" tabIndex={-1} ref={alertRef}>{actionError}</p>}
           {waitingFirst && (
-            <form onSubmit={(e) => { e.preventDefault(); act(() => api.approveBankChange(row.id, note.trim()), () => { setCalled(false); setNote('') }) }}>
+            <form onSubmit={(e) => { e.preventDefault(); act(() => api.approveBankChange(row.id, note.trim(), noPhone ? { called_number: number.trim(), number_source: source.trim() } : {}), () => { setCalled(false); setNote(''); setNumber(''); setSource('') }) }}>
               <OnFile row={row} />
+              {noPhone && (
+                <>
+                  <label className="field">
+                    <span>Number you called</span>
+                    <input type="tel" maxLength={40} value={number} onChange={(e) => setNumber(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Where did this number come from? (at least 10 characters)</span>
+                    <input type="text" maxLength={200} value={source} onChange={(e) => setSource(e.target.value)} />
+                  </label>
+                </>
+              )}
               <label className="check-line">
                 <input type="checkbox" checked={called} onChange={(e) => setCalled(e.target.checked)} aria-describedby="bc-on-file" />
                 <span>{CALLED}</span>
@@ -212,7 +227,7 @@ export function BankChangeDetail() {
                 <span>Note for the record</span>
                 <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
-              <button className="button approve" type="submit" disabled={!called || busy}>Approve</button>
+              <button className="button approve" type="submit" disabled={!called || busy || (noPhone && (number.trim().length < 6 || source.trim().length < 10))}>Approve</button>
             </form>
           )}
           {waitingSecond && (
@@ -262,7 +277,7 @@ function OnFile({ row }) {
           {row.contact_email && <><dt>Email</dt><dd>{row.contact_email}</dd></>}
         </dl>
       ) : (
-        <p className="small">No phone number is on file. Do not approve: find the number through another trusted route first.</p>
+        <p className="small">No phone number is on file. Find the number through another trusted route, then enter it below with where it came from. Or reject the request.</p>
       )}
       {row.run_id && <p className="small"><Link to={`/runs/${encodeURIComponent(row.run_id)}`}>From the approved run {row.run_id}</Link></p>}
     </div>

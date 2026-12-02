@@ -271,10 +271,22 @@ def on_file(vendor: dict) -> dict:
             "contact_email": contact.get("email") or None, "run_id": vendor.get("run_id")}
 
 
-def approve(change_id: str, user: dict, note: str) -> dict:
+NO_PHONE = ("There is no phone number on file for this vendor. Enter the number you called and where it came "
+            "from, or reject the request.")
+
+
+def approve(change_id: str, user: dict, note: str, called_number: str | None = None,
+            number_source: str | None = None) -> dict:
     """The first approver: they phoned the vendor on the number we already hold (the route insists on it).
-    That number goes into the audit line, so the trail shows which number was called."""
+    With no number on file, they must say which number they called and where it came from (Ruling BO). Either
+    way the number goes into the audit line, so the trail shows which number was called and why we trusted it."""
     phone = on_file(_vendor_for(_row(change_id)))["contact_phone"]
+    if phone:
+        called, source = phone, "on_file"  # a number sent as well is ignored: the run's number is the one
+    elif called_number and number_source:
+        called, source = called_number, number_source
+    else:
+        raise Conflict(NO_PHONE)
     with db.transaction() as t:
         moved = t.execute("UPDATE bank_changes SET status = 'awaiting_second', first_by = ?, first_at = ?, "
                           "called_vendor = 1, note = ? WHERE id = ? AND status = 'awaiting_first'",
@@ -282,7 +294,7 @@ def approve(change_id: str, user: dict, note: str) -> dict:
         if moved != 1:
             raise Conflict()
         db.audit(change_id, "bank_change_approved", actor=user["email"], called_vendor=True, note=note,
-                 phone_on_file=phone)
+                 phone_on_file=phone, called_number=called, number_source=source)
     return _row(change_id)
 
 

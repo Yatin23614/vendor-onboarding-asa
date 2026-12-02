@@ -37,6 +37,7 @@ def reply(status=200, body=None):
 
 def test_mode_defaults(monkeypatch):
     monkeypatch.delenv("VO_VERIFIERS")
+    monkeypatch.delenv("VO_DEMO_USERS", raising=False)
     assert verify.mode() == "off"  # VO_LLM=off in tests
     monkeypatch.setenv("VO_LLM", "gemini")
     assert verify.mode() == "live"

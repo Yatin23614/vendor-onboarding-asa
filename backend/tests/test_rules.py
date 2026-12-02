@@ -182,3 +182,35 @@ def test_correction_link_is_the_portal_page_of_the_run(monkeypatch):
                                     SUB, "R-ABC", None)
     assert "https://vendors.example.test/portal/runs/R-ABC" in message["body"]
     assert "vendors.example.com" not in message["body"]
+
+
+# ------------------------------------------------------------------ the contact phone (BQ)
+
+def _phone_rows(phone):
+    sub = copy.deepcopy(BASE)
+    sub["contact"]["phone"] = phone
+    return [c for c in checks.check_formats(ctx(sub)) if c["id"] == "phone"]
+
+
+def test_a_phone_that_is_not_a_phone_gets_a_fixable_row_that_does_not_echo_it():
+    for bad in ("call me maybe", "12345", "<script>alert(1)</script>", "+91 (98200) abc 11223"):
+        [row] = _phone_rows(bad)
+        assert row["result"] == "failed" and row["severity"] == "fixable"
+        assert "phone" in row["request"].lower() and bad not in row["request"]
+
+
+def test_good_phones_and_an_empty_phone_give_no_failed_row():
+    for good in ("+91 98200 11223", "(040) 2286-1140", "+1.312.555.0148", "123456"):
+        assert [r for r in _phone_rows(good) if r["result"] == "failed"] == []
+    assert _phone_rows(None) == [] and _phone_rows("") == []
+
+
+def test_the_phone_is_limited_to_40_characters_on_the_schema():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.schema import Contact
+
+    Contact(phone="1" * 40)
+    with pytest.raises(ValidationError):
+        Contact(phone="1" * 41)

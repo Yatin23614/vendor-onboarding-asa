@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import datetime
 import json
+import logging
 import os
 import re
 from collections import Counter
@@ -14,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel, Field, StrictBool, ValidationError
+from pydantic import BaseModel, Field, StrictBool, ValidationError, field_validator
 from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, reminders, risk, run_rows, samples, scan, timing, verify
@@ -25,11 +26,39 @@ from app.upload_guard import UploadGuard
 from app.ml import cards, drift, shadow
 from app.schema import DOC_LABELS, Submission
 
+log = logging.getLogger(__name__)
+
+
 @contextlib.asynccontextmanager
 async def lifespan(_app):
     auth.seed_demo_users()  # does nothing unless VO_DEMO_USERS=1
     auth.warn_about_demo_accounts()  # outside demo mode, demo accounts can't sign in
+    warn_about_verifiers()
     yield
+
+
+def warn_about_verifiers() -> None:
+    """An unknown VO_VERIFIERS value is read as "choose" (see verify.mode); say so once at start-up."""
+    value = os.environ.get("VO_VERIFIERS", "").strip()
+    if value and value.lower() not in ("off", "live", "fake"):
+        log.warning("VO_VERIFIERS is '%s', which is not off, live or fake, so it is ignored and the mode is chosen "
+                    "from VO_LLM and VO_DEMO_USERS (now: %s).", value, verify.mode())
+
+
+def _demo_only() -> None:
+    """Sample runs carry made-up identifiers and skip the outside checks, so a live site must never take them."""
+    if not auth.demo_mode():
+        raise HTTPException(404, "Not found")
+
+
+def _refuse_sample_chain(run_id: str) -> None:
+    """Outside demo mode, a run that goes back to a built-in sample cannot be resubmitted by staff (404)."""
+    if auth.demo_mode():
+        return
+    c = db.conn()
+    row = c.execute("SELECT id, source, parent_id FROM runs WHERE id = ?", (run_id,)).fetchone()
+    if row is not None and pipeline.is_sample_run(c, row):
+        raise HTTPException(404, "Not found")
 
 
 # No published API docs: they would list every route to anyone (tests read app.openapi() directly).
@@ -95,6 +124,7 @@ def list_samples():
 
 @app.post("/api/runs/sample/{name}")
 def run_sample(name: str, user: dict = Depends(auth.require_role("reviewer"))):
+    _demo_only()
     try:
         data, files = samples.load(name)
     except LookupError:
@@ -110,6 +140,7 @@ async def create_run(request: Request, user: dict = Depends(auth.require_role("r
 @app.post("/api/runs/{run_id}/resubmit")
 async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.require_role("reviewer"))):
     parent = _get_run(run_id)
+    _refuse_sample_chain(run_id)
     if parent["status"] != "pending" or parent["superseded_by"]:
         raise HTTPException(409, "Only the latest pending run can be resubmitted")
     return {"run_id": await intake.correction(request, parent, actor=user["email"])}
@@ -118,6 +149,7 @@ async def resubmit(run_id: str, request: Request, user: dict = Depends(auth.requ
 @app.post("/api/runs/{run_id}/resubmit-sample")
 def resubmit_sample(run_id: str, user: dict = Depends(auth.require_role("reviewer"))):
     """Demo helper: send the corrections a sample vendor would send."""
+    _demo_only()
     parent = _get_run(run_id)
     root = _history(parent)[0]
     source = db.conn().execute("SELECT source FROM runs WHERE id = ?", (root["id"],)).fetchone()[0] or ""
@@ -404,13 +436,13 @@ def _risk_drift(card, live: list[dict]) -> dict:
 
 @app.get("/api/vendors", dependencies=[Depends(auth.require_role("viewer"))])
 def vendors():
-    # Not the raw `bank` JSON (full account numbers); bank_key stays, as it always has, for matching. The bank in
-    # use is shown masked to its last 4, with the newest applied bank change (its id and date) if there is one.
+    # Neither the raw `bank` JSON nor `bank_key` (both hold the full account number or IBAN; the key stays in the
+    # database for matching). The bank in use is shown masked to its last 4, with the newest applied bank change (its id and date) if there is one.
     rows = [dict(r) for r in db.conn().execute(
         "SELECT v.*, r.submission AS run_submission FROM vendors v LEFT JOIN runs r ON r.id = v.run_id "
         "ORDER BY v.onboarded_at DESC").fetchall()]
     latest = bank_changes.latest_applied()
-    return [{**{k: v for k, v in r.items() if k not in ("bank", "run_submission")},
+    return [{**{k: v for k, v in r.items() if k not in ("bank", "bank_key", "run_submission")},
              **bank_changes.current_bank({"bank": r["bank"], "submission": r["run_submission"]}, latest.get(r["id"]))}
             for r in rows]
 
@@ -420,6 +452,16 @@ def vendors():
 class BankApproveIn(BaseModel):
     called_vendor: StrictBool = False  # exactly true: "yes" or 1 is a 422, never a tick
     note: str = Field(default="", max_length=1000)
+    # Only when no phone number is on file: the number the approver called and where it came from.
+    called_number: str | None = Field(default=None, max_length=40)
+    number_source: str | None = Field(default=None, min_length=10, max_length=200)
+
+    @field_validator("called_number")
+    @classmethod
+    def _phone_shape(cls, value):
+        if value is not None and not rules.phone_ok(value):
+            raise ValueError("Enter the number as digits (spaces and + - ( ) . are fine).")
+        return value.strip() if value else value
 
 
 class BankRejectIn(BaseModel):
@@ -456,7 +498,7 @@ def bank_change_approve(change_id: str, body: BankApproveIn, user: dict = Depend
         raise HTTPException(422, "Call the vendor on the phone number we already hold, and tick the box once "
                                  "they have confirmed this change.")
     try:
-        bank_changes.approve(change_id, user, body.note)
+        bank_changes.approve(change_id, user, body.note, body.called_number, body.number_source)
         return bank_changes.staff_detail(change_id)
     except bank_changes.ERRORS as error:
         raise bank_changes.http_error(error)

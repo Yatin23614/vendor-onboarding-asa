@@ -13,6 +13,7 @@ The LLM never adds rows. It only turned documents into fields, which these rules
 
 import datetime
 import os
+import re
 from dataclasses import dataclass, field
 
 from app import ids, names, registry
@@ -54,6 +55,15 @@ TAX_PROBLEMS = {
     "checksum": "has a typing mistake (its check digit doesn't match)",
     "prefix": "doesn't start the way it should",
 }
+
+
+PHONE_RE = re.compile(r"[0-9 +\-().]+")
+
+
+def phone_ok(value) -> bool:
+    """A light check, not a numbering plan: only digits, spaces and + - ( ) . with at least 6 digits."""
+    text = (value or "").strip()
+    return bool(PHONE_RE.fullmatch(text)) and sum(ch.isdigit() for ch in text) >= 6
 
 
 def today() -> datetime.date:
@@ -341,6 +351,11 @@ def check_formats(ctx: Ctx) -> list[dict]:
                 c.ok("pan_format", "PAN format and holder type", pan=pan)
 
     _check_bank_formats(c, ctx.sub, country)
+
+    phone = get(ctx.sub, "contact.phone")
+    if phone and not phone_ok(phone):
+        c.fix("phone", "Contact phone", "The contact phone number is not in a usable format.",
+              "Please check the contact phone number. It should have digits only (spaces and + - ( ) . are fine).")
 
     email = get(ctx.sub, "contact.email") or ""
     domain = email.rpartition("@")[2].lower()

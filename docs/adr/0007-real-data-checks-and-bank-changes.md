@@ -82,3 +82,6 @@ The core rule stays the same: readers and look-ups report facts, **rules decide*
 - Insurance renewal is manual by email for now.
 - The in-flight file counter is per process, so run one app process (one uvicorn worker).
 - Companies House stays at "unknown" until its key is saved in the right format.
+- First approval of a bank change needs a number to call (BO). If the approved run has no phone, the approval is refused (409) unless the staff member enters the number they called and where it came from (10 to 200 characters). Both go into the `bank_change_approved` audit line; with a number on file the line says `number_source: "on_file"`.
+- Sample shortcuts exist only in demo mode (BR). With `VO_DEMO_USERS` not 1, `POST /api/runs/sample/{name}`, `resubmit-sample` and a staff resubmit of a run that goes back to a sample give 404, because sample runs skip the outside checks and would approve a vendor without them. `GET /api/samples` only lists names and stays open to viewers. `readmodes.py` is reached by scripts and tests only, never by a route, so it needs no guard. An unknown `VO_VERIFIERS` value logs a warning at start-up.
+- `/api/vendors` no longer returns `bank_key` (it holds the full account number or IBAN); the key stays in the database for matching (BP).

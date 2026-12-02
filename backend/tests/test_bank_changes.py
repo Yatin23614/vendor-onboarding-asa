@@ -699,3 +699,88 @@ def test_a_non_pdf_letter_is_refused_without_echoing_its_filename(as_role):
     assert response.status_code == 422
     assert "PLANTED-NAME" not in response.text
     assert response.json() == {"detail": "The bank letter or cancelled cheque is not a PDF."}
+
+
+# ------------------------------------------------------------------ no approval without a number to call (BO)
+
+NO_PHONE = "There is no phone number on file for this vendor. Enter the number you called and where it came from, or reject the request."
+SOURCE = "The vendor's website contact page, checked by Priya on 3 March."
+
+
+def _drop_phone_on_file(change_id: str) -> None:
+    row = db.conn().execute("SELECT r.id, r.submission FROM bank_changes b JOIN vendors v ON v.id = b.vendor_id "
+                            "JOIN runs r ON r.id = v.run_id WHERE b.id = ?", (change_id,)).fetchone()
+    sub = json.loads(row["submission"])
+    sub["contact"].pop("phone", None)
+    db.conn().execute("UPDATE runs SET submission = ? WHERE id = ?", (json.dumps(sub), row["id"]))
+
+
+def test_approval_is_refused_when_no_phone_is_on_file(as_role):
+    _, _, change_id = created(as_role)
+    _drop_phone_on_file(change_id)
+    refused = as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    assert refused.status_code == 409
+    assert refused.json() == {"detail": NO_PHONE}
+    assert change_row(change_id)["status"] == "awaiting_first"
+
+
+def test_approval_with_a_called_number_and_a_source_works_and_is_audited(as_role):
+    _, _, change_id = created(as_role)
+    _drop_phone_on_file(change_id)
+    body = {**APPROVE, "called_number": "+91 98200 99999", "number_source": SOURCE}
+    ok = as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=body)
+    assert ok.status_code == 200, ok.text
+    assert change_row(change_id)["status"] == "awaiting_second"
+    [line] = db.conn().execute("SELECT detail FROM audit WHERE run_id = ? AND action = 'bank_change_approved'",
+                               (change_id,)).fetchall()
+    detail = json.loads(line["detail"])
+    assert detail["called_number"] == "+91 98200 99999" and detail["number_source"] == SOURCE
+
+
+def test_a_number_given_when_one_is_on_file_is_ignored_and_the_audit_says_on_file(as_role):
+    _, _, change_id = created(as_role)
+    body = {**APPROVE, "called_number": "+91 70000 00001", "number_source": SOURCE}
+    assert as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=body).status_code == 200
+    [line] = db.conn().execute("SELECT detail FROM audit WHERE run_id = ? AND action = 'bank_change_approved'",
+                               (change_id,)).fetchall()
+    detail = json.loads(line["detail"])
+    assert detail["number_source"] == "on_file" and detail["called_number"] == ON_FILE["contact_phone"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"called_number": "+91 98200 99999", "number_source": "too short"},
+    {"called_number": "+91 98200 99999", "number_source": "x" * 201},
+    {"called_number": "call me maybe", "number_source": SOURCE},
+    {"called_number": "12345", "number_source": SOURCE},
+    {"called_number": "1" * 41, "number_source": SOURCE},
+])
+def test_a_bad_number_or_source_is_a_422(as_role, extra):
+    _, _, change_id = created(as_role)
+    _drop_phone_on_file(change_id)
+    response = as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json={**APPROVE, **extra})
+    assert response.status_code == 422
+    assert change_row(change_id)["status"] == "awaiting_first"
+
+
+# ------------------------------------------------------------------ no full account number in the vendor list (BP)
+
+def test_the_vendor_list_has_no_full_account_number_or_iban(as_role):
+    _, vendor_id, change_id = created(as_role)
+    as_role("reviewer").post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    as_role("admin").post(f"/api/bank-changes/{change_id}/confirm")
+    text = as_role("viewer").get("/api/vendors").text
+    row = [v for v in json.loads(text) if v["id"] == vendor_id][0]
+    assert "bank_key" not in row
+    for secret in ("50200041873365", NEW_BANK["account_number"], OLD_KEY, NEW_KEY):
+        assert secret not in text
+    assert vendor_row(vendor_id)["bank_key"] == NEW_KEY  # kept in the database
+
+
+def test_no_iban_in_the_vendor_list(as_role):
+    vendor = as_role("vendor")
+    run_id = submit_and_wait(vendor, "02_happy_germany_scanned")
+    key = db.conn().execute("SELECT bank_key FROM vendors WHERE run_id = ?", (run_id,)).fetchone()["bank_key"]
+    assert key
+    text = as_role("viewer").get("/api/vendors").text
+    assert key not in text
+    assert "DE" not in [w for w in text.replace('"', " ").split() if len(w) >= 15 and w[:2] == "DE" and w[2:4].isdigit()]

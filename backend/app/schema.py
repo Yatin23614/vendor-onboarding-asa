@@ -61,7 +61,7 @@ class Bank(BaseModel):
 class Contact(BaseModel):
     name: str | None = None
     email: str | None = None
-    phone: str | None = None
+    phone: str | None = Field(default=None, max_length=40)
 
 
 class Submission(BaseModel):
