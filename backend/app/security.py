@@ -11,7 +11,10 @@ from starlette.responses import JSONResponse
 
 log = logging.getLogger(__name__)
 
-CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+# style-src is 'self' only (security L3): the stylesheet is a file, index.html has no <style> or style attribute, and
+# the few styles React sets (style={{...}}) go through the CSSOM, which CSP does not block. A <style> tag or a
+# style="..." attribute in served HTML would be refused; test_web_delivery checks the built index.html for both.
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 PERMISSIONS_POLICY = ("camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), "

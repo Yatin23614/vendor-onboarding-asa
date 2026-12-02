@@ -116,3 +116,26 @@ def test_the_app_requirements_ship_no_test_tools():
     assert "pytest" not in app_reqs
     assert "pytest==" in (here / "requirements-dev.txt").read_text()
     assert "requirements-dev" not in (here.parent / "Dockerfile").read_text()
+
+
+def test_styles_come_only_from_our_own_files():
+    """Security L3: no 'unsafe-inline' for styles (or anything else), so injected markup can't restyle the page."""
+    assert "'unsafe-inline'" not in CSP and "'unsafe-eval'" not in CSP
+    directives = dict(part.strip().split(" ", 1) for part in CSP.split(";"))
+    assert directives["style-src"] == "'self'" and directives["default-src"] == "'self'"
+    assert client.get("/").headers["content-security-policy"] == CSP
+
+
+def test_the_page_shell_has_no_inline_style_or_script():
+    """Under style-src 'self' a <style> tag or a style="..." attribute in index.html would be refused. The source
+    shell is checked always; the built one too when it exists."""
+    import re
+    from pathlib import Path
+
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    for html in (frontend / "index.html", frontend / "dist" / "index.html"):
+        if not html.exists():
+            continue
+        text = html.read_text()
+        assert not re.search(r"<style\b|\sstyle\s*=", text, re.I), html
+        assert all(re.search(r"\bsrc=", tag) for tag in re.findall(r"<script\b[^>]*>", text, re.I)), html
