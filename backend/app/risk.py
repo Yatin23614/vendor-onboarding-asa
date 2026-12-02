@@ -20,7 +20,9 @@ from app.ml.metrics import platt
 
 CARD = "vendor_risk"
 CHALLENGER_CARD = "vendor_risk_challenger"
-GROUPS = ("country", "category", "entity", "spend", "age", "email", "bank_abroad", "scanned", "website")
+# Every vendor is Indian and paid into an Indian account (ADR-0009), so the country and "bank abroad" facts
+# the earlier model had are gone.
+GROUPS = ("category", "entity", "spend", "age", "email", "scanned", "website")
 FREE_MAIL = rules.FREE_MAIL
 MIN_REASON_PUSH = 0.15  # log-odds; smaller pushes are noise, not reasons a reviewer can act on
 
@@ -28,7 +30,6 @@ LABELS = {
     "age=<6m": "Company is less than 6 months old",
     "age=6-24m": "Company is 6-24 months old",
     "age=unknown": "Company age unknown (no incorporation date)",
-    "bank_abroad=yes": "Bank account is outside the vendor's country",
     "email=free": "Uses a free email address",
     "website=no": "No company website",
     "spend=250k+": "Expected spend over $250,000 a year",
@@ -59,21 +60,14 @@ def facts(sub: dict, docs: dict, today: datetime.date) -> dict:
         age = (today - datetime.date.fromisoformat(inc["incorporation_date"])).days
     except (KeyError, ValueError, TypeError):
         age = None
-    country = rules.get(sub, "company.country") or "unknown"
-    bank_country = (rules.get(sub, "bank.bank_country") or "").upper()
-    iban = rules.get(sub, "bank.iban")
-    if iban:
-        bank_country = iban.replace(" ", "").upper()[:2]
     email = (rules.get(sub, "contact.email") or "").rpartition("@")[2].lower()
     scanned = any((d.get("extraction") or {}).get("scan") for d in docs.values())
     return {
-        "country": country,
         "category": rules.get(sub, "category") or "unknown",
         "entity": rules.get(sub, "company.entity_type") or "unknown",
         "spend": _spend_band(rules.get(sub, "annual_spend_usd")),
         "age": _age_band(age),
         "email": "free" if email in FREE_MAIL else "company",
-        "bank_abroad": "yes" if bank_country and bank_country != country else "no",
         "scanned": "yes" if scanned else "no",
         "website": "yes" if rules.get(sub, "company.website") else "no",
     }

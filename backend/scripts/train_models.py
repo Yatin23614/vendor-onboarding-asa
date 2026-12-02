@@ -85,7 +85,7 @@ def train_quality():
     spoiled = [model.unreadable_chance(f) for f, bad in held if bad]
     accuracy = right / len(held)
     samples = {}
-    for name in ("02_happy_germany_scanned/bankbestaetigung_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf",
+    for name in ("02_happy_india_scanned/bank_letter_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf",
                  "09_edge_blurry_photo/cheque_photo.pdf"):
         p = SAMPLES / name
         samples[name] = round(model.unreadable_chance(scan.image_features(scan.page_image(p, scan.embedded_jpeg(p)))), 3)
@@ -136,7 +136,7 @@ def train_forgery():
     caught = sum(s > threshold for s, y in held if y) / sum(y for _, y in held)
     false_flags = sum(s > threshold for s, y in held if not y) / sum(not y for _, y in held)
     samples = {}
-    for name in ("02_happy_germany_scanned/bankbestaetigung_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf"):
+    for name in ("02_happy_india_scanned/bank_letter_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf"):
         samples[name] = scan.ela_score(scan.embedded_jpeg(SAMPLES / name))
     live = caught >= FORGERY_MIN_CATCH and false_flags <= FORGERY_MAX_FALSE_FLAGS
     cards.save_card(cards.Card(
@@ -338,7 +338,8 @@ def train_pet_spotter():
         allowed_to="Make Pip say a step often needs a second look, only when the form rules have nothing to say about "
                    "that step. Never approves, rejects or decides, and never says why.",
         trained_on=f"{len(train_forms)} made-up forms, each one of 6 sample vendors changed at random (a field dropped, "
-                   f"two digits swapped, a wrong check digit, an IBAN from another country, a new account holder, a free "
+                   f"two digits swapped, a wrong check digit, a PAN typed as the GSTIN, an IFSC or account-number slip, a new "
+                   f"account holder, a free "
                    f"email, a document left out, ...), tested on {len(test_forms)} forms built from 3 other sample "
                    f"vendors it never saw ({', '.join(pet_data.HELD_OUT_BASES)}); trained on {', '.join(pet_data.TRAIN_BASES)}. "
                    f"Inputs are raw signals, never a rule's answer. The label is whether the form rules, run on the form "
