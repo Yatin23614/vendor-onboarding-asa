@@ -81,6 +81,8 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 
 Both networks are plain Python with no new package. They are trained on small made-up data, so the scores say little about real vendors' wording. Check Pip's search with `cd backend && ../.venv/bin/python -m scripts.eval_pet retrieval`.
 
+**A quick check of each file as it is attached** (ADR-0008). On the Documents step (and on the correction form), each PDF is checked as soon as it is chosen: "Checking your document...", then a quiet tick ("Looks fine."), or a short list of plain reasons: blurry or too dark, cut off or turned, not the kind of document chosen, text can't be read, looks out of date, a page may be missing, too big, not a PDF. The vendor can **upload a different file** or choose **"This is correct, send it for review"** (or "Send for review anyway"), with an optional note and an Undo. It is only advice: it never blocks Next or Send, never creates a run, and nothing about the file is kept (no file store, no cache, no draft). It uses the local readers only, never the LLM. Files with signs that matter only to a fraud reviewer (an edited-looking scan, someone else's tax ID) get the same "Looks fine." as a clean file, so the check can't be used to tune a forgery. When the form is sent, every check runs again on the file itself; a document the vendor asked about adds one review row for staff ("vendor asked for a person to check it", with their note), never a blocker. Limits: 30 checks an hour and 2 at once per vendor account.
+
 ## Outside checks, drafts and bank changes
 
 **Four outside checks (free, official).** After the documents are read, the app can ask four public services whether an ID is real: EU VIES (VAT numbers), Companies House (UK company numbers), GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has two new optional fields: a UK company number (UK vendors only) and an LEI. Admins see the latest answer of each service in the **Outside checks** table on the Models page.
@@ -316,7 +318,7 @@ backend/
     files.py      file store: local folder or S3, named and checked by content
     analytics.py  Parquet export and DuckDB history
     confirm.py    when a local reading can be trusted without the LLM
-    portal.py     the vendor portal API (own submissions only)
+    portal.py     the vendor portal API (own submissions only);  doccheck.py  the live document check (advice only)
     verify/       the four outside checks (VIES, Companies House, GLEIF, IFSC): facts only
     drafts.py     saved drafts;  bank_changes.py  two-person bank changes;  reminders.py  expiry reminders
     pet/          Pip: router, spotter, BM25 help search, answer and guards
