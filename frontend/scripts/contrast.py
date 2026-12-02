@@ -14,6 +14,7 @@ THEMES = {
         "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
         "pip": {"pip-ink": "#3a2400", "pip": "#f2b134"},  # Pip's eyes and mouth on its face
         "edge": {"field-line": "#7c8596"},  # the resting border of a text box (1.4.11: 3:1)
+        "soft": {"action-soft": "#e5efff"},  # tinted boxes (banner, running chip, "We asked about these")
     },
     "dark": {
         "glass": ((32, 37, 52), 0.55),
@@ -22,6 +23,7 @@ THEMES = {
         "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
         "pip": {"pip-ink": "#2a1c05", "pip": "#f5c26b"},
         "edge": {"field-line": "#78839a"},
+        "soft": {"action-soft": "#17284a"},
     },
 }
 
@@ -57,6 +59,13 @@ def main():
         for sname, bg in t["surface"].items():
             for name, text in t["text"].items():
                 r = ratio(rgb(text), rgb(bg))
+                worst_all = min(worst_all, r)
+                print(f"{theme:5} {name:6} on {sname}: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
+    # Ink and action-coloured text (links, the running chip) on the --action-soft tint.
+    for theme, t in THEMES.items():
+        for sname, bg in t["soft"].items():
+            for name in ("ink", "action"):
+                r = ratio(rgb(t["text"][name]), rgb(bg))
                 worst_all = min(worst_all, r)
                 print(f"{theme:5} {name:6} on {sname}: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
     # Pip's face: --pip-ink on --pip. A graphic, but held to the text bar (4.5:1) all the same.
