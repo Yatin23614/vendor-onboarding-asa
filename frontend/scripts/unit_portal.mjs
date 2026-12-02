@@ -1,7 +1,7 @@
 // Node checks without a browser: the plain 413 and 429 messages, the correction patch shape and the format hints.
 //   node frontend/scripts/unit_portal.mjs
 import { request } from '../src/api.js'
-import { buildPatch } from '../src/pages/portal/patch.js'
+import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
 import { formatProblem, formatProblems } from '../src/formats.js'
 let bad = 0
@@ -27,4 +27,15 @@ check('no hint for good values', Object.keys(formatProblems(Object.keys(good), {
   JSON.stringify(formatProblems(Object.keys(good), { ...good, country: 'IN' })))
 check('an empty value is left to Required', formatProblem('tax_id', '  ', 'IN') === null)
 check('a German VAT ID typed for India says so', /from Germany/.test(formatProblem('tax_id', 'DE136695976', 'IN') || ''), formatProblem('tax_id', 'DE136695976', 'IN'))
+// The correction form (walkthrough 13): the server's asked_fields paths name real slots, and hints follow the country.
+check('asked paths become form slots', slotOfPath('tax.tax_id') === 'tax.tax_id' && slotOfPath('category') === '.category'
+  && slotOfPath('company.address.state') === 'company.address.state')
+const slots = new Set(FIELDS.map(([g, k]) => slot(g, k)))
+check('every slot of a path is a field', ['tax.tax_id', 'category', 'annual_spend_usd', 'bank.account_holder'].every((p) => slots.has(slotOfPath(p))))
+check('a GSTIN typo gets a hint when the country is India', /GSTIN/.test(correctionHint('tax', 'tax_id', '27AAPCB1234F1ZX', 'IN') || ''))
+check('no tax ID hint without the country', correctionHint('tax', 'tax_id', '27AAPCB1234F1ZX', null) === null)
+check('an IFSC typo gets a hint even without the country', !!correctionHint('bank', 'ifsc', 'xx', null))
+check('a bad email gets a hint', !!correctionHint('contact', 'email', 'not-an-email', 'GB'))
+check('no hint for a field with no format', correctionHint('company', 'city', '!!', 'IN') === null)
+check('no hint for an empty value', correctionHint('tax', 'pan', '', 'IN') === null)
 process.exit(bad ? 1 : 0)

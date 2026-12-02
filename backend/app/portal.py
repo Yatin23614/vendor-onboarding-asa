@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, bank_changes, db, decide, drafts, intake, reminders, site
+from app.schema import DOC_LABELS
 
 router = APIRouter(prefix="/api/portal")
 
@@ -60,6 +61,55 @@ def asks(result: dict | None) -> list[str]:
             seen.add(group)
             out.append(_ask_text(check))
     return out
+
+
+# The fields of the vendor's correction form (frontend/src/pages/portal/patch.js FIELDS), as submission paths.
+# test_portal keeps the two lists equal.
+CORRECTION_FIELDS = (
+    "company.legal_name", "company.trade_name", "company.entity_type", "company.address.line1",
+    "company.address.city", "company.address.state", "company.address.postal_code", "tax.tax_id", "tax.pan",
+    "bank.account_holder", "bank.bank_name", "bank.account_number", "bank.iban", "bank.sort_code",
+    "bank.routing_number", "bank.ifsc", "bank.swift", "contact.name", "contact.email", "contact.phone", "category",
+    "annual_spend_usd")
+
+# A fixable check and the form fields and documents its ask is about. Keys ending in ":" match by prefix, and the
+# rest of the id is the document type (doc_present:bank_letter) or the bank field (bank_format:iban).
+_ASKED = {
+    "tax_id_format": (["tax.tax_id"], []), "pan_format": (["tax.pan"], []),
+    "phone": (["contact.phone"], []), "email": (["contact.email"], []),
+    "company_number_format": (["company.company_number"], []), "lei_format": (["company.lei"], []),
+    "name:tax_certificate": (["company.legal_name"], ["tax_certificate"]),
+    "name:incorporation_certificate": (["company.legal_name"], ["incorporation_certificate"]),
+    "name:insurance_certificate": ([], ["insurance_certificate"]),
+    "tax_id:certificate": (["tax.tax_id"], ["tax_certificate"]),
+    "gst_state": (["tax.tax_id", "company.address.state"], []),
+    "holder:form": (["bank.account_holder"], []),
+    "holder:bank_letter": (["bank.account_holder"], ["bank_letter"]),
+    "bank_letter_date": ([], ["bank_letter"]), "insurance_expiry": ([], ["insurance_certificate"]),
+}
+
+
+def asked_about(result: dict | None) -> dict:
+    """{"fields": [...], "documents": [...]}: the correction-form fields and documents the asks are about, so the
+    form can point at them (walkthrough 13). Built from the same rows as `asks` (failed and fixable) and nothing
+    else, so it never hints at a review, blocker or outside check. Fields the correction form doesn't have
+    (company number, LEI, country) are left out; the ask's own words still name them."""
+    fields, documents = [], []
+    for check in (result or {}).get("checks") or []:
+        if check.get("result") != "failed" or check.get("severity") != "fixable":
+            continue
+        ident = check["id"]
+        if ident == "required_fields":
+            paths, docs = list((check.get("evidence") or {}).get("missing") or []), []
+        elif ident.split(":")[0] in ("doc_present", "doc_type", "scan_quality"):
+            paths, docs = [], [ident.split(":", 1)[1]]
+        elif ident.startswith("bank_format:"):
+            paths, docs = ["bank." + ident.split(":", 1)[1]], []
+        else:
+            paths, docs = _ASKED.get(ident, ([], []))
+        fields += [p for p in paths if p in CORRECTION_FIELDS and p not in fields]
+        documents += [d for d in docs if d in DOC_LABELS and d not in documents]
+    return {"fields": fields, "documents": documents}
 
 
 MAX_IN_PROGRESS = 3
@@ -135,12 +185,16 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
     messages = db.conn().execute("SELECT at, subject, body FROM outbox WHERE run_id = ? ORDER BY id",
                                  (run_id,)).fetchall()
     word = status_word(dict(row))
-    needed = []
+    needed, about, country = [], {"fields": [], "documents": []}, None
     if word == NEEDS_YOU:
-        result = db.conn().execute("SELECT result FROM runs WHERE id = ?", (run_id,)).fetchone()[0]
-        needed = asks(db.loads(result) if result else None)
+        found = db.conn().execute("SELECT result, submission FROM runs WHERE id = ?", (run_id,)).fetchone()
+        result = db.loads(found["result"]) if found["result"] else None
+        needed, about = asks(result), asked_about(result)
+        # The vendor's own country, so the correction form can give the same format hints as the first form.
+        country = ((db.loads(found["submission"]) or {}).get("company") or {}).get("country")
     return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
             "status_word": word, "status_line": status_line(dict(row)), "asks": needed,
+            "asked_fields": about["fields"], "asked_documents": about["documents"], "country": country,
             "messages": [dict(m) for m in messages]}
 
 

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
-import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
-import { buildPatch, FIELDS, slot } from './patch.js'
+import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select, TAX_LABEL } from '../../components/VendorFields.jsx'
+import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
 import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
@@ -111,16 +111,22 @@ export default function PortalRun() {
         ))}
       </div>
 
-      {needsYou && <Correction id={run.id} />}
+      {needsYou && <Correction id={run.id} country={run.country} askedFields={run.asked_fields || []}
+                               askedDocuments={run.asked_documents || []} />}
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
   )
 }
 
-function Correction({ id }) {
+const ASKED_LINE = 'We asked about this.'
+const inputId = (group, key) => `f-fix_${group.replace('.', '_')}_${key}`
+
+function Correction({ id, country, askedFields, askedDocuments }) {
   const [values, setValues] = useState({})
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
+  const [hints, setHints] = useState({})  // {slot: format hint}, as on the first form: hints only, the server decides
+  const warned = useRef('')
   const { files, fileErrors, choose, remove, clearError } = useFiles()
   const navigate = useNavigate()
 
@@ -128,6 +134,25 @@ function Correction({ id }) {
   const fail = (message) => {
     setError(message)
     setTimeout(() => alertRef.current?.focus(), 0)
+  }
+
+  const asked = new Set(askedFields.map(slotOfPath))
+  // The fields we asked about come first, in the form's own order; then everything else.
+  const fields = [...FIELDS.filter(([g, k]) => asked.has(slot(g, k))), ...FIELDS.filter(([g, k]) => !asked.has(slot(g, k)))]
+  const docs = [...askedDocuments.filter((d) => d in DOC_LABELS), ...Object.keys(DOC_LABELS).filter((d) => !askedDocuments.includes(d))]
+  const pointers = [
+    ...FIELDS.filter(([g, k]) => asked.has(slot(g, k))).map(([g, k, label]) => [inputId(g, k), labelFor(g, k, label, country)]),
+    ...askedDocuments.filter((d) => d in DOC_LABELS).map((d) => [`f-${d}`, DOC_LABELS[d]]),
+  ]
+
+  const hintFor = (group, key, value) => correctionHint(group, key, value, country)
+  const problems = () => {
+    const out = {}
+    for (const [group, key] of FIELDS) {
+      const hint = hintFor(group, key, values[slot(group, key)])
+      if (hint) out[slot(group, key)] = hint
+    }
+    return out
   }
 
   async function submit(event) {
@@ -139,6 +164,15 @@ function Correction({ id }) {
     }
     if (!Object.keys(patch).length && !Object.keys(files).length) {
       fail('Add a change or a document first.')
+      return
+    }
+    // Format hints stop the first send; a second send with the same values goes ahead (the server still decides).
+    const found = problems()
+    const key = JSON.stringify(values)
+    if (Object.keys(found).length && warned.current !== key) {
+      warned.current = key
+      setHints(found)
+      fail('Please check the marked fields. If they are right, choose Send the correction again.')
       return
     }
     const body = new FormData()
@@ -163,16 +197,43 @@ function Correction({ id }) {
         new document, attach it here.
       </p>
       <form className="step-fields" noValidate onSubmit={submit}>
-        {FIELDS.map(([group, key, label, kind]) => {
+        {pointers.length > 0 && (
+          <div className="asked-summary wide-row">
+            <p id="fix-asked-title">We asked about {pointers.length === 1 ? 'this' : 'these'}. They are first in the form and marked:</p>
+            <ul aria-labelledby="fix-asked-title">
+              {pointers.map(([target, label]) => (
+                <li key={target}>
+                  <button type="button" className="link" onClick={() => document.getElementById(target)?.focus()}>{label}</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {fields.map(([group, key, label, kind]) => {
           const name = `fix_${group.replace('.', '_')}_${key}`
-          const bind = { value: values[slot(group, key)] || '', onChange: (e) => setValues((v) => ({ ...v, [slot(group, key)]: e.target.value })) }
+          const at = slot(group, key)
+          const bind = {
+            value: values[at] || '',
+            onChange: (e) => {
+              const value = e.target.value
+              setValues((v) => ({ ...v, [at]: value }))
+              if (hints[at] && !hintFor(group, key, value)) setHints(({ [at]: _, ...rest }) => rest)
+            },
+            asked: asked.has(at) ? ASKED_LINE : undefined,
+          }
           if (kind === 'entity') return <Select key={name} name={name} label={label} options={ENTITY_TYPES} placeholder="Leave as it is" {...bind} />
           if (kind === 'category') return <Select key={name} name={name} label={label} options={CATEGORIES} placeholder="Leave as it is" {...bind} />
-          return <Field key={name} name={name} label={label} type={kind === 'email' || kind === 'number' || kind === 'tel' ? kind : 'text'}
-                        hint={kind === 'tel' ? PHONE_HINT : undefined} maxLength={kind === 'tel' ? 40 : undefined} wide={key === 'line1'} {...bind} />
+          return <Field key={name} name={name} label={labelFor(group, key, label, country)} type={kind === 'email' || kind === 'number' || kind === 'tel' ? kind : 'text'}
+                        hint={kind === 'tel' ? PHONE_HINT : undefined} maxLength={kind === 'tel' ? 40 : undefined} wide={key === 'line1'}
+                        error={hints[at]} onBlur={(e) => {
+                          if (e.relatedTarget?.type === 'submit') return  // the send shows it; the button must not jump away
+                          const hint = hintFor(group, key, e.target.value)
+                          setHints(({ [at]: _, ...rest }) => (hint ? { ...rest, [at]: hint } : rest))
+                        }} {...bind} />
         })}
-        {Object.entries(DOC_LABELS).map(([doc, label]) => (
-          <FileField key={doc} name={doc} label={label} error={fileErrors[doc]} chosen={files[doc]?.name}
+        {docs.map((doc) => (
+          <FileField key={doc} name={doc} label={DOC_LABELS[doc]} error={fileErrors[doc]} chosen={files[doc]?.name}
+                     asked={askedDocuments.includes(doc) ? ASKED_LINE : undefined}
                      onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }} />
         ))}
         {error && <p className="error wide-row" role="alert" tabIndex={-1} ref={alertRef}>{error}</p>}
@@ -182,4 +243,9 @@ function Correction({ id }) {
       </form>
     </section>
   )
+}
+
+// The tax ID's label names the kind the vendor's country uses ("Tax ID (GSTIN)"), when the country is known.
+function labelFor(group, key, label, country) {
+  return group === 'tax' && key === 'tax_id' && TAX_LABEL[country] ? `${label} (${TAX_LABEL[country]})` : label
 }

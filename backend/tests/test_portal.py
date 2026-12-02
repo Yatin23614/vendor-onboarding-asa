@@ -9,7 +9,8 @@ from app import auth, db, samples
 from tests.test_permissions import _settle
 
 NAMES = [s["name"] for s in samples.list_samples()]
-SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "asks", "messages"}
+SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "asks", "asked_fields", "asked_documents",
+             "country", "messages"}  # asked_*: form field paths and document types only (walkthrough 13)
 LIST_KEYS = {"id", "vendor_name", "created_at", "status_word", "needs_you"}
 BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk|borrow|belongs to", re.I)
 
@@ -550,3 +551,112 @@ def test_the_email_asks_in_the_same_words_as_the_status_page():
     raw = {**decision, "requests": ["We found a sanctions match; send papers."]}
     body = decide.vendor_message(raw, sub, "R-1", None)["body"]
     assert not PIP_BANNED.search(body) and decide.GENERIC_ASK in body
+
+
+# ------------------------------------------------------------------ walkthrough 13: the fields an ask is about
+
+def test_the_status_page_names_the_fields_and_documents_asked_about(as_role):
+    vendor = as_role("vendor")
+    data, files = samples.load("01_happy_india")
+    data["contact"]["email"] = "not-an-email"
+    data["tax"]["pan"] = "BAD"
+    response = vendor.post("/api/portal/runs", data={"submission": json.dumps(data)},
+                           files={k: (f, c, "application/pdf") for k, (f, c) in files.items() if k != "bank_letter"})
+    assert response.status_code == 201, response.text
+    _settle()
+    detail = vendor.get(f"/api/portal/runs/{response.json()['run_id']}").json()
+    assert detail["status_word"] == "We need something from you"
+    assert {"contact.email", "tax.pan"} <= set(detail["asked_fields"])
+    assert detail["asked_documents"] == ["bank_letter"]
+    assert detail["country"] == "IN"
+
+
+def test_the_blurry_sample_points_at_its_document(as_role):
+    vendor = as_role("vendor")
+    run_id = submit_and_wait(vendor, "09_edge_blurry_photo")
+    detail = vendor.get(f"/api/portal/runs/{run_id}").json()
+    assert detail["asks"] and detail["asked_documents"]
+    assert set(detail["asked_documents"]) <= {"tax_certificate", "incorporation_certificate", "bank_letter",
+                                              "insurance_certificate"}
+
+
+def test_nothing_is_pointed_at_unless_we_need_something(as_role):
+    vendor = as_role("vendor")
+    run_id = submit_and_wait(vendor, "01_happy_india")
+    detail = vendor.get(f"/api/portal/runs/{run_id}").json()
+    assert detail["asked_fields"] == [] and detail["asked_documents"] == [] and detail["country"] is None
+
+
+def test_only_failed_fixable_rows_point_at_fields():
+    """A review, blocker or warning row (a bank letter that differs, a sanctions hit) must never light up a field:
+    that would tell the vendor what staff are looking at."""
+    from app import portal
+
+    result = {"checks": [
+        {"id": "bank_letter_details", "result": "review", "severity": "review"},
+        {"id": "holder:bank_letter", "result": "review", "severity": "review"},
+        {"id": "shared_bank_account", "result": "failed", "severity": "blocker"},
+        {"id": "bank_format:iban", "result": "passed", "severity": "info"},
+        {"id": "insurance_expiry", "result": "warning", "severity": "warning"},
+        {"id": "email", "result": "failed", "severity": "fixable"},
+    ]}
+    assert portal.asked_about(result) == {"fields": ["contact.email"], "documents": []}
+    assert portal.asked_about(None) == {"fields": [], "documents": []}
+
+
+def test_each_kind_of_ask_points_at_its_fields():
+    from app import portal
+
+    def about(ident, **evidence):
+        return portal.asked_about({"checks": [{"id": ident, "result": "failed", "severity": "fixable",
+                                               "evidence": evidence}]})
+
+    assert about("required_fields", missing=["tax.tax_id", "category", "company.country"]) == \
+        {"fields": ["tax.tax_id", "category"], "documents": []}  # country is not in the correction form
+    assert about("doc_present:bank_letter") == {"fields": [], "documents": ["bank_letter"]}
+    assert about("scan_quality:tax_certificate") == {"fields": [], "documents": ["tax_certificate"]}
+    assert about("doc_type:not_a_document") == {"fields": [], "documents": []}
+    assert about("bank_format:ifsc") == {"fields": ["bank.ifsc"], "documents": []}
+    assert about("holder:bank_letter") == {"fields": ["bank.account_holder"], "documents": ["bank_letter"]}
+    assert about("gst_state") == {"fields": ["tax.tax_id", "company.address.state"], "documents": []}
+    assert about("lei_format") == {"fields": [], "documents": []}  # not a correction field
+    assert about("something_new") == {"fields": [], "documents": []}
+
+
+def test_every_fixable_check_is_mapped_to_what_it_asks_about():
+    """A new fixable rule in checks.py needs a line in portal._ASKED (or a prefix rule), or the form would point
+    at nothing for it."""
+    from pathlib import Path
+
+    from app import portal
+
+    source = (Path(__file__).resolve().parents[1] / "app" / "checks.py").read_text()
+    literal = set(re.findall(r'c\.fix\(\s*"([^"]+)"', source))
+    prefixes = set(re.findall(r'c\.fix\(\s*f"([a-z_]+:)\{', source))
+    passed_in = set(re.findall(r'"((?:name|holder):[a-z_]+)"', source))  # ids handed to _name_check, _check_bank_holder
+    assert passed_in >= {"name:tax_certificate", "holder:form", "holder:bank_letter"}
+    assert prefixes == {"doc_present:", "doc_type:", "scan_quality:", "bank_format:"}
+    for ident in (literal | passed_in) - {"required_fields"}:
+        assert ident in portal._ASKED, ident
+
+
+def test_the_correction_fields_match_the_form():
+    from pathlib import Path
+
+    from app import portal
+
+    patch_js = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "portal" / "patch.js").read_text()
+    fields = re.findall(r"\['([a-z.]*)', '([a-z_0-9]+)', '", patch_js)
+    assert tuple(f"{g}.{k}" if g else k for g, k in fields) == portal.CORRECTION_FIELDS
+    for paths, _ in portal._ASKED.values():
+        for path in paths:
+            assert path in portal.CORRECTION_FIELDS or path in ("company.company_number", "company.lei"), path
+
+
+def test_a_personal_bank_account_points_at_the_account_holder(as_role):
+    vendor = as_role("vendor")
+    run_id = submit_and_wait(vendor, "03_edge_personal_bank_account")
+    detail = vendor.get(f"/api/portal/runs/{run_id}").json()
+    assert detail["status_word"] == "We need something from you"
+    assert "bank.account_holder" in detail["asked_fields"]
+    assert detail["country"] == "GB"

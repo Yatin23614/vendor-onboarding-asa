@@ -810,6 +810,18 @@ async function clearOfPip(page, selectors, which = 'all') {
     if ((await page.getByLabel(label).count()) !== 1) check(`the correction form has ${label}`, false)
   }
   check('the correction form can change company, address, type, category and spend', true)
+  // walkthrough 13: the fields the ask is about are marked, read out and reachable from the list above the form
+  const holder = page.getByLabel('Account holder name', { exact: true })
+  check('the asked field is marked invalid until it is filled', (await holder.getAttribute('aria-invalid')) === 'true')
+  check('and its "We asked about this" line is read with it', await holder.evaluate((el) =>
+    (el.getAttribute('aria-describedby') || '').split(' ').some((id) => document.getElementById(id)?.textContent === 'We asked about this.')))
+  check('a field we did not ask about is not marked', (await page.getByLabel('City', { exact: true }).getAttribute('aria-invalid')) === null)
+  await page.locator('.asked-summary').getByRole('button', { name: 'Account holder name' }).click()
+  check('the list above the form moves focus to the field', await holder.evaluate((el) => el === document.activeElement))
+  await page.getByLabel('Sort code', { exact: true }).fill('12-AB')
+  await page.getByLabel('City', { exact: true }).focus()
+  check('the correction form gives the same format hint as the first form', await page.getByText('It is 6 digits, like 20-00-00.').count() > 0)
+  await page.getByLabel('Sort code', { exact: true }).fill('')
   await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
   await page.getByRole('button', { name: 'Send the correction' }).click()
   await page.getByText('One of the files cannot be sent').waitFor()

@@ -34,48 +34,61 @@ const none = {}
 
 // A text box. With `value` and `onChange` it is controlled (the portal); without them it is left to the browser
 // (the staff form reads it back with FormData). `error` is shown next to the field.
-export function Field({ name, label, type = 'text', wide, error, required, hint, ...rest }) {
+// `asked` (the correction form): a line saying we asked about this field. Until something is typed in, the box is
+// marked invalid and the line is read out with it.
+const ids = (...parts) => parts.filter(Boolean).join(' ') || undefined
+const classes = (wide, asked, error) => `field${wide ? ' wide' : ''}${asked ? ' asked' : ''}${error ? ' has-error' : ''}`
+const AskedLine = ({ id, asked }) => (asked ? <p className="field-asked" id={`${id}-asked`}>{asked}</p> : null)
+
+export function Field({ name, label, type = 'text', wide, error, required, hint, asked, ...rest }) {
   const id = `f-${name}`
+  const open = asked && !(rest.value ?? '').toString().trim()
   return (
-    <div className={`field${wide ? ' wide' : ''}`}>
+    <div className={classes(wide, asked, error)}>
       <label>
         <span>{label}</span>
         <input id={id} name={name} type={type} autoComplete="off" aria-required={required || undefined}
-               aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+               aria-invalid={error || open ? true : undefined}
+               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : hint && `${id}-hint`)}
                inputMode={type === 'number' ? 'decimal' : undefined} {...rest} />
       </label>
+      <AskedLine id={id} asked={asked} />
       {hint && !error && <p className="field-hint" id={`${id}-hint`}>{hint}</p>}
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
     </div>
   )
 }
 
-export function Select({ name, label, options, placeholder, wide, error, required, ...rest }) {
+export function Select({ name, label, options, placeholder, wide, error, required, asked, ...rest }) {
   const id = `f-${name}`
+  const open = asked && !rest.value
   return (
-    <div className={`field${wide ? ' wide' : ''}`}>
+    <div className={classes(wide, asked, error)}>
       <label>
         <span>{label}</span>
-        <select id={id} name={name} aria-required={required || undefined} aria-invalid={error ? true : undefined}
-                aria-describedby={error ? `${id}-error` : undefined} {...rest}>
+        <select id={id} name={name} aria-required={required || undefined} aria-invalid={error || open ? true : undefined}
+                aria-describedby={ids(asked && `${id}-asked`, error && `${id}-error`)} {...rest}>
           {placeholder && <option value="">{placeholder}</option>}
           {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
       </label>
+      <AskedLine id={id} asked={asked} />
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
     </div>
   )
 }
 
-export function FileField({ name, label, error, note, chosen, onRemove, ...rest }) {
+export function FileField({ name, label, error, note, chosen, onRemove, asked, ...rest }) {
   const id = `f-${name}`
+  const open = asked && !chosen
   return (
-    <div className="field wide">
+    <div className={classes(true, asked, error)}>
       <label>
         <span>{label}</span>
-        <input id={id} type="file" name={name} accept="application/pdf" aria-invalid={error ? true : undefined}
-               aria-describedby={error ? `${id}-error` : note ? `${id}-note` : undefined} {...rest} />
+        <input id={id} type="file" name={name} accept="application/pdf" aria-invalid={error || open ? true : undefined}
+               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : note && `${id}-note`)} {...rest} />
       </label>
+      <AskedLine id={id} asked={asked} />
       {note && <p className="field-hint" id={`${id}-note`}>{note}</p>}
       {chosen && (
         <p className="field-chosen">
