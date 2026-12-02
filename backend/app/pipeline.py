@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app import checks as rules
 from app import db, decide, drafts, extract, files, ids, registry, risk, verify
-from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission, tidy_phone
+from app.schema import COUNTRY_NAMES, DOC_LABELS, Bank, Contact, Submission, tidy_phone
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
                 "rules_fallback": "read by the label reader", "ocr_tesseract": "read from a scan by OCR",
@@ -414,16 +414,28 @@ def _queue_email(t, run_id: str, message: dict) -> None:
 # The parts of a submission whose change by one staff member means someone else must approve (security H1):
 # where the money goes, and who is told about it (and later called to confirm a bank change).
 GUARDED_SECTIONS = ("bank", "contact")
+GUARDED_FIELDS = {"bank": frozenset(Bank.model_fields), "contact": frozenset(Contact.model_fields)}
 SELF_APPROVAL = ("You sent this submission, or changed its bank or contact details in a correction, so someone "
                  "else must approve this run.")
 
 
 def changed_sections(before: dict, after: dict) -> list[str]:
-    """Which guarded sections a correction changed (empty values and missing ones count as the same)."""
-    def clean(section):
+    """Which guarded sections a correction changed (empty values and missing ones count as the same).
+
+    Compared: the fields the forms have today, plus any key the newer submission still holds. An Indian run
+    stored before ADR-0009 holds bank.bank_country "IN", which today's Bank model drops; dropping it is not a
+    bank change. Two stored pre-ADR runs (say an IBAN changed by staff) are still compared key by key."""
+    def clean(section, kept):
         # A phone is compared as stored (tidy_phone): an older run's "+91  98200 11223" is not a change.
-        return {k: (tidy_phone(v) if k == "phone" else v) for k, v in (section or {}).items() if v not in (None, "")}
-    return [k for k in GUARDED_SECTIONS if clean((before or {}).get(k)) != clean((after or {}).get(k))]
+        return {k: (tidy_phone(v) if k == "phone" else v) for k, v in (section or {}).items()
+                if k in kept and v not in (None, "")}
+    changed = []
+    for name in GUARDED_SECTIONS:
+        old, new = (before or {}).get(name) or {}, (after or {}).get(name) or {}
+        kept = GUARDED_FIELDS[name] | set(new)
+        if clean(old, kept) != clean(new, kept):
+            changed.append(name)
+    return changed
 
 
 def guarded_changes_by(run_id: str) -> list[str]:

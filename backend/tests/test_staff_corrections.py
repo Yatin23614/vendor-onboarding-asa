@@ -121,6 +121,28 @@ def test_older_audit_lines_without_changed_are_worked_out_from_the_runs():
     assert pipeline.guarded_changes_by(second) == ["someone@example.test"]
 
 
+def test_a_pre_adr_indian_run_with_bank_country_is_not_a_bank_change(as_role):
+    """Review I1: Indian runs stored before ADR-0009 hold bank.bank_country "IN", which today's Bank model drops.
+    A staff correction that changes only the GSTIN must not be logged as a bank change, nor need a second person."""
+    reviewer = as_role("reviewer")
+    first = _vendor_run()
+    stored = json.loads(db.conn().execute("SELECT submission FROM runs WHERE id = ?", (first,)).fetchone()[0])
+    stored["bank"]["bank_country"] = "IN"  # as the forms sent it before ADR-0009
+    with db.transaction() as t:
+        t.execute("UPDATE runs SET submission = ? WHERE id = ?", (db.dumps(stored), first))
+    second = _resubmit(reviewer, first, {"tax": {"tax_id": "27AABCK7319D1ZZ"}}, with_letter=False)
+    audit = db.conn().execute("SELECT detail FROM audit WHERE run_id = ? AND action = 'submission_received'",
+                              (second,)).fetchone()
+    assert json.loads(audit["detail"])["changed"] == []
+    assert pipeline.guarded_changes_by(second) == []
+    assert "staff_changed_bank_or_contact" not in _row(second)[2]
+
+
+def test_two_stored_pre_adr_runs_are_still_compared_key_by_key():
+    assert pipeline.changed_sections({"bank": {"iban": "GB1"}}, {"bank": {"iban": "GB2"}}) == ["bank"]
+    assert pipeline.changed_sections({"bank": {"bank_country": "IN", "ifsc": "X"}}, {"bank": {"ifsc": "X"}}) == []
+
+
 def test_changed_sections_ignores_empty_values():
     assert pipeline.changed_sections({"bank": {"iban": None, "bank_name": "X"}}, {"bank": {"bank_name": "X"}}) == []
     assert pipeline.changed_sections({"contact": {"phone": "1"}}, {"contact": {"phone": "2"}}) == ["contact"]
