@@ -4,8 +4,10 @@ A vendor sees a run only if they made it through this portal (runs.owner_user_id
 including a staff run, answers 404 "Not found", never 403, so ids can't be probed. Answers hold five plain
 status words and the emails already sent to the vendor: no checks, scores, stages or reasons."""
 
+import asyncio
 import shutil
 import tempfile
+import time
 import threading
 from collections import deque
 from pathlib import Path
@@ -352,11 +354,18 @@ def reset_check_limits() -> None:
         _check_running.clear()
 
 
+async def _take_slot() -> None:
+    """A free check slot, waiting at most SLOT_WAIT_SECONDS, else 429. It waits on the event loop, not in a worker
+    thread: a check that is only queuing must not hold one of the threads every other route shares."""
+    deadline = time.monotonic() + SLOT_WAIT_SECONDS
+    while not _check_slots.acquire(blocking=False):
+        if time.monotonic() >= deadline:
+            raise HTTPException(429, CHECK_BUSY)
+        await asyncio.sleep(0.05)
+
+
 def _check_file(content: bytes, doc_type: str) -> dict:
-    """Write the bytes to a private temp folder, check them, and delete the folder, whatever happens. Waits at
-    most SLOT_WAIT_SECONDS for a free slot."""
-    if not _check_slots.acquire(timeout=SLOT_WAIT_SECONDS):
-        raise HTTPException(429, CHECK_BUSY)
+    """Write the bytes to a private temp folder, check them, and delete the folder, whatever happens."""
     folder = tempfile.mkdtemp(prefix="vo-check-")  # mode 700; the name we give the file is ours, not the vendor's
     try:
         path = Path(folder) / "document.pdf"
@@ -364,7 +373,6 @@ def _check_file(content: bytes, doc_type: str) -> dict:
         return doccheck.check(path, doc_type)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-        _check_slots.release()
 
 
 @router.post("/documents/check")
@@ -389,7 +397,11 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
             raise
         if found is None:
             raise HTTPException(422, "Choose a file to check.")
-        return await run_in_threadpool(_check_file, found[1], doc_type)
+        await _take_slot()
+        try:
+            return await run_in_threadpool(_check_file, found[1], doc_type)
+        finally:
+            _check_slots.release()
     finally:
         if form is not None:
             await form.close()  # deletes the copy Starlette spooled to disk for a large upload

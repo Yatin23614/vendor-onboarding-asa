@@ -179,6 +179,7 @@ def test_one_vendor_can_run_only_two_checks_at_once(vendor):
 
 
 def test_a_busy_server_answers_429_after_a_short_wait(vendor, monkeypatch):
+    """Waiting for a slot happens on the event loop: no worker thread is held while a check only queues."""
     monkeypatch.setattr(portal, "SLOT_WAIT_SECONDS", 0.01)
     for _ in range(portal.CHECKS_AT_ONCE):
         portal._check_slots.acquire()
