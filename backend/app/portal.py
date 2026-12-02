@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, db, drafts, intake, reminders, site
-from app.pet.guard import BANNED
+from app import auth, bank_changes, db, decide, drafts, intake, reminders, site
 
 router = APIRouter(prefix="/api/portal")
 
@@ -47,22 +46,7 @@ def status_line(run: dict) -> str | None:
     return PROBLEM_LINE if run["status"] == "error" else None
 
 
-# What a generic ask names when a check's own request could reveal an internal check (BANNED words). The key is
-# the start of the check id; the first match wins.
-_ASK_FIELDS = (("doc_present:", "the documents you sent"), ("doc_type:", "the documents you sent"),
-               ("scan_quality:", "the documents you sent"), ("bank", "your bank details"),
-               ("tax", "your tax ID"), ("pan", "your PAN"), ("gst", "your GSTIN and address"),
-               ("company", "your company details"), ("lei", "your company details"),
-               ("email", "your contact details"), ("phone", "your contact details"),
-               ("insurance", "your insurance certificate"))
-
-
-def _ask_text(check: dict) -> str:
-    text = check.get("request") or ""
-    if text and not BANNED.search(text):
-        return text
-    field = next((label for start, label in _ASK_FIELDS if check["id"].startswith(start)), "the details you sent")
-    return f"Please check {field}."
+_ask_text = decide.ask_text  # the email and the status page use one rule (final review M8)
 
 
 def asks(result: dict | None) -> list[str]:

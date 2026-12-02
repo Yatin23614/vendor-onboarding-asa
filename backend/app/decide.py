@@ -10,6 +10,28 @@ check caught them helps them get past it next time. Procurement sees every reaso
 """
 
 from app import site
+from app.pet.guard import BANNED
+
+# What a generic ask names when a check's own request could reveal an internal check (BANNED words). The key is
+# the start of the check id; the first match wins.
+_ASK_FIELDS = (("doc_present:", "the documents you sent"), ("doc_type:", "the documents you sent"),
+               ("scan_quality:", "the documents you sent"), ("bank", "your bank details"),
+               ("tax", "your tax ID"), ("pan", "your PAN"), ("gst", "your GSTIN and address"),
+               ("company", "your company details"), ("lei", "your company details"),
+               ("email", "your contact details"), ("phone", "your contact details"),
+               ("insurance", "your insurance certificate"))
+GENERIC_ASK = "Please check the details you sent."
+
+
+def ask_text(check: dict) -> str:
+    """What the vendor is asked, for one fixable row: its own request, unless those words could name an internal
+    check (BANNED, Pip's list); then "Please check <field>". The email, the status page (portal.asks) and the
+    decision's `requests` all use this one rule (final review M8)."""
+    text = check.get("request") or ""
+    if text and not BANNED.search(text):
+        return text
+    field = next((label for start, label in _ASK_FIELDS if check["id"].startswith(start)), "the details you sent")
+    return f"Please check {field}."
 
 
 def rejection_line() -> str:
@@ -54,7 +76,7 @@ def decide(checks: list[dict]) -> dict:
         "counts": {"passed": len(passed), "blockers": len(blockers), "fixable": len(fixable),
                    "review": len(review), "warnings": len(warnings)},
         "blockers": [_brief(c) for c in blockers],
-        "requests": [c["request"] for c in fixable],
+        "requests": [ask_text(c) for c in fixable],
         "review_items": [_brief(c) for c in review],
         "warnings": [_brief(c) for c in warnings],
     }
@@ -85,7 +107,9 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
                 "confirmed. If it ever changes, we will verify the change by phone before paying into a new "
                 "account.\n\nProcurement team")
     elif decision["pending_kind"] == "vendor_action":
-        items = "\n".join(f"{i}. {r}" for i, r in enumerate(decision["requests"], 1))
+        # A last guard for a decision made elsewhere: no line with a BANNED word reaches the vendor's inbox.
+        asked = [r if r and not BANNED.search(r) else GENERIC_ASK for r in decision["requests"]]
+        items = "\n".join(f"{i}. {r}" for i, r in enumerate(asked, 1))
         n = len(decision["requests"])
         subject = f"Action needed: {'1 item' if n == 1 else f'{n} items'} to complete your vendor registration"
         body = (f"Hi {name},\n\nThanks for registering {company_}. Before we can approve it we need the "

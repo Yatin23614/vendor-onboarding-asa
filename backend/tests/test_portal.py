@@ -526,3 +526,27 @@ def test_an_ask_that_could_name_an_internal_check_becomes_generic():
     assert portal.asks(result) == ["Please check your bank details.", "Please give a valid contact email.",
                                    "Please check the details you sent."]
     assert portal.asks(None) == [] and portal.asks({}) == []
+
+
+def test_the_email_asks_in_the_same_words_as_the_status_page():
+    """Final review M8: the vendor_action email used the raw `request` text, the status page the filtered one.
+    Now decide.decide makes `requests` with the same rule, and the email guards once more."""
+    from app import decide, portal
+    from app.pet.guard import BANNED as PIP_BANNED
+
+    checks = [
+        {"id": "bank_holder:form", "group": "bank_holder", "title": "t", "reason": "r", "result": "failed",
+         "severity": "fixable", "request": "This looks like a fraud pattern; send another account."},
+        {"id": "email", "group": "email", "title": "t", "reason": "r", "result": "failed", "severity": "fixable",
+         "request": "Please give a valid contact email."},
+    ]
+    decision = decide.decide(checks)
+    assert decision["requests"] == portal.asks({"checks": checks})
+    sub = {"contact": {"email": "v@example.test"}, "company": {"legal_name": "Vera Ltd"}}
+    body = decide.vendor_message(decision, sub, "R-1", None)["body"]
+    assert "1. Please check your bank details." in body and "2. Please give a valid contact email." in body
+    assert not PIP_BANNED.search(body)
+    # A decision made elsewhere with a raw banned line still never puts it in the email.
+    raw = {**decision, "requests": ["We found a sanctions match; send papers."]}
+    body = decide.vendor_message(raw, sub, "R-1", None)["body"]
+    assert not PIP_BANNED.search(body) and decide.GENERIC_ASK in body
