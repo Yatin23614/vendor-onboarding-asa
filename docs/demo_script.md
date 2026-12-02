@@ -65,7 +65,7 @@ Show this after the staff story, in a private window so the staff session stays 
 2. Start **Add your company** and fill in Company, then Tax. Leave a tax ID with a typo. Point at **Pip**: it warns before sending. "Pip only advises. The rules decide after sending."
 3. Ask Pip a question, for example "What is a GSTIN?" The answer is short and names its help section as a source chip. Then ask "Why did my check fail?" and show the refusal: Pip never explains how checks work.
 4. Finish the form, upload the documents, and **Send**. Open the status page: "Received", then "Being checked", then an answer in plain words.
-5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (90.0% on 80 separate questions), and open the Models page as staff to show its card, and the problem spotter's **shadow** card: good scores, but a plain logistic regression still beats it on the GSTIN step, so it is not used.
+5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (85.0% on 80 questions kept apart, just at its bar), and open the Models page as staff to show its card, and the problem spotter's **shadow** card: good scores, but a plain logistic regression still beats it on the GSTIN step, so it is not used.
 
 ## Outside checks, drafts and bank changes (about 90 s, optional)
 
