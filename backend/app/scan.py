@@ -69,12 +69,69 @@ def embedded_jpeg(path: Path) -> bytes | None:
     return best
 
 
-def page_image(path: Path, jpeg: bytes | None = None) -> Image.Image:
-    if jpeg:
-        return Image.open(io.BytesIO(jpeg)).convert("RGB")
+# Size limits before anything is turned into pixels (a tiny PDF can declare a page metres wide, and one
+# render of it would take gigabytes). A page larger than MAX_PAGE_POINTS on a side (about 70 cm, well past
+# A2) is not drawn at all: the document counts as unreadable, so a person looks at it. Within that, the
+# drawing scale is lowered so no side passes MAX_RENDER_SIDE pixels. An embedded scan over MAX_IMAGE_PIXELS
+# is refused before it is decoded (600 dpi A4 is about 35 million pixels).
+MAX_PAGE_POINTS = 2000
+MAX_RENDER_SIDE = 5000
+MAX_IMAGE_PIXELS = 50_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS  # Pillow's own bomb guard: refuses images twice this size outright
+
+
+class PageTooLarge(Exception):
+    """A page or embedded image too big to draw safely. The document goes to a person, never a guess."""
+
+
+def check_page(page) -> tuple[float, float]:
+    """The page's size in points, or PageTooLarge when either side passes MAX_PAGE_POINTS."""
+    width, height = page.get_size()
+    if not (0 < width <= MAX_PAGE_POINTS and 0 < height <= MAX_PAGE_POINTS):
+        raise PageTooLarge(f"the page is {width:.0f} x {height:.0f} points, larger than this app reads")
+    return width, height
+
+
+def render_page(page, scale: float):
+    """`page.render(scale)`, after the size checks: a scale that would pass MAX_RENDER_SIDE is lowered."""
+    width, height = check_page(page)
+    scale = min(scale, MAX_RENDER_SIDE / max(width, height))
+    return page.render(scale=scale)
+
+
+def first_page_too_large(path: Path, pages: int = 2) -> str | None:
+    """Why the document can't be drawn safely (its first `pages` pages, or its embedded scan), else None."""
     import pypdfium2
 
-    return pypdfium2.PdfDocument(str(path))[0].render(scale=1.6).to_pil().convert("RGB")
+    try:
+        pdf = pypdfium2.PdfDocument(str(path))
+        for i in range(min(len(pdf), pages)):
+            check_page(pdf[i])
+        jpeg = embedded_jpeg(path)
+        if jpeg:
+            _open_scan(jpeg)
+    except PageTooLarge as error:
+        return str(error)
+    return None
+
+
+def _open_scan(jpeg: bytes) -> Image.Image:
+    try:
+        image = Image.open(io.BytesIO(jpeg))  # reads the header only: nothing is decoded yet
+    except Image.DecompressionBombError as error:
+        raise PageTooLarge("the scanned image is larger than this app reads") from error
+    if image.width * image.height > MAX_IMAGE_PIXELS:
+        raise PageTooLarge(f"the scanned image is {image.width} x {image.height} pixels, larger than this app reads")
+    return image
+
+
+def page_image(path: Path, jpeg: bytes | None = None) -> Image.Image:
+    """Page 1 as an image: the embedded scan if there is one, else the page drawn. PageTooLarge if too big."""
+    if jpeg:
+        return _open_scan(jpeg).convert("RGB")
+    import pypdfium2
+
+    return render_page(pypdfium2.PdfDocument(str(path))[0], 1.6).to_pil().convert("RGB")
 
 
 # ------------------------------------------------------------------ quality

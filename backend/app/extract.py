@@ -94,9 +94,12 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+MAX_TEXT_PAGES = 20  # every document type is one or two pages; a long PDF is read from its start only
+
+
 def pdf_text(path: Path) -> str:
     with pdfplumber.open(path) as pdf:
-        return "\n".join((page.extract_text() or "") for page in pdf.pages).strip()
+        return "\n".join((page.extract_text() or "") for page in pdf.pages[:MAX_TEXT_PAGES]).strip()
 
 
 def page_images(path: Path, limit: int = 2) -> list[bytes]:
@@ -105,7 +108,7 @@ def page_images(path: Path, limit: int = 2) -> list[bytes]:
     images = []
     pdf = pypdfium2.PdfDocument(str(path))
     for i in range(min(len(pdf), limit)):
-        bitmap = pdf[i].render(scale=2).to_pil()
+        bitmap = scan.render_page(pdf[i], 2).to_pil()  # PageTooLarge for a page too big to draw safely
         buf = io.BytesIO()
         bitmap.save(buf, format="PNG")
         images.append(buf.getvalue())
@@ -249,6 +252,13 @@ def extract(path: Path, declared_type: str, sub: dict | None = None, today=None,
     `scan` is the image analysis (quality, signs of editing) for documents with no text layer, else None.
     Without the submission (`sub`) nothing can be confirmed, so the LLM reads first."""
     text = pdf_text(path)
+    if not text:
+        too_large = scan.first_page_too_large(path)
+        if too_large:
+            # Never drawn, never sent to the LLM: a person looks at it (the `readable` check asks for review).
+            return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False, "scan": None,
+                    "reader": "local", "confirmed_by": [], "escalated_because": [], "cached": False,
+                    "notes": f"Scanned document not read: {too_large}. A person must look at it."}
     image = scan.analyse(path) if not text else None
     mode = mode or read_mode()
     if mode == "local_first" and sub is not None:
@@ -400,7 +410,7 @@ def _ocr_fallback(path: Path, why: str | None) -> dict:
     engine = scan.ocr_engine()
     try:
         read = scan.ocr(scan.page_image(path, scan.embedded_jpeg(path))) if engine else None
-    except scan.OcrFailed as failure:  # unreadable, so a person looks at it; never an error for the whole run
+    except (scan.OcrFailed, scan.PageTooLarge) as failure:  # unreadable, so a person looks at it; never an error for the whole run
         reason = f", {why}," if why else ""
         return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False,
                 "notes": f"Scanned document with no text layer{reason} and OCR could not read it: {failure}."}
