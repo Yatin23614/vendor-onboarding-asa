@@ -251,6 +251,12 @@ def extract(path: Path, declared_type: str, sub: dict | None = None, today=None,
     """{detected_type, fields, method, reader, readable, notes, scan, confirmed_by, escalated_because}.
     `scan` is the image analysis (quality, signs of editing) for documents with no text layer, else None.
     Without the submission (`sub`) nothing can be confirmed, so the LLM reads first."""
+    too_long = scan.too_many_pages(path)
+    if too_long:
+        # Not parsed, not drawn, never sent to the LLM: a person looks at it (the `readable` check asks for review).
+        return {"detected_type": "unknown", "fields": {}, "method": "none", "readable": False, "scan": None,
+                "reader": "local", "confirmed_by": [], "escalated_because": [], "cached": False,
+                "notes": f"Document not read: {too_long}. A person must look at it."}
     text = pdf_text(path)
     if not text:
         too_large = scan.first_page_too_large(path)
