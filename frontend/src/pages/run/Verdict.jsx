@@ -7,7 +7,7 @@ import { can, useAuth } from '../../auth.jsx'
 import { Email, PERCENT } from './shared.jsx'
 import { PHONE_HINT } from '../../phone.js'
 
-const STAMP = {
+export const STAMP = {
   approved: { text: 'Approved', tone: 'approved' },
   vendor_action: { text: 'Action needed', tone: 'vendor' },
   internal_review: { text: 'In review', tone: 'review' },
@@ -35,7 +35,10 @@ export default function Verdict({ run, decision, onChange }) {
           {run.result.review && (
             <p className="muted">Decided by {run.result.review.reviewer}: "{run.result.review.note}"</p>
           )}
-          <Reasons title="Hard stops" items={decision.blockers.map((b) => b.reason)} />
+          {/* One hard stop is already the headline above: listing it again would only repeat it. */}
+          {!(decision.blockers.length === 1 && decision.blockers[0].reason === decision.headline) && (
+            <Reasons title="Hard stops" items={decision.blockers.map((b) => b.reason)} />
+          )}
           <Reasons title="Asked from the vendor" items={decision.requests} />
           <Reasons title={hardStop ? 'Also found (no review needed: the hard stop decided)' : 'For the reviewer to check'}
                    items={decision.review_items.map((r) => r.reason)} />

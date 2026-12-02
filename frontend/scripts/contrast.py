@@ -9,7 +9,7 @@ extremes of the field bound the result). Values mirror the tokens in src/index.c
 THEMES = {
     "light": {
         "glass": ((255, 255, 255), 0.58),
-        "field": ["#e7edf7", "#f4eef6", "#e6f3ef", "#b9cdf5", "#f3c9dd", "#bde9da"],  # base stops + blob peaks
+        "field": ["#e7edf7", "#f4eef6", "#e6f3ef"],  # the three stops of the linear field (no blobs since the minimal pass)
         "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
         "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
         "pip": {"pip-ink": "#3a2400", "pip": "#f2b134"},  # Pip's eyes and mouth on its face
@@ -17,7 +17,7 @@ THEMES = {
     },
     "dark": {
         "glass": ((32, 37, 52), 0.55),
-        "field": ["#0d1220", "#161327", "#0d1c1b", "#1c2a5c", "#3a1d3a", "#11403a"],
+        "field": ["#0d1220", "#161327", "#0d1c1b"],
         "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
         "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
         "pip": {"pip-ink": "#2a1c05", "pip": "#f5c26b"},

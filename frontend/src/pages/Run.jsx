@@ -2,10 +2,10 @@
 // live updates, the stage rail, attempts, audit trail); the panels are in ./run/.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api, COUNTRIES, when } from '../api.js'
+import { api, COUNTRIES, statusLabel, when } from '../api.js'
 import StatusChip from '../components/StatusChip.jsx'
 import StageDetail from './run/StageDetail.jsx'
-import Verdict from './run/Verdict.jsx'
+import Verdict, { STAMP } from './run/Verdict.jsx'
 import { mark, stageStates } from './run/stages.js'
 import useTitle from '../useTitle.js'
 
@@ -77,7 +77,10 @@ export default function Run() {
               `run ${run.id}`, `started ${when(run.created_at)}`].filter(Boolean).join(', ')}
           </p>
         </div>
-        <StatusChip status={run.status} pendingKind={run.pending_kind} />
+        {/* Once the verdict shows the same word as its stamp, the chip would only repeat it. */}
+        {!(decision && STAMP[decision.status === 'pending' ? decision.pending_kind : decision.status]?.text === statusLabel(run.status, run.pending_kind)) && (
+          <StatusChip status={run.status} pendingKind={run.pending_kind} />
+        )}
       </header>
 
       {run.history.length > 1 && <Attempts history={run.history} current={run.id} />}
