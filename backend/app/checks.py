@@ -246,9 +246,11 @@ def _check_review_requests(c: Checks, ctx: Ctx):
             continue
         label = DOC_LABELS.get(doc_type, doc_type)
         note = request.get("note")
+        # The reason is our own words only. The vendor's note is free text, so it stays in `evidence.note`, which
+        # the run page shows apart, labelled as the vendor's words, never as if the app had said it.
         c.review(f"vendor_asked_review:{doc_type}", f"{label}: vendor asked for a person to check it",
                  "The vendor asked for a person to look at this document when they sent it. "
-                 + (f"Their note: \"{note}\"" if note else "They left no note."), note=note)
+                 + ("Their note is shown below, in their own words." if note else "They left no note."), note=note)
 
 
 def _too_poor_to_read(ext: dict) -> bool:

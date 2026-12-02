@@ -11,7 +11,7 @@ from tests.test_permissions import _settle
 
 NAMES = [s["name"] for s in samples.list_samples()]
 SAFE_KEYS = {"id", "vendor_name", "created_at", "status_word", "status_line", "asks", "asked_fields", "asked_documents",
-             "country", "messages"}  # asked_*: form field paths and document types only (walkthrough 13)
+             "country", "messages", "review_requested_documents"}  # asked_*: form field paths and document types only (walkthrough 13)
 LIST_KEYS = {"id", "vendor_name", "created_at", "status_word", "needs_you"}
 BANNED = re.compile(r"sanction|fraud|forg|registry|watchlist|risk|borrow|belongs to", re.I)
 

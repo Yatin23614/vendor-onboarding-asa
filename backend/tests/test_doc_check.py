@@ -294,7 +294,9 @@ def test_asking_for_a_person_adds_a_review_row_never_a_blocker(vendor):
     assert (result["status"], result["pending_kind"]) == ("pending", "internal_review")
     row = next(c for c in result["checks"] if c["id"] == "vendor_asked_review:tax_certificate")
     assert row["result"] == "review" and row["severity"] != "blocker"
-    assert "The stamp is faint but this is our current certificate." in row["reason"]
+    # M3: the reason is our words only; the vendor's note is kept apart, tidied, in the evidence.
+    assert row["evidence"]["note"] == "The stamp is faint but this is our current certificate."
+    assert "stamp" not in row["reason"] and "own words" in row["reason"]
     assert not result["decision"]["blockers"]
     # Every other check still ran on the file itself.
     assert {"doc_type:tax_certificate", "doc_type:bank_letter"} <= {c["id"] for c in result["checks"]}
@@ -484,3 +486,41 @@ def test_the_live_check_never_runs_the_editing_check_and_does_the_same_work_for_
     counts.clear()
     assert doccheck.check(SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf", "bank_letter") == OK
     assert edited == counts and edited.get("quality") == 1, (edited, counts)
+
+
+# ------------------------------------------------------------------ a correction can withdraw a request (M1)
+
+def _blurry_with_request(vendor) -> str:
+    response = _send(vendor, "09_edge_blurry_photo", {"document_reviews": {
+        "tax_certificate": {"review_requested": True, "note": "please look"}}})
+    _settle()
+    run_id = response.json()["run_id"]
+    assert _result(run_id)["pending_kind"] == "vendor_action"
+    return run_id
+
+
+def _correct(vendor, run_id: str, patch: dict):
+    fix, docs = samples.load_patch("09_edge_blurry_photo")
+    fix.update(patch)
+    response = vendor.post(f"/api/portal/runs/{run_id}/resubmit", data={"submission": json.dumps(fix)},
+                           files={k: (f, c, "application/pdf") for k, (f, c) in docs.items()})
+    assert response.status_code == 201, response.text
+    _settle()
+    return _result(response.json()["run_id"])
+
+
+def test_the_vendor_sees_their_own_requests_on_the_correction_form(vendor):
+    run_id = _blurry_with_request(vendor)
+    detail = vendor.get(f"/api/portal/runs/{run_id}").json()
+    assert detail["review_requested_documents"] == ["tax_certificate"]
+    assert "please look" not in json.dumps(detail)
+
+
+def test_a_kept_file_keeps_its_request_unless_the_correction_withdraws_it(vendor):
+    kept = _correct(vendor, _blurry_with_request(vendor), {})
+    assert "vendor_asked_review:tax_certificate" in {c["id"] for c in kept["checks"]}
+    assert kept["pending_kind"] == "internal_review"
+    withdrawn = _correct(vendor, _blurry_with_request(vendor),
+                         {"document_reviews": {"tax_certificate": {"review_requested": False}}})
+    assert not any(c["id"].startswith("vendor_asked_review") for c in withdrawn["checks"])
+    assert withdrawn["status"] == "approved"
