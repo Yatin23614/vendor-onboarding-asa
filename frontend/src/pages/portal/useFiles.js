@@ -4,9 +4,9 @@
 // advisory look that never blocks sending. Its result and the vendor's "send it for review" choice live here, next
 // to the file, and never in the form values, so drafts can't hold them. Checks run one at a time; a result for a
 // file that was replaced or removed meanwhile is dropped.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api.js'
-import { announce, documentReviews as reviewsFor, readAnswer } from './docCheck.js'
+import { announce, CHECK_TIMEOUT_MS, checkWithRetry, documentReviews as reviewsFor, pause, readAnswer } from './docCheck.js'
 import { fileProblem } from './steps.js'
 
 export default function useFiles({ live = false } = {}) {
@@ -17,9 +17,14 @@ export default function useFiles({ live = false } = {}) {
   const [announcement, setAnnouncement] = useState('')
   const generation = useRef({})
   const queue = useRef(Promise.resolve())
+  const controllers = useRef({})  // doc -> AbortController of its check, waiting or running
+  // Leaving the page stops every check still waiting or running.
+  useEffect(() => () => { for (const c of Object.values(controllers.current)) c.abort() }, [])
 
   const forget = (doc) => {
     generation.current[doc] = (generation.current[doc] || 0) + 1
+    controllers.current[doc]?.abort()  // a replaced or removed file stops its check (the server stops it too)
+    delete controllers.current[doc]
     setChecks((c) => { if (!c[doc]) return c; const next = { ...c }; delete next[doc]; return next })
     setReviews((r) => { if (!r[doc]) return r; const next = { ...r }; delete next[doc]; return next })
   }
@@ -27,15 +32,22 @@ export default function useFiles({ live = false } = {}) {
   const startCheck = (doc, file) => {
     const mine = (generation.current[doc] || 0) + 1
     generation.current[doc] = mine
+    const controller = new AbortController()
+    controllers.current[doc] = controller
     setChecks((c) => ({ ...c, [doc]: { state: 'checking' } }))
     setAnnouncement('')
     const run = async () => {
-      if (generation.current[doc] !== mine) return  // replaced or removed while it waited its turn
+      if (generation.current[doc] !== mine || controller.signal.aborted) return  // replaced or removed while it waited
+      // A hung check gives up after CHECK_TIMEOUT_MS, so it can't hold up the files queued behind it.
+      const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
       let result
       try {
-        result = readAnswer(await api.portalCheckDocument(doc, file))
+        result = readAnswer(await checkWithRetry((signal) => api.portalCheckDocument(doc, file, signal), controller.signal, pause))
       } catch {
-        result = { state: 'unavailable' }  // a 429 or a failed request: a quiet note, never an error
+        result = { state: 'unavailable' }  // a 429, a failed request or a timeout: a quiet note, never an error
+      } finally {
+        clearTimeout(timer)
+        if (controllers.current[doc] === controller) delete controllers.current[doc]
       }
       if (generation.current[doc] !== mine) return
       setChecks((c) => ({ ...c, [doc]: result }))

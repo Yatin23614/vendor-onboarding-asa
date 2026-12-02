@@ -24,6 +24,27 @@ export function announce(doc, check) {
 }
 
 export const needsLook = (check) => check?.state === 'done' && check.status !== 'ok'
+export const CHECK_TIMEOUT_MS = 30000  // longer than the server's own limit (a slot wait, then a 20 s check)
+export const BUSY_RETRIES = 2          // a 429 right after a replaced file: the server is still ending the old check
+export const BUSY_PAUSE_MS = 1500
+
+// One check, with a short retry on 429 ("busy"): a check the vendor just replaced keeps its server slot for a moment.
+// Stops at once when `signal` aborts. `send(signal)` makes the request; `pause(ms, signal)` waits.
+export async function checkWithRetry(send, signal, pause) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send(signal)
+    } catch (e) {
+      if (e?.status !== 429 || attempt >= BUSY_RETRIES || signal?.aborted) throw e
+      await pause(BUSY_PAUSE_MS, signal)
+    }
+  }
+}
+
+export const pause = (ms, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, ms)
+  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true })
+})
 
 // The `document_reviews` part of a submission: attached files the vendor asked a person to look at.
 export function documentReviews(reviews, files) {
@@ -36,10 +57,30 @@ export function documentReviews(reviews, files) {
   return out
 }
 
-// The "Check and send" list: each attached document whose check found something, and what the vendor chose.
+// A correction's withdrawals: `{review_requested: false}` for each earlier request the vendor withdrew on a file they
+// keep. (A new file in that slot drops the old request by itself on the server.)
+export function withdrawals(requested, withdrawn, files) {
+  const out = {}
+  for (const doc of requested || []) if (DOC_LABELS[doc] && withdrawn?.[doc] && !files?.[doc]) out[doc] = { review_requested: false }
+  return out
+}
+
+// The "Check and send" list: each attached document whose check found something (and what the vendor chose), or
+// whose check is still running or couldn't run. Sending is never blocked: every file is checked again on Send.
 export function attentionList(files, checks, reviews) {
-  return Object.keys(DOC_LABELS).filter((doc) => files?.[doc] && needsLook(checks?.[doc])).map((doc) => ({
-    doc, label: DOC_LABELS[doc], reasons: checks[doc].reasons.map((r) => r.text),
-    choice: reviews?.[doc] ? 'You asked a person to check it.' : 'You kept this file. We check it again when you send.',
-  }))
+  const out = []
+  for (const doc of Object.keys(DOC_LABELS)) {
+    const check = checks?.[doc]
+    if (!files?.[doc] || !check) continue
+    const base = { doc, label: DOC_LABELS[doc] }
+    if (check.state === 'checking') {
+      out.push({ ...base, reasons: [], pending: true, choice: 'Still being checked. You can wait, or send now: we check every file when you send.' })
+    } else if (check.state === 'unavailable') {
+      out.push({ ...base, reasons: [], pending: true, choice: "We couldn't check it here. We check every file when you send." })
+    } else if (needsLook(check)) {
+      out.push({ ...base, reasons: check.reasons.map((r) => r.text), pending: false,
+        choice: reviews?.[doc] ? 'You asked a person to check it.' : 'You kept this file. We check it again when you send.' })
+    }
+  }
+  return out
 }

@@ -93,7 +93,12 @@ export function FileField({ name, label, error, note, chosen, onRemove, asked, d
       {note && <p className="field-hint" id={`${id}-note`}>{note}</p>}
       {chosen && (
         <p className="field-chosen">
-          {chosen} <button type="button" className="link" onClick={onRemove}>Remove</button>
+          {/* The input's own value is cleared too, or choosing the same file again would fire no change. */}
+          {chosen} <button type="button" className="link" onClick={() => {
+            const input = document.getElementById(id)
+            if (input) input.value = ''
+            onRemove?.()
+          }}>Remove</button>
         </p>
       )}
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
