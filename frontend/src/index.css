@@ -720,6 +720,21 @@ button.link {
   :root { --glass: var(--surface); --glass-blur: none; --line: currentColor; --muted: var(--ink); }
   .glass, .pet-speech, .pet-chat, .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit, .mine, .step-card, .dialog { outline: 1px solid var(--ink); }
 }
+/* More contrast and forced colours: a plain page, no glow. */
+@media (prefers-contrast: more) {
+  body::before { display: none; }
+}
+/* Forced colours (Windows High Contrast) drop backgrounds, so states shown only by a fill get an outline,
+   and the glass bars get a border in the system colours. */
+@media (forced-colors: active) {
+  body::before { display: none; }
+  .glass { border: 1px solid CanvasText; }
+  .nav a.active, .segmented button.on, .legend.on, .stage.picked button, .attempt.on {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .button, .demo-account, .menu { border: 1px solid ButtonText; }
+  .dot, .mix-seg, .check-icon, .marker, .step-dots span.on, .pulse { forced-color-adjust: none; }
+}
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --glass: var(--surface); --glass-strong: var(--surface-2); }
 }
