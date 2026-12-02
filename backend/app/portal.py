@@ -164,19 +164,21 @@ class DraftIn(BaseModel):
 
 
 @router.get("/draft")
-def get_draft(user: dict = Depends(auth.require_vendor)):
-    """The vendor's saved form, or 404. The 404 carries the server's time, which the page sends back as
-    `base_updated_at` on its first save so a late save after a send can be told apart (see drafts.save)."""
+def get_draft(response: Response, user: dict = Depends(auth.require_vendor)):
+    """The vendor's saved form. Always 200: with no draft, `data` and `updated_at` are null (walkthrough 11:
+    "no draft" is a normal answer, not a failing request). `server_time` (also in X-Server-Time) is what the page
+    sends back as `base_updated_at` on its first save when there was no draft, so a late save after a send can be
+    told apart (see drafts.save)."""
+    now = db.now()
+    response.headers["X-Server-Time"] = now
     found = drafts.load(user["id"])
-    if found is None:
-        raise HTTPException(404, "No draft", headers={"X-Server-Time": db.now()})
-    return found
+    return {"data": None, "updated_at": None, **(found or {}), "server_time": now}
 
 
 @router.get("/draft-saved")
 def draft_saved(user: dict = Depends(auth.require_vendor)):
     """When the vendor's saved form was last saved, or null: for the submissions page's "Continue your form"
-    card. Always 200 (unlike GET /draft), so a vendor with no draft makes no failing request there."""
+    card, without the form values."""
     found = drafts.load(user["id"])
     return {"updated_at": found["updated_at"] if found else None}
 

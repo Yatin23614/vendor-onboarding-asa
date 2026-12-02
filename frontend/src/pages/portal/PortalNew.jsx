@@ -59,14 +59,19 @@ export default function PortalNew() {
 
   useEffect(() => {
     let live = true
+    // Always a 200: with no draft, `data` is null and `server_time` is the time to send with the first save.
     api.portalDraft().then((draft) => {
       if (!live) return
-      setOffered(draft)
-      setDraftState('banner')
-    }).catch((e) => {
+      if (draft?.data) {
+        setOffered(draft)
+        setDraftState('banner')
+      } else {
+        base.current = draft?.server_time || null
+        setDraftState('ready')
+      }
+    }).catch(() => {
       if (!live) return
-      base.current = e.serverTime || null
-      setDraftState('ready')
+      setDraftState('ready')  // the draft could not be read: the form still works, and the first save names no time
     })
     return () => { live = false }
   }, [])
@@ -192,6 +197,7 @@ export default function PortalNew() {
     setSendError(null)
     stopped.current = true  // no autosave races the send; a late one is refused by the server anyway
     try {
+      await chain.current  // a save already on its way lands first, so it is not answered 409 after the send
       const { run_id } = await api.portalSubmit(buildBody(toSubmission(form), (d) => files[d]))
       sent.current = true
       navigate(`/portal/runs/${run_id}`)

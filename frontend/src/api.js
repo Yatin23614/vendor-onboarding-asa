@@ -31,7 +31,6 @@ export async function request(path, options = {}) {
     const detail = body?.detail
     const error = new Error(readable(detail) || FALLBACK[response.status] || `Request failed (${response.status})`)
     error.status = response.status
-    error.serverTime = response.headers.get('X-Server-Time')  // the draft route's 404 sends it (see portal.get_draft)
     throw error
   }
   return body

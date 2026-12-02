@@ -376,7 +376,6 @@ async function clearOfPip(page, selectors, which = 'all') {
 }
 {
   const { context, page, allow } = await newPage()
-  allow(404, /^\/api\/portal\/draft$/)  // no saved draft yet: the form opens empty
   allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
   await page.goto(`${BASE}/login`)
   await page.getByLabel('Email').fill(VENDOR_EMAIL)
@@ -469,7 +468,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.goto(`${BASE}/portal/new`)
   await page.getByRole('button', { name: 'Start again' }).click()
   check('Start again leaves the form empty', (await page.getByLabel('City').inputValue()) === '')
-  check('and removes the draft', (await page.evaluate(() => fetch('/api/portal/draft').then((r) => r.status))) === 404)
+  check('and removes the draft', (await page.evaluate(() => fetch('/api/portal/draft').then(async (r) => r.status === 200 && (await r.json()).data === null))))
   await page.setViewportSize({ width: 380, height: 900 })
   await page.getByLabel('City').fill('Pune')
   await page.getByText(/^Saved at \d\d:\d\d$/).waitFor({ timeout: 8000 })

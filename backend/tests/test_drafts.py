@@ -14,10 +14,21 @@ def _put(client, data=DATA, base=None, **extra):
     return client.put("/api/portal/draft", json={"data": data, "base_updated_at": base, **extra})
 
 
+def _has_draft(client) -> bool:
+    """GET /draft is always 200 (walkthrough 11): "no draft" is null data, not a 404."""
+    got = client.get("/api/portal/draft")
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert (body["data"] is None) == (body["updated_at"] is None)
+    return body["data"] is not None
+
+
 def test_round_trip(as_role):
     vendor = as_role("vendor")
-    assert vendor.get("/api/portal/draft").status_code == 404
-    assert vendor.get("/api/portal/draft").json()["detail"] == "No draft"
+    empty = vendor.get("/api/portal/draft")
+    assert empty.status_code == 200
+    assert empty.json()["data"] is None and empty.json()["updated_at"] is None
+    assert empty.json()["server_time"] == empty.headers["X-Server-Time"]
     saved = _put(vendor)
     assert saved.status_code == 200 and set(saved.json()) == {"updated_at"}
     got = vendor.get("/api/portal/draft")
@@ -32,7 +43,7 @@ def test_round_trip(as_role):
     assert vendor.get("/api/portal/draft").json()["data"]["company"]["legal_name"] == "Second"
     assert db.conn().execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 1
     assert vendor.delete("/api/portal/draft").status_code == 204
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
     assert vendor.delete("/api/portal/draft").status_code == 204  # nothing to delete is still fine
 
 
@@ -42,7 +53,7 @@ def test_a_draft_over_32kb_is_refused(as_role):
     response = _put(vendor, big)
     assert response.status_code == 413
     assert response.json()["detail"] == "This draft is too large."
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
     ok = {"company": {"legal_name": "x" * (20 * 1024)}}
     assert _put(vendor, ok).status_code == 200
 
@@ -66,9 +77,9 @@ def test_another_vendors_draft_is_never_visible(as_role):
     vendor = as_role("vendor")
     _put(vendor)
     other = second_vendor()
-    assert other.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(other)
     assert other.delete("/api/portal/draft").status_code == 204
-    assert vendor.get("/api/portal/draft").status_code == 200  # the other's delete touched nothing of ours
+    assert _has_draft(vendor)  # the other's delete touched nothing of ours
 
 
 def test_a_draft_older_than_30_days_is_gone_and_deleted(as_role):
@@ -77,14 +88,14 @@ def test_a_draft_older_than_30_days_is_gone_and_deleted(as_role):
     old = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=31)).isoformat(timespec="milliseconds")
     with db.transaction() as t:
         t.execute("UPDATE drafts SET updated_at = ?", (old,))
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
     assert db.conn().execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 0
     # 29 days old is still there
     _put(vendor)
     recent = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=29)).isoformat(timespec="milliseconds")
     with db.transaction() as t:
         t.execute("UPDATE drafts SET updated_at = ?", (recent,))
-    assert vendor.get("/api/portal/draft").status_code == 200
+    assert _has_draft(vendor)
 
 
 def test_submitting_deletes_the_draft(as_role):
@@ -92,7 +103,7 @@ def test_submitting_deletes_the_draft(as_role):
     _put(vendor)
     assert submit(vendor, "01_happy_india").status_code == 201
     _settle()
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
     assert db.conn().execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 0
 
 
@@ -101,7 +112,7 @@ def test_a_failed_submit_keeps_the_draft(as_role):
     _put(vendor)
     bad = vendor.post("/api/portal/runs", data={"submission": json.dumps({"company": {"country": "ZZ"}})})
     assert bad.status_code == 422
-    assert vendor.get("/api/portal/draft").status_code == 200
+    assert _has_draft(vendor)
 
 
 def test_a_correction_keeps_a_draft_for_a_new_form(as_role):
@@ -116,7 +127,7 @@ def test_a_correction_keeps_a_draft_for_a_new_form(as_role):
                         files={k: (v[0], v[1], "application/pdf") for k, v in files.items()})
     assert fixed.status_code == 201, fixed.text
     _settle()
-    assert vendor.get("/api/portal/draft").status_code == 200
+    assert _has_draft(vendor)
 
 
 def test_a_staff_run_does_not_touch_any_draft(as_role):
@@ -128,7 +139,7 @@ def test_a_staff_run_does_not_touch_any_draft(as_role):
                           files={k: (v[0], v[1], "application/pdf") for k, v in files.items()})
     assert response.status_code == 200, response.text
     _settle()
-    assert vendor.get("/api/portal/draft").status_code == 200
+    assert _has_draft(vendor)
 
 
 def test_a_late_save_after_a_submit_does_not_bring_the_draft_back(as_role):
@@ -140,19 +151,19 @@ def test_a_late_save_after_a_submit_does_not_bring_the_draft_back(as_role):
     late = _put(vendor, base=first)
     assert late.status_code == 409
     assert late.json()["detail"] == "This draft was already sent."
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
 
 
 def test_a_late_save_with_no_earlier_draft_is_refused_too(as_role):
     """Tab A opened with no draft and knows only the server's time then; tab B sends; tab A's first save arrives."""
     vendor = as_role("vendor")
     opened = vendor.get("/api/portal/draft")
-    assert opened.status_code == 404
-    seen = opened.headers["X-Server-Time"]
+    assert opened.status_code == 200 and opened.json()["data"] is None
+    seen = opened.json()["server_time"]
     assert submit(vendor, "01_happy_india").status_code == 201
     _settle()
     assert _put(vendor, base=seen).status_code == 409
-    assert vendor.get("/api/portal/draft").status_code == 404
+    assert not _has_draft(vendor)
 
 
 def test_a_first_save_is_allowed_for_a_vendor_with_older_runs(as_role):
@@ -161,7 +172,7 @@ def test_a_first_save_is_allowed_for_a_vendor_with_older_runs(as_role):
     _settle()
     seen = vendor.get("/api/portal/draft").headers["X-Server-Time"]  # opened after the earlier run
     assert _put(vendor, base=seen).status_code == 200
-    assert vendor.get("/api/portal/draft").status_code == 200
+    assert _has_draft(vendor)
 
 
 def test_a_save_that_names_no_time_is_allowed_while_a_draft_exists(as_role):
@@ -182,7 +193,7 @@ def test_signed_out_is_refused(api):
     assert api.get("/api/portal/draft").status_code == 401
 
 
-def test_draft_saved_says_when_without_a_404(as_role):
+def test_draft_saved_says_when(as_role):
     vendor = as_role("vendor")
     assert vendor.get("/api/portal/draft-saved").json() == {"updated_at": None}
     saved = vendor.put("/api/portal/draft", json={"data": {"company": {"legal_name": "Vera Ltd"}}}).json()
