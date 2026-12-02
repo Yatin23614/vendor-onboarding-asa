@@ -11,12 +11,16 @@ check caught them helps them get past it next time. Procurement sees every reaso
 
 from app import site
 
-SAFE_TO_EXPLAIN = {"duplicate_vendor"}  # explained, but only in these words: never another business's name or ID
+
+def rejection_line() -> str:
+    """The one sentence every rejection gets, whatever the reason (a duplicate too: saying "we already have
+    these details" would tell anyone typing another company's tax ID that the company is registered)."""
+    return f"Please contact the procurement team at {site.procurement_contact()} if you have questions."
 
 
-def duplicate_line() -> str:
-    return ("These details match a vendor we already have on file. If you think this is a mistake, "
-            f"contact the procurement team at {site.procurement_contact()}.")
+def _no_end_stop(name: str) -> str:
+    """A name that ends in a full stop ("Ltd.") put before the sentence's own full stop: one stop, not two."""
+    return name[:-1] if name.endswith(".") else name
 
 
 def decide(checks: list[dict]) -> dict:
@@ -71,6 +75,7 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
         return None
     name = contact.get("name") or "there"
     company = (sub.get("company") or {}).get("legal_name") or "your company"
+    company_ = _no_end_stop(company)  # where a sentence ends right after the name
     status = decision["status"]
 
     if status == "approved":
@@ -83,22 +88,17 @@ def vendor_message(decision: dict, sub: dict, run_id: str, vendor_id: str | None
         items = "\n".join(f"{i}. {r}" for i, r in enumerate(decision["requests"], 1))
         n = len(decision["requests"])
         subject = f"Action needed: {'1 item' if n == 1 else f'{n} items'} to complete your vendor registration"
-        body = (f"Hi {name},\n\nThanks for registering {company}. Before we can approve it we need the "
+        body = (f"Hi {name},\n\nThanks for registering {company_}. Before we can approve it we need the "
                 f"following:\n\n{items}\n\nYou can upload these and correct your details here: "
                 f"{site.portal_run_url(run_id)}\nEverything else you sent is fine; you don't need to send it again.\n\n"
                 "Procurement team")
     elif status == "pending":
         subject = "We're reviewing your vendor registration"
-        body = (f"Hi {name},\n\nThanks for registering {company}. Your details are complete; our team is "
+        body = (f"Hi {name},\n\nThanks for registering {company_}. Your details are complete; our team is "
                 "checking a few of them and will get back to you within 2 working days. There's nothing you "
                 "need to do right now.\n\nProcurement team")
     else:
-        ids = {b["id"] for b in decision["blockers"]}
-        if ids and ids <= SAFE_TO_EXPLAIN:
-            detail = f". {duplicate_line()}"
-        else:  # the same words whatever the reason: never which check failed
-            detail = (". If you'd like to discuss it, please contact the procurement team at "
-                      f"{site.procurement_contact()}.")
+        # The same words whatever the reason: never which check failed.
         subject = "Your vendor registration"
-        body = f"Hi {name},\n\nWe're unable to approve the registration for {company}{detail}\n\nProcurement team"
+        body = f"Hi {name},\n\nWe couldn't accept the registration for {company_}. {rejection_line()}\n\nProcurement team"
     return {"to": email, "subject": subject, "body": body}

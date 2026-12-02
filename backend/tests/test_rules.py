@@ -3,6 +3,8 @@
 import copy
 import datetime
 
+import pytest
+
 from app import checks, db, decide
 
 BASE = {
@@ -170,7 +172,18 @@ def test_rejection_names_the_procurement_contact_but_not_the_reason(monkeypatch)
     assert "sanction" not in body.lower() and "watch" not in body.lower()
     monkeypatch.setenv("VO_PROCUREMENT_CONTACT", "buying@example.test")
     duplicate = decide.vendor_message(_decision("rejected", blockers=["duplicate_vendor"]), SUB, "R-1", None)["body"]
-    assert "match a vendor we already have on file" in duplicate and "buying@example.test" in duplicate
+    assert "buying@example.test" in duplicate
+    # A duplicate gets exactly the words any other rejection gets: nothing says the details are known.
+    sanctioned = decide.vendor_message(_decision("rejected", blockers=["sanctions:vendor"]), SUB, "R-1", None)["body"]
+    assert duplicate == sanctioned and "on file" not in duplicate and "match" not in duplicate
+
+
+@pytest.mark.parametrize("status,kind", [("rejected", None), ("pending", "vendor_action"),
+                                         ("pending", "internal_review"), ("approved", None)])
+def test_a_name_ending_in_a_full_stop_gets_one_full_stop(status, kind):
+    sub = {**SUB, "company": {"legal_name": "Asha Supplies Ltd."}}
+    body = decide.vendor_message(_decision(status, kind, requests=["Send a bank letter."]), sub, "R-1", "V-1")["body"]
+    assert "Ltd.." not in body and "Asha Supplies Ltd" in body
 
 
 def test_correction_link_is_the_portal_page_of_the_run(monkeypatch):
