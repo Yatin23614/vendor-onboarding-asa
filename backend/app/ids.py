@@ -95,6 +95,27 @@ def validate_account_number(raw: str | None) -> tuple[str, str | None]:
     return value, None
 
 
+# Exact account-number lengths for some banks, keyed on the first four letters of the IFSC: {prefix: {lengths}}.
+# A different length is a REVIEW row (checks._check_account_length), never a request to the vendor, so a wrong
+# entry can't lock a real vendor out; still, an entry goes in only with a public source from the bank itself, or
+# from RBI or NPCI, that states the length for ALL of that bank's accounts (merged banks keep older lengths under
+# the new prefix, and a savings-only statement does not cover current accounts). Each entry names its source URL.
+#
+# Empty on purpose (2026-12-02): the banks' own sites could not be fetched from the build environment, and the
+# statements found through search covered only some accounts (for example "the last 11 digits of your 14-digit
+# account number" on HDFC Bank's page about personalised savings account numbers, while older HDFC accounts
+# have 13 digits). Not added: SBIN, HDFC, ICIC, UTIB, PUNB, KKBK, BARB, CNRB, IDIB, INDB, YESB, UBIN.
+BANK_ACCOUNT_LENGTHS: dict[str, frozenset[int]] = {}
+
+
+def expected_account_lengths(ifsc: str | None) -> frozenset[int] | None:
+    """The lengths the bank of this IFSC uses, when the table knows the bank; else None."""
+    value, problem = validate_ifsc(ifsc)
+    if problem:
+        return None
+    return BANK_ACCOUNT_LENGTHS.get(value[:4])
+
+
 TAX_LABEL = "GSTIN"
 TAX_EXAMPLE = "27AAPCB1234F1Z5 (15 characters)"
 

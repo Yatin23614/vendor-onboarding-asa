@@ -327,7 +327,9 @@ def _execute(run_id: str) -> None:
         nonlocal risk_score
         items = rules.check_risk(ctx)
         sample = is_sample_run(c, row)
-        items.extend(rules.check_external(ctx, fetch_verdicts(sub, sample=sample), sample=sample))
+        verdicts = fetch_verdicts(sub, sample=sample)
+        items.extend(rules.check_external(ctx, verdicts, sample=sample))
+        items.extend(rules.check_bank_name(ctx, verdicts, sample=sample))
         # A sample's corrections are canned (the sample vendor's), so they are not a staff member's change.
         items.extend(rules.check_staff_changes([] if sample else staff_guarded_changes(run_id)))
         risk_score = risk.score(sub, ctx.docs, run_id, ctx.today)
