@@ -15,6 +15,7 @@ import BankChange from './pages/portal/BankChange.jsx'
 import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
 import Run from './pages/Run.jsx'
+import Logo from './components/Logo.jsx'
 
 const LINKS = [
   { to: '/', label: 'Dashboard', end: true,
@@ -120,11 +121,7 @@ export default function App() {
       <ScrollToTop />
       <header className="topbar glass">
         <NavLink to={isVendor(user) ? '/portal' : '/'} className="wordmark">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="6" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M7.5 12.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span className="wordmark-text">Vendor onboarding</span>
+          <Logo size={24} />
         </NavLink>
         <nav className="nav nav-top" aria-label="Main"><Links /></nav>
         <UserMenu />

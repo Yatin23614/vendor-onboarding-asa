@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { isVendor, useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 import useTitle from '../useTitle.js'
+import Logo from '../components/Logo.jsx'
 
 export default function Signup() {
   useTitle('Create an account')
@@ -43,6 +44,7 @@ export default function Signup() {
   return (
     <div className="page login-page signup-page">
       <form className="login-card" onSubmit={submit}>
+        <Logo size={32} className="brand" />
         <h1>Create your vendor account</h1>
         <p className="lede">Make an account to send your company's documents and follow your onboarding.</p>
         <div className="live" aria-live="polite" ref={live} tabIndex={-1}>
