@@ -157,7 +157,7 @@ export default function Dashboard() {
         <section className="runs">
           <div className="runs-bar">
             <span className="muted small">
-              {order === 'riskiest' ? 'Riskiest first: review these before the others.' : 'Newest first.'}
+              {order === 'riskiest' && 'Riskiest first: review these before the others.'}
             </span>
             <div className="segmented" role="group" aria-label="Order">
               <button className={order === 'newest' ? 'on' : ''} aria-pressed={order === 'newest'} onClick={() => setOrder('newest')}>Newest</button>
