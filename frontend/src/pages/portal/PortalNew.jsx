@@ -2,15 +2,23 @@
 // in React state only: nothing is written to browser storage (bank details can be typed on a shared computer).
 // The pet (Task 10) reads `{step, form}` through `hintPayload` in steps.js.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
-import { BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
+import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
+import { formatProblem, formatProblems } from '../../formats.js'
 import Pet from '../../pet/Pet.jsx'
 import { clock, EMPTY_FORM, fromSubmission, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, savedAt, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
 import useFiles from './useFiles.js'
+import useTitle from '../../useTitle.js'
 
 const AUTOSAVE_MS = 2000
+// The fields of each step whose format the server checks (formats.js mirrors those rules).
+const formatKeys = (step, country) => ({
+  company: ['registration_number', 'lei'], tax: ['tax_id', 'pan'], contact: ['email', 'phone'],
+  bank: (BANK_FIELDS[country] || []).map(([k]) => k),
+}[step] || [])
 
 export default function PortalNew() {
   const { user } = useAuth()
@@ -19,6 +27,9 @@ export default function PortalNew() {
   const [step, setStep] = useState('company')
   const [errors, setErrors] = useState({})
   const [focusTick, setFocusTick] = useState(0)
+  // Format hints are a warning: shown once on Next; pressing Next again with the same values goes on (the server decides).
+  const [formatNote, setFormatNote] = useState(false)
+  const warned = useRef('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState(null)
   const { files, fileErrors, choose, remove, clearError } = useFiles()
@@ -40,6 +51,7 @@ export default function PortalNew() {
   formRef.current = form
 
   const index = STEP_IDS.indexOf(step)
+  useTitle(`Step ${index + 1} of ${STEPS.length}: ${STEPS[index].label} - Add your company`)
   const formKey = JSON.stringify(form)
   const typed = hasValues({ ...form, legal_name: form.legal_name === prefill ? '' : form.legal_name }, {})
   const unsavedValues = typed && formKey !== savedKey
@@ -138,13 +150,35 @@ export default function PortalNew() {
     setForm((f) => ({ ...f, [key]: value }))
     setErrors((e) => { if (!e[key]) return e; const next = { ...e }; delete next[key]; return next })
   }
-  const bind = (key) => ({ value: form[key] ?? '', onChange: (e) => set(key, e.target.value), error: errors[key] })
-  const go = (id) => { setErrors({}); setSendError(null); setStep(id) }
+  // On leaving a field, its format hint (or none). A "Required" error stays until the vendor types.
+  const checkFormat = (key) => {
+    const problem = formatProblem(key, formRef.current[key], formRef.current.country)
+    setErrors((e) => {
+      if (problem) return e[key] === problem ? e : { ...e, [key]: problem }
+      if (!e[key] || e[key] === 'Required') return e
+      const nextErrors = { ...e }
+      delete nextErrors[key]
+      return nextErrors
+    })
+  }
+  const bind = (key) => ({ value: form[key] ?? '', onChange: (e) => set(key, e.target.value), error: errors[key],
+    onBlur: () => checkFormat(key) })
+  const go = (id) => { setErrors({}); setSendError(null); setFormatNote(false); setStep(id) }
 
   function next() {
-    const problems = { ...missing(step, form, files), ...fileErrors }
+    // A file just refused is the problem to fix first: don't bury it under every empty box turning "Required".
+    const problems = Object.keys(fileErrors).length ? { ...fileErrors } : missing(step, form, files)
     if (Object.keys(problems).length) {
       setErrors(problems)
+      setFocusTick((t) => t + 1)
+      return
+    }
+    const formats = formatProblems(formatKeys(step, country), form)
+    const key = `${step}:${JSON.stringify(formats)}:${formatKeys(step, country).map((k) => form[k]).join('|')}`
+    if (Object.keys(formats).length && warned.current !== key) {
+      warned.current = key
+      setErrors(formats)
+      setFormatNote(true)
       setFocusTick((t) => t + 1)
       return
     }
@@ -198,7 +232,9 @@ export default function PortalNew() {
         {step !== 'review' && (
           <form className="step-fields" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
             {step === 'company' && <CompanyFields country={country} setCountry={(c) => set('country', c)}
-              bind={(k) => ({ ...bind(k), required: ['legal_name', 'line1', 'city', 'postal_code'].includes(k) })} />}
+              bind={(k) => ({ ...bind(k), required: ['legal_name', 'line1', 'city', 'postal_code'].includes(k),
+                ...(k === 'legal_name' && prefill && form.legal_name === prefill
+                  ? { hint: 'Filled in from your account. Change it if your legal name is different.' } : {}) })} />}
             {step === 'tax' && <TaxFields country={country} bind={(k) => ({ ...bind(k), required: true })} />}
             {step === 'bank' && <BankFields country={country}
               bind={(k) => ({ ...bind(k), required: !['bank_name', 'swift'].includes(k) && !(country === 'GB' && k === 'iban') })} />}
@@ -215,6 +251,11 @@ export default function PortalNew() {
                              onRemove={() => { remove(doc); clearError(doc) }} />
                 ))}
               </>
+            )}
+            {formatNote && Object.keys(errors).length > 0 && (
+              <p className="field-hint wide-row" role="status">
+                Please check the highlighted fields. If you are sure they are right, press Next again.
+              </p>
             )}
             <div className="step-actions wide-row">
               {index > 0 && <button type="button" className="button" onClick={() => go(STEP_IDS[index - 1])}>Back</button>}
@@ -249,19 +290,41 @@ export default function PortalNew() {
 
       <Pet step={step} intro={STEPS[index].intro} payload={step === 'review' ? null : hintPayload(step, form, files)} />
 
-      {blocker.state === 'blocked' && (
-        <div className="scrim">
-          <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="leave-title"
-               onKeyDown={(e) => e.key === 'Escape' && blocker.reset()}>
-            <h2 id="leave-title">Leave without sending?</h2>
-            <p>What you have typed will be lost.</p>
-            <div className="step-actions">
-              <button className="button primary" autoFocus onClick={() => blocker.reset()}>Stay</button>
-              <button className="button" onClick={() => blocker.proceed()}>Leave</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {blocker.state === 'blocked' && <LeaveDialog onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />}
     </div>
+  )
+}
+
+// "Leave without sending?" as a real modal: outside the app root (which turns inert, so Tab stays in the dialog
+// and the page behind can't be clicked or read), and Escape anywhere means Stay.
+function LeaveDialog({ onStay, onLeave }) {
+  const stay = useRef(null)
+  const stayRef = useRef(onStay)
+  stayRef.current = onStay
+  useEffect(() => {
+    const root = document.getElementById('root')
+    const before = document.activeElement
+    root?.setAttribute('inert', '')
+    stay.current?.focus()
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); stayRef.current() } }
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('keydown', esc)
+      root?.removeAttribute('inert')
+      if (before && document.contains(before)) before.focus()
+    }
+  }, [])
+  return createPortal(
+    <div className="scrim">
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
+        <h2 id="leave-title">Leave without sending?</h2>
+        <p id="leave-text">What you have typed will be lost.</p>
+        <div className="step-actions">
+          <button className="button primary" ref={stay} onClick={onStay}>Stay</button>
+          <button className="button" onClick={onLeave}>Leave</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
