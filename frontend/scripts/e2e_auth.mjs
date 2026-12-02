@@ -377,6 +377,8 @@ async function clearOfPip(page, selectors, which = 'all') {
 {
   const { context, page, allow } = await newPage()
   allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
+  // A quick replace can meet the server still ending the old check for a moment; the page retries (I4).
+  allow(429, /^\/api\/portal\/documents\/check$/)
   await page.goto(`${BASE}/login`)
   await page.getByLabel('Email').fill(VENDOR_EMAIL)
   await page.getByLabel('Password').fill('a-long-enough-password')
@@ -466,22 +468,29 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.waitForURL(`${BASE}/portal`)
   check('Save and finish later goes to the list without asking', true)
   await page.goto(`${BASE}/portal/new`)
+  const draftCalls = []
+  const noteDraft = (r) => { if (new URL(r.url()).pathname === '/api/portal/draft' && r.method() !== 'GET') draftCalls.push(r.method()) }
+  page.on('request', noteDraft)
   await page.getByRole('button', { name: 'Start again' }).click()
-  await page.locator('.draft-banner').waitFor({ state: 'detached' })
   check('Start again leaves the form empty', (await page.getByLabel('City').inputValue()) === '')
-  check('and removes the draft', (await page.evaluate(() => fetch('/api/portal/draft').then(async (r) => r.status === 200 && (await r.json()).data === null))))
-  await page.setViewportSize({ width: 380, height: 900 })
+  await page.waitForFunction(() => document.activeElement?.id === 'step-title', null, { timeout: 2000 }).catch(() => null)
+  check('Start again puts focus on the step heading', await page.evaluate(() => document.activeElement?.id === 'step-title'))
+  // Typing straight after the click is kept (the form is ready at once), and its save follows the delete.
   await page.getByLabel('City').fill('Pune')
+  check('typing straight after Start again is kept', (await page.getByLabel('City').inputValue()) === 'Pune')
+  await page.setViewportSize({ width: 380, height: 900 })
   await page.getByText(/^Saved at \d\d:\d\d$/).waitFor({ timeout: 8000 })
+  page.off('request', noteDraft)
+  check('the old draft is deleted before the new one is saved', draftCalls[0] === 'DELETE' && draftCalls.includes('PUT'), JSON.stringify(draftCalls))
   check('no horizontal scroll at 380px with the draft bar', (await overflow(page)) <= 0, String(await overflow(page)))
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/draft-bar-380.png` })
   await page.reload()
   await page.getByRole('button', { name: 'Continue where you left off' }).waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/draft-banner-380.png` })
   await page.getByRole('button', { name: 'Start again' }).click()
-  // The form stays inert until the draft is deleted: typing before then is lost (a race seen in this script).
-  await page.locator('.draft-banner').waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1100, height: 900 })
+  await page.waitForFunction(() => fetch('/api/portal/draft').then(async (r) => r.status === 200 && (await r.json()).data === null), null, { timeout: 5000 })
+  check('and Start again removes the draft', true)
   await page.getByLabel('Legal company name').fill('')
 
   const happy = sampleSub('01_happy_india')
@@ -586,6 +595,50 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('missing documents stop Next', (await progress()) === 'Step 5 of 6: Documents')
   check("the Documents step says files aren't saved in drafts", (await page.getByText("Files aren't saved in drafts. Attach them again before you send.").count()) === 1)
   // ---- the live document check (ADR-0008): advisory, never blocks, replace or send for review
+  {
+    // I4: a check that hangs gives up after 30 s, and the files queued behind it still get checked. A replaced
+    // file stops its own check. M4: Check and send says which files are still being checked.
+    let held = 0
+    const stuck = []  // routes held with no answer; aborted (never sent on) before the route is removed
+    await page.route('**/api/portal/documents/check', async (route) => {
+      if (held++ === 0) { stuck.push(route); return }  // this check never gets an answer
+      await route.continue()
+    })
+    const aborted = []
+    const noteAbort = (r) => { if (new URL(r.url()).pathname === '/api/portal/documents/check') aborted.push(r.failure()?.errorText || 'failed') }
+    page.on('requestfailed', noteAbort)
+    const taxInput = page.getByLabel(DOC_NAMES.tax_certificate, { exact: true })
+    await taxInput.setInputFiles(path.join(SAMPLES, '01_happy_india', 'gst_certificate.pdf'))
+    await page.locator('#f-tax_certificate-check').getByText('Checking your document...').waitFor()
+    await page.getByLabel(DOC_NAMES.incorporation_certificate, { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', 'certificate_of_incorporation.pdf'))
+    for (const [type, file] of Object.entries(happy.documents)) {
+      if (type === 'insurance_certificate') await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
+    }
+    await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', happy.documents.bank_letter))
+    await page.getByRole('button', { name: 'Next' }).click()
+    const waiting = await page.locator('.review-group.attention').innerText()
+    check('Check and send says which files are still being checked', /Still being checked/.test(waiting), waiting)
+    await page.locator('.review-group.attention').getByRole('button', { name: 'Edit documents' }).click()
+    await page.locator('#f-tax_certificate-check').getByText("We couldn't check this file right now", { exact: false }).waitFor({ timeout: 40000 })
+    check('a hung check gives up with a quiet note', true)
+    await page.locator('#f-incorporation_certificate-check.doc-check-ok').waitFor({ timeout: 30000 })
+    check('the files queued behind a hung check still get checked', true)
+    // Replacing a file whose check is still running stops that request.
+    await page.locator('#f-bank_letter-check.doc-check-ok').waitFor({ timeout: 30000 })  // the queue is empty again
+    await page.locator('#f-insurance_certificate-check.doc-check-ok').waitFor({ timeout: 30000 })
+    held = 0
+    await taxInput.setInputFiles(path.join(SAMPLES, '07_edge_wrong_document', 'gst_certificate.pdf'))
+    await page.locator('#f-tax_certificate-check').getByText('Checking your document...').waitFor()
+    await page.waitForTimeout(300)
+    await taxInput.setInputFiles(path.join(SAMPLES, '01_happy_india', 'gst_certificate.pdf'))
+    await page.locator('#f-tax_certificate-check.doc-check-ok').waitFor({ timeout: 30000 })
+    check('replacing a file aborts its running check', aborted.length >= 1, JSON.stringify(aborted))
+    page.off('requestfailed', noteAbort)
+    for (const route of stuck) await route.abort().catch(() => null)
+    await page.unroute('**/api/portal/documents/check')
+    const removes = page.locator('.field-chosen').getByRole('button', { name: 'Remove' })
+    while (await removes.count()) await removes.first().click()
+  }
   {
     const bankInput = page.getByLabel(DOC_NAMES.bank_letter, { exact: true })
     const box = page.locator('#f-bank_letter-check')
@@ -922,7 +975,8 @@ async function clearOfPip(page, selectors, which = 'all') {
     check('staff sign in to look', login.ok())
     const run = await (await staff.request.get(`${BASE}/api/runs/${runId}`)).json()
     const row = (run.result?.checks || []).find((c) => c.id === 'vendor_asked_review:bank_letter')
-    check('staff see "vendor asked for a person to check" with the note', row?.result === 'review' && row.reason.includes('Our bank sent this as proof.'), JSON.stringify(row))
+    check('staff see "vendor asked for a person to check", with the note kept apart from our words',
+      row?.result === 'review' && row.evidence?.note === 'Our bank sent this as proof.' && !row.reason.includes('Our bank'), JSON.stringify(row))
     await staff.close()
   }
 

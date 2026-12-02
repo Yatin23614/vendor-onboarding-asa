@@ -4,7 +4,7 @@ import { request } from '../src/api.js'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
 import { formatProblem, formatProblems } from '../src/formats.js'
-import { announce, attentionList, documentReviews, needsLook, readAnswer } from '../src/pages/portal/docCheck.js'
+import { announce, attentionList, CHECK_TIMEOUT_MS, checkWithRetry, documentReviews, needsLook, readAnswer, withdrawals } from '../src/pages/portal/docCheck.js'
 let bad = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) bad++ }
 const answer = (status, body, json = true) => async () => ({ ok: false, status, headers: { get: () => null }, json: async () => { if (!json) throw new Error('not json'); return body } })
@@ -58,4 +58,29 @@ check('an unknown slot is never sent', Object.keys(documentReviews({ passport: {
 const list = attentionList({ bank_letter: pdf, tax_certificate: pdf }, { bank_letter: attention, tax_certificate: readAnswer({ status: 'ok', reasons: [] }) }, { bank_letter: { note: '' } })
 check('the review page lists only files that need a look, with the choice', list.length === 1 && list[0].doc === 'bank_letter' && /asked a person/.test(list[0].choice))
 check('a kept file says it is checked again', /check it again/.test(attentionList({ bank_letter: pdf }, { bank_letter: attention }, {})[0].choice))
+const pending = attentionList({ bank_letter: pdf, tax_certificate: pdf }, { bank_letter: { state: 'checking' }, tax_certificate: { state: 'unavailable' } }, {})
+check('Check and send names files still being checked or not checked (M4)', pending.length === 2 && pending.every((p) => p.pending)
+  && /Still being checked/.test(pending.find((p) => p.doc === 'bank_letter').choice) && /couldn't check/.test(pending.find((p) => p.doc === 'tax_certificate').choice))
+check('a withdrawn request on a kept file is sent as false (M1)', JSON.stringify(withdrawals(['bank_letter', 'tax_certificate'], { bank_letter: true }, {}))
+  === JSON.stringify({ bank_letter: { review_requested: false } }))
+check('a withdrawal on a replaced file is left to the server', Object.keys(withdrawals(['bank_letter'], { bank_letter: true }, { bank_letter: pdf })).length === 0)
+check('the client gives up on a check after 30 s at most (I4)', CHECK_TIMEOUT_MS > 20000 && CHECK_TIMEOUT_MS <= 30000)
+{
+  const busy = Object.assign(new Error('busy'), { status: 429 })
+  let calls = 0
+  const flaky = async () => { if (calls++ < 2) throw busy; return { status: 'ok', reasons: [] } }
+  const noWait = async () => {}
+  check('a 429 is retried, then the answer is kept', (await checkWithRetry(flaky, new AbortController().signal, noWait)).status === 'ok' && calls === 3)
+  calls = -10
+  const always = async () => { calls++; throw busy }
+  const tries = await checkWithRetry(always, new AbortController().signal, noWait).then(() => 'answered', (e) => e.status)
+  check('retries stop after a few tries', tries === 429 && calls === -7)
+  const other = Object.assign(new Error('x'), { status: 500 })
+  let n = 0
+  await checkWithRetry(async () => { n++; throw other }, new AbortController().signal, noWait).catch(() => null)
+  check('other errors are not retried', n === 1)
+  const ctl = new AbortController(); ctl.abort(); let m = 0
+  await checkWithRetry(async () => { m++; throw busy }, ctl.signal, noWait).catch(() => null)
+  check('an aborted check is not retried', m === 1)
+}
 process.exit(bad ? 1 : 0)
