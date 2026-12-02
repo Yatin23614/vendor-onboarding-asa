@@ -4,11 +4,17 @@ A vendor sees a run only if they made it through this portal (runs.owner_user_id
 including a staff run, answers 404 "Not found", never 403, so ids can't be probed. Answers hold five plain
 status words and the emails already sent to the vendor: no checks, scores, stages or reasons."""
 
+import shutil
+import tempfile
+import threading
+from collections import deque
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, db, decide, drafts, intake, reminders, site
+from app import auth, bank_changes, db, decide, doccheck, drafts, intake, reminders, site
 from app.schema import DOC_LABELS
 
 router = APIRouter(prefix="/api/portal")
@@ -296,3 +302,95 @@ def get_bank_change(change_id: str, user: dict = Depends(auth.require_vendor)):
         return bank_changes.own(user, change_id)
     except bank_changes.ERRORS as error:
         raise bank_changes.http_error(error)
+
+
+# ------------------------------------------------------------------ live document check (ADR-0008)
+
+CHECKS_PER_HOUR = 30
+CHECKS_AT_ONCE_PER_USER = 2
+CHECKS_AT_ONCE = 2           # per process: OCR is CPU-heavy, so a few vendors can't take the whole server
+SLOT_WAIT_SECONDS = 10
+CHECK_LIMIT = "You have checked a lot of files in the last hour. You can still send your form; we check every file then."
+CHECK_BUSY = "We're busy right now. You can still send your form; we check every file then."
+_check_calls: dict[int, deque] = {}   # in memory, per process, like Pip's limits
+_check_running: dict[int, int] = {}
+_check_lock = threading.Lock()
+_check_slots = threading.BoundedSemaphore(CHECKS_AT_ONCE)
+
+
+def _start_check(user_id: int) -> None:
+    """Count this check against the user's hour and in-flight limits, or 429."""
+    now = auth._now().timestamp()
+    with _check_lock:
+        calls = _check_calls.setdefault(user_id, deque())
+        while calls and calls[0] <= now - 3600:
+            calls.popleft()
+        if len(calls) >= CHECKS_PER_HOUR:
+            raise HTTPException(429, CHECK_LIMIT)
+        if _check_running.get(user_id, 0) >= CHECKS_AT_ONCE_PER_USER:
+            raise HTTPException(429, CHECK_BUSY)
+        calls.append(now)
+        _check_running[user_id] = _check_running.get(user_id, 0) + 1
+        if len(_check_calls) > 10_000:  # forget accounts that have been quiet for an hour
+            for key in [k for k, v in _check_calls.items() if not v or v[-1] <= now - 3600]:
+                del _check_calls[key]
+
+
+def _end_check(user_id: int) -> None:
+    with _check_lock:
+        left = _check_running.get(user_id, 1) - 1
+        if left > 0:
+            _check_running[user_id] = left
+        else:
+            _check_running.pop(user_id, None)
+
+
+def reset_check_limits() -> None:
+    """For tests: forget every count."""
+    with _check_lock:
+        _check_calls.clear()
+        _check_running.clear()
+
+
+def _check_file(content: bytes, doc_type: str) -> dict:
+    """Write the bytes to a private temp folder, check them, and delete the folder, whatever happens. Waits at
+    most SLOT_WAIT_SECONDS for a free slot."""
+    if not _check_slots.acquire(timeout=SLOT_WAIT_SECONDS):
+        raise HTTPException(429, CHECK_BUSY)
+    folder = tempfile.mkdtemp(prefix="vo-check-")  # mode 700; the name we give the file is ours, not the vendor's
+    try:
+        path = Path(folder) / "document.pdf"
+        path.write_bytes(content)
+        return doccheck.check(path, doc_type)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        _check_slots.release()
+
+
+@router.post("/documents/check")
+async def check_document(request: Request, user: dict = Depends(auth.require_vendor)):
+    """A quick, advisory look at one file (`file`) for one document slot (`doc_type`): ok, needs_attention or
+    could_not_read, with reasons from a fixed vendor-safe list. Nothing is stored and no run is made; the full
+    checks run again when the form is sent."""
+    _start_check(user["id"])
+    form = None
+    try:
+        form = await request.form()
+        doc_type = form.get("doc_type")
+        if not isinstance(doc_type, str) or doc_type not in DOC_LABELS:
+            raise HTTPException(422, "Choose which document this is.")
+        try:
+            found = await intake.read_pdf(form, "file")
+        except HTTPException as error:
+            if error.status_code == 413:
+                return doccheck.answer(doccheck.COULD_NOT_READ, ["too_big"])
+            if error.status_code == 422:
+                return doccheck.answer(doccheck.COULD_NOT_READ, ["wrong_format"])
+            raise
+        if found is None:
+            raise HTTPException(422, "Choose a file to check.")
+        return await run_in_threadpool(_check_file, found[1], doc_type)
+    finally:
+        if form is not None:
+            await form.close()  # deletes the copy Starlette spooled to disk for a large upload
+        _end_check(user["id"])
