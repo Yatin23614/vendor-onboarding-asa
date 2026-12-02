@@ -40,27 +40,23 @@ RUNS = BACKEND / "var" / "evals"
 # Printed label -> field name, per document type.
 LABEL_FIELD = {
     "bank_letter": {"account holder": "account_holder", "account name": "account_holder",
-                    "kontoinhaber / account holder": "account_holder", "account number": "account_number",
-                    "aba routing number": "routing_number", "bic": "swift", "bank name": "bank_name",
-                    "bank": "bank_name", "date": "letter_date", "datum / date": "letter_date", "iban": "iban",
-                    "ifsc": "ifsc", "sort code": "sort_code"},
+                    "account number": "account_number", "bank name": "bank_name", "bank": "bank_name",
+                    "date": "letter_date", "ifsc": "ifsc"},
     "incorporation_certificate": {"company name": "legal_name", "name of company": "legal_name",
-                                  "company number": "registration_number",
-                                  "corporate identity number": "registration_number", "hrb": "registration_number",
+                                  "corporate identity number": "registration_number",
                                   "registration number": "registration_number",
-                                  "date of incorporation": "incorporation_date", "jurisdiction": "jurisdiction",
-                                  "register court": "jurisdiction"},
+                                  "date of incorporation": "incorporation_date", "jurisdiction": "jurisdiction"},
     "insurance_certificate": {"named insured": "insured_name", "policy number": "policy_number", "insurer": "insurer",
                               "each occurrence limit": "coverage_amount", "expiry date": "expiry_date"},
-    "tax_certificate": {"gstin": "tax_id", "employer identification number": "tax_id", "ust-idnr": "tax_id",
-                        "vat registration number": "tax_id", "legal name": "legal_name", "name": "legal_name",
+    "tax_certificate": {"gstin": "tax_id", "legal name": "legal_name", "name": "legal_name",
                         "trade name": "trade_name", "address": "address", "principal place of business": "address",
                         "status": "registration_status", "date of issue": "issue_date", "effective date": "issue_date",
                         "date": "issue_date"},
 }
 HELDOUT_SOURCES = ["03_edge_personal_bank_account/bank_letter_company.pdf", "06_edge_shared_bank_account/bank_letter.pdf",
-                   "05_edge_borrowed_gstin/gst_certificate.pdf", "06_edge_shared_bank_account/w9.pdf",
-                   "03_edge_personal_bank_account/companies_house.pdf", "01_happy_india/insurance_certificate.pdf"]
+                   "05_edge_borrowed_gstin/gst_certificate.pdf", "06_edge_shared_bank_account/gst_certificate.pdf",
+                   "03_edge_personal_bank_account/certificate_of_incorporation.pdf",
+                   "01_happy_india/insurance_certificate.pdf"]
 # The original photo's printed values: the same cheque, clearly scanned, is in the same scenario.
 PHOTO_TRUTH = {"09_edge_blurry_photo/cheque_photo.pdf": "09_edge_blurry_photo/cancelled_cheque.pdf"}
 
@@ -232,7 +228,7 @@ def _alnum(value) -> str:
 
 
 def compare_field(field: str, got, want) -> str:
-    """exact, usable (same letters and digits, e.g. 'GB 447 1820 49' vs 'GB447182049') or wrong."""
+    """exact, usable (same letters and digits, e.g. '27AAPC B4821K 1ZC' vs '27AAPCB4821K1ZC') or wrong."""
     from app.extract import DATE_FIELDS, normalize_date
 
     if field in DATE_FIELDS:
