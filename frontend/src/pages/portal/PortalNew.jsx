@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
-import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, isRequired, TaxFields } from '../../components/VendorFields.jsx'
+import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, INDIA_ONLY, isRequired, TaxFields } from '../../components/VendorFields.jsx'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { attentionList } from './docCheck.js'
 import { formatProblem, formatProblems } from '../../formats.js'
@@ -250,7 +250,7 @@ export default function PortalNew() {
             {step === 'company' && <CompanyFields
               bind={(k) => ({ ...bind(k), required: isRequired(k),
                 ...(k === 'legal_name' && prefill && form.legal_name === prefill
-                  ? { hint: 'Filled in from your account. Change it if your legal name is different.' } : {}) })} />}
+                  ? { hint: `Filled in from your account. Change it if your legal name is different. ${INDIA_ONLY}` } : {}) })} />}
             {step === 'tax' && <TaxFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
             {step === 'bank' && <BankFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} lookupIfsc={api.portalIfsc} />}
             {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}

@@ -27,7 +27,8 @@ export default function StageDetail({ stage, run }) {
         <dl className="facts">
           <Fact k="Legal name" v={sub.company?.legal_name} />
           <Fact k="Business type" v={sub.company?.entity_type?.replaceAll('_', ' ')} />
-          <Fact k="Tax ID" v={sub.tax?.tax_id} />
+          {/* "GSTIN" for Indian runs; a run stored before ADR-0009 for another country keeps the generic label. */}
+          <Fact k={!run.country || run.country === 'IN' ? 'GSTIN' : 'Tax ID'} v={sub.tax?.tax_id} />
           {sub.tax?.pan && <Fact k="PAN" v={sub.tax.pan} />}
           <Fact k="Account holder" v={sub.bank?.account_holder} />
           {/* An IBAN, sort code or routing number only on runs stored before ADR-0009 (India only). */}
