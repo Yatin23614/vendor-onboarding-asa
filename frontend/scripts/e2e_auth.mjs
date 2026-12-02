@@ -467,6 +467,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('Save and finish later goes to the list without asking', true)
   await page.goto(`${BASE}/portal/new`)
   await page.getByRole('button', { name: 'Start again' }).click()
+  await page.locator('.draft-banner').waitFor({ state: 'detached' })
   check('Start again leaves the form empty', (await page.getByLabel('City').inputValue()) === '')
   check('and removes the draft', (await page.evaluate(() => fetch('/api/portal/draft').then(async (r) => r.status === 200 && (await r.json()).data === null))))
   await page.setViewportSize({ width: 380, height: 900 })
@@ -478,6 +479,8 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByRole('button', { name: 'Continue where you left off' }).waitFor()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/draft-banner-380.png` })
   await page.getByRole('button', { name: 'Start again' }).click()
+  // The form stays inert until the draft is deleted: typing before then is lost (a race seen in this script).
+  await page.locator('.draft-banner').waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1100, height: 900 })
   await page.getByLabel('Legal company name').fill('')
 
@@ -582,8 +585,48 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByRole('button', { name: 'Next' }).click()
   check('missing documents stop Next', (await progress()) === 'Step 5 of 6: Documents')
   check("the Documents step says files aren't saved in drafts", (await page.getByText("Files aren't saved in drafts. Attach them again before you send.").count()) === 1)
+  // ---- the live document check (ADR-0008): advisory, never blocks, replace or send for review
+  {
+    const bankInput = page.getByLabel(DOC_NAMES.bank_letter, { exact: true })
+    const box = page.locator('#f-bank_letter-check')
+    await bankInput.setInputFiles(path.join(SAMPLES, '09_edge_blurry_photo', 'cheque_photo.pdf'))
+    await box.getByText("We couldn't read this file.").waitFor({ timeout: 30000 })
+    check('a blurry photo gets "couldn\'t read" with a plain reason', (await box.innerText()).includes('blurry, too dark or faded'), await box.innerText())
+    check('the result is tied to the file input', ((await bankInput.getAttribute('aria-describedby')) || '').includes('f-bank_letter-check'))
+    check('the result is announced in the live region', /Bank letter or cancelled cheque: We couldn't read this file/.test(await page.locator('[aria-live="polite"].sr-only').innerText()))
+    check('no internal word reaches the vendor', !/fraud|sanction|registry|model|score|edit|forg|duplicate/i.test(await box.innerText()))
+    // replace through the button: it opens the file picker
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), box.getByRole('button', { name: 'Upload a different file' }).click()])
+    await chooser.setFiles(path.join(SAMPLES, '07_edge_wrong_document', 'bank_proof.pdf'))
+    await box.getByText('This file may need a second look.').waitFor({ timeout: 30000 })
+    check('replacing the file checks the new one (an invoice is not a bank letter)', (await box.innerText()).includes("doesn't look like the kind of document you chose"), await box.innerText())
+    await box.getByRole('button', { name: 'This is correct, send it for review' }).click()
+    await box.getByText('A person will check this document').waitFor()
+    check('send for review shows a chip and moves focus to Undo', await page.evaluate(() => /^Undo/.test(document.activeElement?.textContent || '')))
+    await box.getByRole('button', { name: /Undo/ }).click()
+    check('Undo removes the chip and focus returns', (await box.getByText('A person will check this document').count()) === 0
+      && await page.evaluate(() => document.activeElement?.textContent === 'This is correct, send it for review'))
+    await box.getByRole('button', { name: 'This is correct, send it for review' }).click()
+    await box.getByLabel('Anything we should know? (optional)').fill('This is our bank proof.')
+    for (const [type, file] of Object.entries(happy.documents)) {
+      if (type !== 'bank_letter') await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
+    }
+    await page.getByRole('button', { name: 'Next' }).click()
+    check('a document that needs attention never blocks Next', (await progress()) === 'Step 6 of 6: Check and send', await progress())
+    const attention = page.locator('.review-group.attention')
+    check('Check and send lists it with the vendor\'s choice', (await attention.innerText()).includes('You asked a person to check it.'), await attention.innerText().catch(() => ''))
+    await attention.getByRole('button', { name: 'Edit documents' }).click()
+    check('nothing from the check is kept in browser storage', await page.evaluate(() => localStorage.length + sessionStorage.length) === 0)
+  }
   await attach('01_happy_india', happy.documents)
+  await page.locator('.doc-check-ok').nth(3).waitFor({ timeout: 30000 })
+  check('every good file gets a quiet tick', (await page.locator('.doc-check-ok').count()) === 4)
+  check('a replaced file drops its review request', (await page.getByText('A person will check this document').count()) === 0)
+  await page.setViewportSize({ width: 380, height: 900 })
+  check('no horizontal scroll at 380px with check results', (await overflow(page)) <= 0, String(await overflow(page)))
+  await page.setViewportSize({ width: 1100, height: 900 })
   await page.getByRole('button', { name: 'Next' }).click()
+  check('with every file fine there is no list to look at', (await page.locator('.review-group.attention').count()) === 0)
   check('step 6 says Step 6 of 6: Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
 
   const review = await page.locator('main').innerText()
@@ -841,6 +884,47 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('sending the correction opens the new submission', true)
   await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
   check('the corrected submission ends as Approved', true)
+
+  // ---- send for review, end to end: the vendor's request reaches staff as a review row with the note
+  {
+    const wrong = sampleSub('07_edge_wrong_document')
+    await page.goto(`${BASE}/portal/new`)
+    for (const step of ['company', 'tax', 'bank', 'contact']) {
+      await fillStep(wrong, step)
+      await page.getByRole('button', { name: 'Next' }).click()
+    }
+    await attach('07_edge_wrong_document', wrong.documents)
+    const box = page.locator('#f-bank_letter-check')
+    await box.getByRole('button', { name: 'This is correct, send it for review' }).click({ timeout: 30000 })
+    await box.getByLabel('Anything we should know? (optional)').fill('Our bank sent this as proof.')
+    await page.getByRole('button', { name: 'Next' }).click()
+    // Keep the `submission` field the page sends (Playwright does not expose a multipart body with files).
+    await page.evaluate(() => {
+      const send = window.fetch
+      window.fetch = (url, options) => {
+        if (String(url).endsWith('/api/portal/runs') && options?.body instanceof FormData) window.__sentSubmission = options.body.get('submission')
+        return send(url, options)
+      }
+    })
+    await page.getByRole('button', { name: 'Send for checking' }).click()
+    await page.waitForFunction(() => typeof window.__sentSubmission === 'string')
+    const body = JSON.parse(await page.evaluate(() => window.__sentSubmission))
+    check('the send carries review_requested and the note, and no check result',
+      JSON.stringify(body.document_reviews) === JSON.stringify({ bank_letter: { review_requested: true, note: 'Our bank sent this as proof.' } })
+      && !/needs_attention|could_not_read|"status"/.test(JSON.stringify(body)), JSON.stringify(body.document_reviews))
+    await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+    const runId = page.url().split('/').pop()
+    await page.locator('.chip', { hasText: 'We need something from you' }).waitFor({ timeout: 60000 })
+    check('the server still checks the file itself (the invoice is asked for again)', true)
+    check('the vendor never sees the review row or the note on the status page', !(await page.locator('main').innerText()).includes('Our bank sent this'))
+    const staff = await browser.newContext()
+    const login = await staff.request.post(`${BASE}/api/auth/login`, { data: { email: 'reviewer@example.test', password: 'demo-password-reviewer' } })
+    check('staff sign in to look', login.ok())
+    const run = await (await staff.request.get(`${BASE}/api/runs/${runId}`)).json()
+    const row = (run.result?.checks || []).find((c) => c.id === 'vendor_asked_review:bank_letter')
+    check('staff see "vendor asked for a person to check" with the note', row?.result === 'review' && row.reason.includes('Our bank sent this as proof.'), JSON.stringify(row))
+    await staff.close()
+  }
 
   // ---- expiry notice: VO_TODAY is a week before the corrected sample's insurance certificate runs out
   {
