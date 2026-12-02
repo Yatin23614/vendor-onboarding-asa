@@ -163,6 +163,15 @@ def update_user(user_id: int, body: UserChange, admin: dict = _admin) -> dict:
     return result[0]
 
 
+@users_router.post("/users/{user_id}/unlock")
+def unlock_user(user_id: int, admin: dict = _admin) -> dict:
+    """Let a locked-out account sign in again now (failures before now stop counting). Audited."""
+    user = auth.get_user(user_id)
+    if user is None or not auth.unlock(user["email"], actor=admin["email"]):
+        raise HTTPException(404, "No such user")
+    return {"ok": True}
+
+
 @users_router.post("/users/{user_id}/password")
 def set_user_password(user_id: int, body: PasswordBody, request: Request, admin: dict = _admin) -> dict:
     own = user_id == admin["id"]

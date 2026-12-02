@@ -39,6 +39,12 @@ IDLE_LIMIT = datetime.timedelta(hours=12)
 SESSION_LIMIT = datetime.timedelta(days=7)
 LOCK_WINDOW = datetime.timedelta(minutes=15)
 MAX_FAILURES = 5
+# Per address (security M1): more than this many failed sign-ins from one address within the window, on any
+# emails, and that address is refused for a while. It slows password spraying and makes locking out many
+# accounts cost many addresses. The per-email lock above still holds whatever the address.
+IP_WINDOW = datetime.timedelta(minutes=10)
+IP_MAX_FAILURES = 20
+TOO_MANY_FROM_ADDRESS = "Too many failed sign-ins from your network. Try again in 10 minutes."
 COOKIE_NAME = "vo_session"
 CSRF_HEADER = "x-csrf-token"
 _BAD_LOGIN = "Email or password is wrong"
@@ -61,7 +67,11 @@ class TooManySignups(AuthError):
 
 
 class LockedOut(AuthError):
-    """Too many failed sign-ins for this email."""
+    """Too many failed sign-ins for this email (or, TooManyFromAddress, from this address)."""
+
+
+class TooManyFromAddress(LockedOut):
+    """Too many failed sign-ins from this address, whatever the emails."""
 
 
 def normalise_email(email: str) -> str:
@@ -212,7 +222,8 @@ def list_users() -> list[dict]:
         f"SELECT {_PUBLIC}, (SELECT MAX(l.at) FROM login_events l WHERE l.email = users.email AND l.ok = 1) "
         "AS last_sign_in FROM users ORDER BY id"
     ).fetchall()
-    return [_public(r, r["last_sign_in"]) for r in rows]
+    # `locked`: signed-in is refused for this email right now, so the Users page can offer "Unlock".
+    return [{**_public(r, r["last_sign_in"]), "locked": _locked(r["email"])} for r in rows]
 
 
 def public_user(user_id: int) -> dict | None:
@@ -378,6 +389,17 @@ def _locked(email: str) -> bool:
     return lock_until is not None and _now() < lock_until
 
 
+def _address_blocked(c, ip: str | None) -> bool:
+    """IP_MAX_FAILURES failed sign-ins (any emails) from `ip` within IP_WINDOW. Refused tries are not recorded,
+    so the block ends IP_WINDOW after the failures that caused it."""
+    if not ip:
+        return False
+    since = _stamp(_now() - IP_WINDOW)
+    failures = c.execute("SELECT COUNT(*) FROM login_events WHERE ip = ? AND ok = 0 AND at >= ?",
+                         (ip, since)).fetchone()[0]
+    return failures >= IP_MAX_FAILURES
+
+
 def _start_attempt(email: str, ip: str | None, user_agent: str | None) -> int:
     """Check the lock and record the attempt as a failure, as one step per email; returns the row's id.
 
@@ -387,6 +409,8 @@ def _start_attempt(email: str, ip: str | None, user_agent: str | None) -> int:
     with db.transaction() as c:
         if isinstance(c, db.PgConnection):
             c.raw.execute("SELECT pg_advisory_xact_lock(7704, hashtext(%s))", (email,))
+        if _address_blocked(c, ip):
+            raise TooManyFromAddress(TOO_MANY_FROM_ADDRESS)
         if _locked(email):
             raise LockedOut("Too many failed attempts. Try again in 15 minutes.")
         user = c.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()

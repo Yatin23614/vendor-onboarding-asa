@@ -35,7 +35,7 @@ def test_admin_adds_a_user_who_can_sign_in(api, as_role):
     assert response.status_code == 200
     listed = {u["email"]: u for u in admin.get("/api/users").json()}
     assert listed["new@example.test"]["last_sign_in"]
-    assert set(listed["admin@example.test"]) == {"id", "email", "name", "role", "active", "created_at", "last_sign_in",
+    assert set(listed["admin@example.test"]) == {"id", "email", "name", "role", "active", "created_at", "last_sign_in", "locked",
                                               "company_name"}
 
 

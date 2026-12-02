@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS signup_attempts (
 );
 CREATE INDEX IF NOT EXISTS signup_attempts_ip ON signup_attempts(ip, at);
 CREATE INDEX IF NOT EXISTS login_events_email ON login_events(email, id);
+CREATE INDEX IF NOT EXISTS login_events_ip ON login_events(ip, at);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
