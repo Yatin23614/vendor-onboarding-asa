@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api.js'
 import PortalChip, { dateOf } from '../../components/PortalStatus.jsx'
 import useContact from '../../components/contact.jsx'
+import { clock } from './steps.js'
+import useTitle from '../../useTitle.js'
 
 // What the vendor is told, in plain words. There is no renewal form for the insurance certificate in this phase, so
 // that notice says to email it. A new bank letter goes through the bank-details page (same account, new letter;
@@ -22,10 +24,12 @@ export function noticeText(n, contact) {
 }
 
 export default function PortalHome() {
+  useTitle('Your submissions')
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
   const [canChangeBank, setCanChangeBank] = useState(false)
   const [notices, setNotices] = useState([])
+  const [draft, setDraft] = useState(null)
   const contact = useContact()
 
   useEffect(() => {
@@ -35,6 +39,8 @@ export default function PortalHome() {
     api.portalBankRecord().then((r) => alive && setCanChangeBank(!!r.approved)).catch(() => null)
     // Documents on the vendor's own approved record that run out soon. If this fails, no notice is shown.
     api.portalNotices().then((n) => alive && setNotices(n)).catch(() => null)
+    // A form saved with "Save and finish later" (404 when there is none: then no card).
+    api.portalDraft().then((d) => alive && setDraft(d)).catch(() => null)
     return () => { alive = false }
   }, [])
 
@@ -53,6 +59,13 @@ export default function PortalHome() {
             </li>
           ))}
         </ul>
+      )}
+      {draft?.updated_at && (
+        <section className="panel notice draft-card" aria-labelledby="draft-title">
+          <h2 id="draft-title">Your saved form</h2>
+          <p className="lede">Saved at {clock(draft.updated_at)}. Files aren't kept in a saved form: attach them again before you send.</p>
+          <Link className="button primary" to="/portal/new">Continue your form</Link>
+        </section>
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {!runs && !error && <p className="empty" role="status">Loading…</p>}
@@ -79,6 +92,13 @@ export default function PortalHome() {
               </div>
               <PortalChip word={r.status_word} />
               {r.needs_you && <Link className="button primary" to={`/portal/runs/${r.id}`}>Send the correction</Link>}
+              {r.status_word === 'Not approved' && (
+                <p className="sub-next small">
+                  Questions? {contact
+                    ? <a href={`mailto:${contact}?subject=${encodeURIComponent(`Submission ${r.id}`)}`}>Contact procurement</a>
+                    : 'Contact the procurement team'} with reference {r.id}.
+                </p>
+              )}
             </li>
           ))}
         </ul>

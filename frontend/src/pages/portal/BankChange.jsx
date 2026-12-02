@@ -8,6 +8,7 @@ import { BANK_FIELDS, BankFields, FileField } from '../../components/VendorField
 import { dateOf } from '../../components/PortalStatus.jsx'
 import useContact, { ContactLine } from '../../components/contact.jsx'
 import { fileProblem } from './steps.js'
+import useTitle from '../../useTitle.js'
 
 const POLL_MS = 5000
 const TONE = { Received: 'running', 'Being checked': 'running', 'We need something from you': 'vendor', Changed: 'approved', 'Not changed': 'rejected' }
@@ -24,6 +25,7 @@ const OPTIONAL = ['bank_name', 'swift']
 const Chip = ({ word }) => <span className={`chip chip-${TONE[word] || 'running'}`}>{word}</span>
 
 export default function BankChange() {
+  useTitle('Change bank details')
   const [record, setRecord] = useState(null)       // {approved, country, legal_name}
   const [list, setList] = useState(null)
   const [current, setCurrent] = useState(null)     // the newest request, in full
@@ -147,7 +149,7 @@ export default function BankChange() {
     <div className="page narrow">
       <Link className="back" to="/portal">Your submissions</Link>
       <h1>Change your bank details</h1>
-      <p className="lede">For {record.legal_name}. Until a change is finished, we keep paying into the account we already hold.</p>
+      <p className="lede">For {record.legal_name.replace(/\.$/, '')}. Until a change is finished, we keep paying into the account we already hold.</p>
 
       {current && (
         <section className="panel bank-request" aria-labelledby="bank-request-title">

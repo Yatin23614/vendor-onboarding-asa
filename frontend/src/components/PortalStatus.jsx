@@ -4,7 +4,24 @@ export const STATUS_LINE = {
   'Being checked': "We are checking your details and documents. You don't need to do anything yet.",
   'We need something from you': 'Please send the correction described in the latest message below.',
   Approved: 'You are approved. Thank you for sending your details.',
-  'Not approved': "We couldn't approve this submission. If you have questions, contact the procurement team.",
+  'Not approved': "We couldn't accept this submission.",
+}
+export const NEEDS_YOU_LINE = 'Please fix or send the items below, then send the correction at the bottom of this page.'
+
+// After "Not approved": the one next step, in the same words whatever the reason (never why).
+export function NotApprovedNext({ contact, reference }) {
+  return (
+    <div className="next-step">
+      <p>
+        <b>What you can do:</b> if you have questions, contact the procurement team
+        {contact ? <> at <a href={`mailto:${contact}?subject=${encodeURIComponent(`Submission ${reference}`)}`}>{contact}</a></> : ''}
+        {' '}and give your reference <b className="mono-num">{reference}</b>. Sending the same details again will give the same result.
+      </p>
+      {contact && (
+        <a className="button" href={`mailto:${contact}?subject=${encodeURIComponent(`Submission ${reference}`)}`}>Contact procurement</a>
+      )}
+    </div>
+  )
 }
 const TONE = { Received: 'running', 'Being checked': 'running', 'We need something from you': 'vendor', Approved: 'approved', 'Not approved': 'rejected' }
 export const isWorking = (word) => word === 'Received' || word === 'Being checked'

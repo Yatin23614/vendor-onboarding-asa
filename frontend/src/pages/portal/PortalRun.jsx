@@ -6,10 +6,11 @@ import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
 import { buildPatch, FIELDS, slot } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
-import PortalChip, { dateOf, isWorking, STATUS_LINE } from '../../components/PortalStatus.jsx'
+import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
 import useContact, { ContactLine } from '../../components/contact.jsx'
 import useFiles from './useFiles.js'
+import useTitle from '../../useTitle.js'
 
 const POLL_MS = 5000
 const RUN_INTRO = 'This page updates by itself. Ask me what a status means or what happens next.'
@@ -21,6 +22,7 @@ export default function PortalRun() {
   const navigate = useNavigate()
   const contact = useContact()
   const word = run?.status_word
+  useTitle(run ? `${run.vendor_name}: ${run.status_word}` : 'Your submission')
 
   // A correction replaced this submission (a link in an older message): go on to the newest one.
   const show = (r) => {
@@ -73,16 +75,28 @@ export default function PortalRun() {
     )
   }
   if (!run) return <p className="empty" role="status">Loading…</p>
+  const asks = Array.isArray(run.asks) ? run.asks : []
+  const needsYou = run.status_word === 'We need something from you'
+  // With a list of asks the line points at it; the email may never have been sent (an invalid address).
+  const statusLine = (r) => (needsYou && asks.length ? NEEDS_YOU_LINE : STATUS_LINE[r.status_word])
 
   return (
     <div className="page narrow has-pet">
       <Link className="back" to="/portal">Your submissions</Link>
       <h1>{run.vendor_name}</h1>
       <p className="muted">Sent {dateOf(run.created_at)}</p>
-      <section className="panel status-panel" aria-live="polite">
+      <section className="panel status-panel" aria-labelledby="status-title">
+        <h2 id="status-title" className="sr-only">Status</h2>
         <PortalChip word={run.status_word} />
-        <p>{run.status_line || STATUS_LINE[run.status_word]}</p>
-        <ContactLine email={contact} />
+        {/* Only this sentence is a live region: it changes when the status does. */}
+        <p role="status">{run.status_line || statusLine(run)}</p>
+        {needsYou && asks.length > 0 && (
+          <ol className="asks" aria-label="What we need from you">
+            {asks.map((a, i) => <li key={i}>{a}</li>)}
+          </ol>
+        )}
+        {run.status_word === 'Not approved' && <NotApprovedNext contact={contact} reference={run.id} />}
+        {run.status_word !== 'Not approved' && <ContactLine email={contact} />}
       </section>
 
       <h2 className="group-title">Messages</h2>
@@ -97,7 +111,7 @@ export default function PortalRun() {
         ))}
       </div>
 
-      {run.status_word === 'We need something from you' && <Correction id={run.id} />}
+      {needsYou && <Correction id={run.id} />}
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
   )
@@ -145,7 +159,7 @@ function Correction({ id }) {
     <section className="step-card correction" aria-labelledby="fix-title">
       <h2 id="fix-title">Send the correction</h2>
       <p className="lede">
-        Fill in only what you want to change. Everything else stays as you sent it. If the message above asks for a
+        Fill in only what the list above asks you to change. Everything else stays as you sent it. If it asks for a
         new document, attach it here.
       </p>
       <form className="step-fields" noValidate onSubmit={submit}>
