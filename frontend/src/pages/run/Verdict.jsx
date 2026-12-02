@@ -21,7 +21,8 @@ export default function Verdict({ run, decision, onChange }) {
   const stamp = STAMP[key]
   const message = run.result.message
   // A hard stop decides alone: review items and the risk score change nothing, so they must not read as open work.
-  const hardStop = decision.status === 'rejected'
+  // A reviewer's own Reject is not a hard stop: the run had none, and staff still need its risk score.
+  const hardStop = decision.status === 'rejected' && !run.result.review
   return (
     <section className={`verdict tone-${stamp.tone}`}>
       <div className="verdict-main">

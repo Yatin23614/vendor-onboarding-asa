@@ -134,3 +134,10 @@ def test_the_review_form_greys_out_approve_from_the_same_list_the_server_checks(
     verdict = (SRC / "pages" / "run" / "Verdict.jsx").read_text()
     assert "(run.cannot_approve || []).includes(user?.email)" in verdict
     assert "You sent this submission, or changed its bank or contact details in a correction" in verdict
+
+
+def test_a_reviewers_reject_is_not_shown_as_a_hard_stop():
+    """Final review M1: a manual Reject adds a reviewer_rejected blocker, so only the absence of a review makes
+    a rejection a hard stop; otherwise the risk score and review items would be hidden as "decided"."""
+    verdict = (SRC / "pages" / "run" / "Verdict.jsx").read_text()
+    assert "const hardStop = decision.status === 'rejected' && !run.result.review" in verdict
