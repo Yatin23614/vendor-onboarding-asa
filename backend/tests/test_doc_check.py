@@ -58,7 +58,7 @@ def test_a_good_document_in_the_wrong_slot_needs_attention(vendor):
 
 def test_a_scan_nothing_can_read_could_not_be_read(vendor, monkeypatch):
     monkeypatch.setenv("OCR_ENGINE", "off")  # no OCR (an env var: the check runs in a child process)
-    body = check(vendor, "bank_letter", sample("02_happy_germany_scanned", "bankbestaetigung_scan.pdf")).json()
+    body = check(vendor, "bank_letter", sample("02_happy_india_scanned", "bank_letter_scan.pdf")).json()
     assert body == doccheck.answer("could_not_read", ["cant_read_text"])
 
 
@@ -246,7 +246,7 @@ def test_nothing_is_written_anywhere(vendor, monkeypatch):
     temp_before = {p for p in os.listdir(tempfile.gettempdir()) if p.startswith("vo-check-")}
     for doc_type, name, file in (("tax_certificate", "01_happy_india", "gst_certificate.pdf"),
                                  ("bank_letter", "09_edge_blurry_photo", "cheque_photo.pdf"),
-                                 ("bank_letter", "02_happy_germany_scanned", "bankbestaetigung_scan.pdf"),
+                                 ("bank_letter", "02_happy_india_scanned", "bank_letter_scan.pdf"),
                                  ("bank_letter", "08_edge_edited_scan", "bank_letter_scan.pdf")):
         assert check(vendor, doc_type, sample(name, file)).status_code == 200
     assert _everything_stored() == before
@@ -446,7 +446,7 @@ def test_a_vendor_who_goes_away_stops_the_child_at_once():
         return True
 
     started = time.monotonic()
-    result = asyncio.run(doccheck.run_isolated(SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf",
+    result = asyncio.run(doccheck.run_isolated(SAMPLES / "02_happy_india_scanned" / "bank_letter_scan.pdf",
                                                "bank_letter", gone=gone))
     assert result == doccheck.answer("could_not_read", ["cant_read_text"])
     assert time.monotonic() - started < 5
@@ -484,7 +484,7 @@ def test_the_live_check_never_runs_the_editing_check_and_does_the_same_work_for_
     assert doccheck.check(SAMPLES / "08_edge_edited_scan" / "bank_letter_scan.pdf", "bank_letter") == OK
     edited = dict(counts)
     counts.clear()
-    assert doccheck.check(SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf", "bank_letter") == OK
+    assert doccheck.check(SAMPLES / "02_happy_india_scanned" / "bank_letter_scan.pdf", "bank_letter") == OK
     assert edited == counts and edited.get("quality") == 1, (edited, counts)
 
 

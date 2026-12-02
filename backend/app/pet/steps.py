@@ -127,7 +127,6 @@ def _analysis(form: dict) -> dict[str, list[dict]]:
         elif item["id"].startswith("doc_present:"):
             add("documents", "documents", item["request"])
 
-    country = ctx.country
     for item in checks.check_formats(ctx):
         if item["result"] == "failed" and item["severity"] == "fixable":
             ident = item["id"]
@@ -139,12 +138,11 @@ def _analysis(form: dict) -> dict[str, list[dict]]:
                 add("contact", "contact.email", item["request"])
         elif item["id"] == "email" and item["result"] == "warning":
             add("contact", "contact.email", FREE_MAIL_HINT)
-    if country:
-        bank_items = checks.Checks("formats")
-        checks._check_bank_formats(bank_items, form, country)
-        for item in bank_items.items:
-            if item["result"] == "failed":
-                add("bank", "bank." + item["id"].split(":")[1], item["request"])
+    bank_items = checks.Checks("formats")
+    checks._check_bank_formats(bank_items, form)
+    for item in bank_items.items:
+        if item["result"] == "failed":
+            add("bank", "bank." + item["id"].split(":")[1], item["request"])
 
     for item in checks.check_cross(checks.Ctx(sub=form, docs={}, conn=None)):  # no documents: nothing to read
         if item["result"] != "failed" or item["severity"] != "fixable":

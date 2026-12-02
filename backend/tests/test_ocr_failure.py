@@ -10,7 +10,7 @@ import pytest
 from app import db, extract, pipeline, samples, scan
 from app.main import _submission
 
-SCAN = samples.SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf"
+SCAN = samples.SAMPLES / "02_happy_india_scanned" / "bank_letter_scan.pdf"
 
 
 def timing_out(*args, **kwargs):
@@ -31,7 +31,7 @@ def test_a_timeout_makes_the_page_unreadable(tesseract_times_out):
 
 
 def test_the_run_goes_to_a_person_instead_of_stopping(tesseract_times_out):
-    data, files = samples.load("02_happy_germany_scanned")
+    data, files = samples.load("02_happy_india_scanned")
     run_id = pipeline.create_run(_submission(data), files, source="t", background=False)
     row = db.conn().execute("SELECT status, pending_kind, result FROM runs WHERE id = ?", (run_id,)).fetchone()
     assert (row[0], row[1]) == ("pending", "internal_review")

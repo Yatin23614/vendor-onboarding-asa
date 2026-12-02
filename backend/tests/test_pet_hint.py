@@ -208,7 +208,7 @@ def test_a_holder_problem_needs_the_legal_name_and_entity_type():
 
 
 def test_documents_needed_depend_on_country_entity_and_spend():
-    form = sample("02_happy_germany_scanned")
+    form = sample("02_happy_india_scanned")
     assert steps.step_problems(form)["documents"] is False
     form["annual_spend_usd"] = 400_000  # now insurance is needed
     hints = steps.rule_hints("documents", form)

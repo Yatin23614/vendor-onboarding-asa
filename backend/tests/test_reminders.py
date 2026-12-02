@@ -92,7 +92,7 @@ def test_a_request_that_was_not_applied_does_not_move_the_letter_date(vendor):
 
 def test_a_vendor_that_is_not_approved_gets_none(as_role):
     client = as_role("vendor")
-    submit_and_wait(client, "04_edge_wrong_country_tax_id")  # not approved, so no vendor record
+    submit_and_wait(client, "04_edge_wrong_type_tax_id")  # not approved, so no vendor record
     assert db.conn().execute("SELECT COUNT(*) FROM vendors WHERE run_id IS NOT NULL").fetchone()[0] == 0
     assert reminders.due(EXPIRY) == []
     assert reminders.run(EXPIRY) == 0
@@ -338,7 +338,7 @@ def test_the_run_route_is_for_admins_and_needs_csrf(as_role, vendor, monkeypatch
 def test_a_vendor_sees_only_their_own_notices(as_role, vendor, monkeypatch):
     client, _, _ = vendor
     other = second_vendor()
-    submit_and_wait(other, "02_happy_germany_scanned")
+    submit_and_wait(other, "02_happy_india_scanned")
     monkeypatch.setenv("VO_TODAY", days_before(EXPIRY, 12).isoformat())
     mine = client.get("/api/portal/notices").json()
     assert [(n["kind"], n["due_on"], n["days_left"]) for n in mine] == [("insurance", "2027-06-30", 12)]

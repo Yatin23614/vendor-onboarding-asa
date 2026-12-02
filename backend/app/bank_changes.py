@@ -48,6 +48,12 @@ NOW_SHARED = "This bank account is now on file for another vendor, so the change
 NOT_ACTIVE = "This vendor record is no longer active, so the change can't be applied."
 
 
+def outside_india() -> str:
+    """For a vendor record made before the app became India-only (ADR-0009): its bank can't change online."""
+    return (f"Bank details can be changed here only for vendors registered in India. Please contact "
+            f"{site.procurement_contact()} to change yours.")
+
+
 class NotFound(Exception):
     pass
 
@@ -141,14 +147,13 @@ def _check_limits(c, user_id: int, vendor_id: str) -> None:
 def _run_checks(vendor: dict, bank: dict, filename: str, key: str) -> list[dict]:
     """The onboarding rules on the new details. The letter is read like any onboarding document (local readers
     first, the LLM last), against the approved submission with the new bank laid over it."""
-    country = vendor["country"]
     sub = {**vendor["submission"], "bank": bank}
     reading = extract.extract(files.local_path(key), "bank_letter", sub=sub, today=rules.today())
     ctx = rules.Ctx(sub=sub, docs={"bank_letter": {"id": None, "filename": filename, "extraction": reading}},
                     conn=db.conn())
     items = rules.check_documents(ctx)
-    verdicts = pipeline.fetch_verdicts({"company": {"country": country}, "bank": bank})  # the IFSC only
-    items += rules.check_bank_change(bank, country, ctx.fields("bank_letter"), verdicts, sub=vendor["submission"],
+    verdicts = pipeline.fetch_verdicts({"bank": bank})  # the IFSC only
+    items += rules.check_bank_change(bank, ctx.fields("bank_letter"), verdicts, sub=vendor["submission"],
                                      conn=db.conn())
     return items
 
@@ -186,6 +191,8 @@ def create(user: dict, bank: dict, letter: tuple[str, bytes]) -> dict:
     vendor = approved_vendor(user["id"])
     if vendor is None:
         raise NotFound()
+    if (vendor.get("country") or "IN") != "IN":
+        raise Conflict(outside_india())
     _check_limits(db.conn(), user["id"], vendor["id"])  # early, before any file is stored or read
 
     filename, content = letter

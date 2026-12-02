@@ -1,38 +1,38 @@
 {
   "company": {
-    "legal_name": "Copperfield Print & Packaging Ltd",
+    "legal_name": "Coromandel Print & Packaging Private Limited",
     "entity_type": "company",
-    "country": "GB",
-    "registration_number": "09518832",
+    "country": "IN",
+    "registration_number": "U22219TN2015PTC100412",
     "address": {
-      "line1": "Unit 6, Hockley Works, Vyse Street",
-      "city": "Birmingham",
-      "state": "West Midlands",
-      "postal_code": "B18 6LT",
-      "country": "GB"
+      "line1": "Plot 31, SIDCO Industrial Estate, Guindy",
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "postal_code": "600032",
+      "country": "IN"
     },
-    "website": "copperfield-pack.example"
+    "website": "coromandel-pack.example"
   },
   "tax": {
-    "tax_id": "GB447182049"
+    "tax_id": "33AADCC2671H1ZX",
+    "pan": "AADCC2671H"
   },
   "bank": {
-    "account_holder": "Copperfield Print & Packaging Ltd",
-    "bank_name": "Severn Valley Bank plc",
-    "bank_country": "GB",
-    "account_number": "55102938",
-    "sort_code": "99-62-26"
+    "account_holder": "Coromandel Print & Packaging Private Limited",
+    "bank_name": "Marina Coast Bank",
+    "account_number": "551029384417",
+    "ifsc": "MCBK0000652"
   },
   "contact": {
-    "name": "Gareth Mills",
-    "email": "accounts@copperfield-pack.example",
-    "phone": "+44 121 496 0377"
+    "name": "Karthik Raman",
+    "email": "accounts@coromandel-pack.example",
+    "phone": "+91 44 2250 0377"
   },
   "category": "goods",
   "annual_spend_usd": 60000,
   "documents": {
-    "tax_certificate": "vat_certificate.pdf",
-    "incorporation_certificate": "companies_house.pdf",
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
     "bank_letter": "bank_letter_scan.pdf"
   }
 }

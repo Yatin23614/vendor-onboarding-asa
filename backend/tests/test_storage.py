@@ -137,8 +137,8 @@ def test_recheck_reproduces_an_old_decision_and_shows_what_changed_since(monkeyp
 # ---------------------------------------------------------------- search and analytics
 
 def test_similar_vendor_names_are_found():
-    found = registry.vendors_similar(db.conn(), "Summit Stationary Inc")
-    assert found and found[0]["legal_name"].startswith("Summit Stationery")
+    found = registry.vendors_similar(db.conn(), "Summit Stationary Pvt Ltd")
+    assert found and found[0]["legal_name"].startswith("SUMMIT STATIONERY")
 
 
 @pytest.mark.skipif(not analytics.available(), reason="duckdb not installed")

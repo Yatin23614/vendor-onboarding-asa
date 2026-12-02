@@ -18,14 +18,14 @@ def test_local_first_gives_identical_decisions_on_every_scenario():
 
 
 def _bank_letter_reading(**fields):
-    base = {"account_holder": "Kestrel Facility Services Ltd", "letter_date": "2026-10-01",
-            "account_number": "41020395", "sort_code": "20-45-77"}
+    base = {"account_holder": "Konkan Facility Services Private Limited", "letter_date": "2026-10-01",
+            "account_number": "771045009382", "ifsc": "ASCB0002214"}
     return {"detected_type": "bank_letter", "readable": True, "fields": {**base, **fields}}
 
 
-SUB = {"company": {"legal_name": "Kestrel Facility Services Ltd", "country": "GB"},
-       "bank": {"account_holder": "Kestrel Facility Services Ltd", "account_number": "41020395",
-                "sort_code": "20-45-77"}}
+SUB = {"company": {"legal_name": "Konkan Facility Services Private Limited", "country": "IN"},
+       "bank": {"account_holder": "Konkan Facility Services Private Limited", "account_number": "771045009382",
+                "ifsc": "ASCB0002214"}}
 
 
 def test_gate_accepts_a_reading_the_form_backs_up():
@@ -34,14 +34,14 @@ def test_gate_accepts_a_reading_the_form_backs_up():
 
 
 def test_gate_escalates_a_misread_digit_instead_of_failing_it():
-    gate = confirm.confirm("bank_letter", _bank_letter_reading(account_number="41020396"), SUB, None, TODAY, 0.5)
+    gate = confirm.confirm("bank_letter", _bank_letter_reading(account_number="771045009383"), SUB, None, TODAY, 0.5)
     assert not gate["ok"] and "the account number read differs from the form" in gate["escalated_because"]
 
 
 def test_gate_escalates_anything_that_would_fail_a_check():
     old = _bank_letter_reading(letter_date="2024-01-01")
     assert not confirm.confirm("bank_letter", old, SUB, None, TODAY, 0.5)["ok"]
-    almost = _bank_letter_reading(account_holder="Kestrel Facility Svcs")
+    almost = _bank_letter_reading(account_holder="Konkan Facility Svcs Pvt Ltd")
     assert not confirm.confirm("bank_letter", almost, SUB, None, TODAY, 0.5)["ok"]
     invoice = {**_bank_letter_reading(), "detected_type": "invoice"}
     assert not confirm.confirm("bank_letter", invoice, SUB, None, TODAY, 0.5)["ok"]

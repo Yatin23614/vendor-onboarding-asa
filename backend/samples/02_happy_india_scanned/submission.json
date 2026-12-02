@@ -1,0 +1,39 @@
+{
+  "company": {
+    "legal_name": "Nilgiri Software Solutions Private Limited",
+    "trade_name": "Nilgiri Software",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U72200KA2020PTC138451",
+    "address": {
+      "line1": "4th Floor, 12 Residency Road",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "postal_code": "560025",
+      "country": "IN"
+    },
+    "website": "nilgirisoftware.example"
+  },
+  "tax": {
+    "tax_id": "29AAJCN6402L1Z3",
+    "pan": "AAJCN6402L"
+  },
+  "bank": {
+    "account_holder": "Nilgiri Software Solutions Private Limited",
+    "bank_name": "Deccan Highland Bank",
+    "account_number": "912020045518273",
+    "ifsc": "DKHB0004271"
+  },
+  "contact": {
+    "name": "Lakshmi Narayan",
+    "email": "finance@nilgirisoftware.example",
+    "phone": "+91 80 4110 2286"
+  },
+  "category": "software",
+  "annual_spend_usd": 64000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_letter_scan.pdf"
+  }
+}

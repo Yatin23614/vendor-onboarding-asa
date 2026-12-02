@@ -1,37 +1,37 @@
 {
   "company": {
-    "legal_name": "Apex Office Supplies LLC",
+    "legal_name": "Vindhya Office Supplies Private Limited",
     "entity_type": "company",
-    "country": "US",
-    "registration_number": "LLC-0918274",
+    "country": "IN",
+    "registration_number": "U52100GJ2025PTC158274",
     "address": {
-      "line1": "1180 W Fulton Market, Suite 300",
-      "city": "Chicago",
-      "state": "Illinois",
-      "postal_code": "60607",
-      "country": "US"
+      "line1": "Shop 11, Sahjanand Complex, C G Road",
+      "city": "Ahmedabad",
+      "state": "Gujarat",
+      "postal_code": "380009",
+      "country": "IN"
     }
   },
   "tax": {
-    "tax_id": "84-2715093"
+    "tax_id": "24AAGCV5803B1ZQ",
+    "pan": "AAGCV5803B"
   },
   "bank": {
-    "account_holder": "Apex Office Supplies LLC",
-    "bank_name": "Lakeshore National Bank",
-    "bank_country": "US",
+    "account_holder": "Vindhya Office Supplies Private Limited",
+    "bank_name": "Sabarmati Rural Bank",
     "account_number": "4471902266",
-    "routing_number": "071999124"
+    "ifsc": "SBRM0007120"
   },
   "contact": {
-    "name": "Dana Whitfield",
-    "email": "dana@apexofficesupplies.example",
-    "phone": "+1 312 555 0148"
+    "name": "Hetal Shah",
+    "email": "hetal@vindhyaoffice.example",
+    "phone": "+91 79 2640 0148"
   },
   "category": "goods",
   "annual_spend_usd": 85000,
   "documents": {
-    "tax_certificate": "w9.pdf",
-    "incorporation_certificate": "articles_of_organization.pdf",
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
     "bank_letter": "bank_letter.pdf"
   }
 }

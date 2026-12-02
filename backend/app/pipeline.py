@@ -243,25 +243,15 @@ def fetch_verdicts(sub: dict, *, sample: bool = False) -> list[verify.Verdict]:
     For sample data nothing is sent: each service the form would use gets a placeholder answer."""
     if verify.mode() == "off":
         return []
-    company, country = sub.get("company") or {}, (sub.get("company") or {}).get("country")
+    company = sub.get("company") or {}
     wanted: list[tuple[str, str]] = []
-    tax_id = (sub.get("tax") or {}).get("tax_id")
-    if country == "DE" and tax_id:
-        value, problem = ids.validate_de_vat(tax_id)
-        if not problem:
-            wanted.append(("vies", ids.tax_key(value)))
-    number = company.get("registration_number")
-    if country == "GB" and number and number.strip():
-        value, problem = ids.validate_uk_company_number(number)
-        if not problem:
-            wanted.append(("companies_house", value))
     lei = company.get("lei")
     if lei and lei.strip():
         value, problem = ids.validate_lei(lei)
         if not problem:
             wanted.append(("gleif", value))
     ifsc = (sub.get("bank") or {}).get("ifsc")
-    if country == "IN" and ifsc and ifsc.strip():
+    if ifsc and ifsc.strip():
         value, problem = ids.validate_ifsc(ifsc)
         if not problem:
             wanted.append(("ifsc", value))

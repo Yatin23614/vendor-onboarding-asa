@@ -34,7 +34,7 @@ def test_every_model_has_a_card_that_says_what_it_may_do():
 
 def test_quality_model_separates_a_clear_scan_from_a_spoiled_one():
     model = scan.QualityModel.from_card()
-    _, _, clear = image_of("02_happy_germany_scanned/bankbestaetigung_scan.pdf")
+    _, _, clear = image_of("02_happy_india_scanned/bank_letter_scan.pdf")
     assert model.unreadable_chance(scan.image_features(clear)) < 0.2
     for how in ("blur5", "dark", "glare"):
         assert model.unreadable_chance(scan.image_features(scan.degrade(clear, how))) > 0.8, how
@@ -44,8 +44,8 @@ def test_quality_model_separates_a_clear_scan_from_a_spoiled_one():
     assert model.problems(features)  # says why, in words
 
 
-@pytest.mark.parametrize("name", ["01_happy_india/bank_confirmation.pdf", "06_edge_shared_bank_account/w9.pdf",
-                                  "04_edge_wrong_country_tax_id/bank_letter.pdf"])
+@pytest.mark.parametrize("name", ["01_happy_india/bank_confirmation.pdf", "06_edge_shared_bank_account/gst_certificate.pdf",
+                                  "04_edge_wrong_type_tax_id/bank_letter.pdf"])
 def test_a_clean_white_page_is_not_mistaken_for_glare(name):
     """Seen in the prompt test: clean white pages (as a phone scanner app makes them) scored 99% unreadable,
     'washed out by glare', because white paper itself counted as glare. Grey-paper glare is still caught."""
@@ -83,7 +83,7 @@ def test_values_read_from_an_unreadable_image_are_never_used(monkeypatch):
 # ------------------------------------------------------------------ editing
 
 def test_ela_flags_the_pasted_account_number_and_not_the_genuine_scan():
-    _, genuine, _ = image_of("02_happy_germany_scanned/bankbestaetigung_scan.pdf")
+    _, genuine, _ = image_of("02_happy_india_scanned/bank_letter_scan.pdf")
     _, edited, _ = image_of("08_edge_edited_scan/bank_letter_scan.pdf")
     assert scan.edited(scan.ela_score(genuine)) is False
     assert scan.edited(scan.ela_score(edited)) is True
@@ -107,9 +107,9 @@ def test_born_digital_pdfs_are_not_treated_as_scans(tmp_path):
 
 @pytest.mark.skipif(scan.ocr_engine() is None, reason="no OCR engine installed")
 def test_ocr_reads_the_tilted_scan():
-    _, _, image = image_of("02_happy_germany_scanned/bankbestaetigung_scan.pdf")
+    _, _, image = image_of("02_happy_india_scanned/bank_letter_scan.pdf")
     text, confidence = scan.ocr(image)
-    assert "Nordwerk Software GmbH" in text and confidence > 0.8
+    assert "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED" in text and confidence > 0.8
 
 
 # ------------------------------------------------------------------ names across scripts

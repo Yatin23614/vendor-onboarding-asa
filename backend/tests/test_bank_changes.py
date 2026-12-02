@@ -7,14 +7,14 @@ import threading
 import pytest
 
 from app import auth, db, files, pipeline, samples
-from scripts.make_samples import cheque_letter, iban
+from scripts.make_samples import cheque_letter
 from tests.test_permissions import _settle
 from tests.test_portal import BANNED, second_vendor, submit_and_wait
 
 HOLDER = "BRIGHTLINE LOGISTICS PRIVATE LIMITED"
 OLD_KEY = "IFSC:SFHB0000123:50200041873365"
 NEW_BANK = {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank",
-            "bank_country": "IN", "account_number": "50200099887766", "ifsc": "SFHB0000456"}
+            "account_number": "50200099887766", "ifsc": "SFHB0000456"}
 NEW_KEY = "IFSC:SFHB0000456:50200099887766"
 OLD_CONTACT = "accounts@brightline-logistics.example"  # the contact email on the approved sample run
 OPEN_WORDS = {"Being checked", "We need something from you"}
@@ -187,15 +187,29 @@ def test_approve_needs_called_vendor(as_role):
 
 # ------------------------------------------------------------------ checks on the request
 
-def test_a_bad_iban_checksum_needs_the_vendor(as_role):
-    good = iban("DE", "370400440000001234")
-    bad = good[:2] + f"{(int(good[2:4]) + 1) % 100:02d}" + good[4:]
-    _, _, change_id = created(as_role, {**NEW_BANK, "iban": bad})
+BAD_IFSC = "SFHB1000456"  # the 5th character of an IFSC is always 0
+
+
+def test_a_malformed_ifsc_needs_the_vendor(as_role):
+    _, _, change_id = created(as_role, {**NEW_BANK, "ifsc": BAD_IFSC})
     row = change_row(change_id)
     assert row["status"] == "needs_vendor"
     rows = {c["id"]: c for c in json.loads(row["checks"])}
-    assert rows["bank_format:iban"]["result"] == "failed"
-    assert rows["bank_format:iban"]["severity"] == "fixable"
+    assert rows["bank_format:ifsc"]["result"] == "failed"
+    assert rows["bank_format:ifsc"]["severity"] == "fixable"
+
+
+def test_an_account_number_that_is_not_9_to_18_digits_needs_the_vendor(as_role):
+    _, _, change_id = created(as_role, {**NEW_BANK, "account_number": "12345678"})
+    rows = {c["id"]: c for c in json.loads(change_row(change_id)["checks"])}
+    assert rows["bank_format:account_number"]["result"] == "failed"
+    assert "9 to 18 digits" in rows["bank_format:account_number"]["request"]
+
+
+def test_bank_fields_from_other_countries_are_not_kept(as_role):
+    _, _, change_id = created(as_role, {**NEW_BANK, "iban": "GB82 TEST 1234 5698 7654 32", "sort_code": "20-00-00",
+                                        "bank_country": "GB"})
+    assert set(json.loads(change_row(change_id)["bank"])) == {"account_holder", "bank_name", "account_number", "ifsc"}
 
 
 def test_ifsc_not_found_goes_to_a_person(as_role, monkeypatch):
@@ -301,30 +315,27 @@ def test_a_record_approved_after_a_correction_is_found(as_role):
     record = db.conn().execute("SELECT id FROM vendors WHERE run_id = ?", (new_run,)).fetchone()
     assert record is not None
     bank = {"account_holder": "Kaveri Fresh Foods Private Limited", "bank_name": "Banyan Grove Bank",
-            "bank_country": "IN", "account_number": "6512700001111", "ifsc": "BNYG0008022"}
+            "account_number": "6512700001111", "ifsc": "BNYG0008022"}
     response = request_change(vendor, bank, letter(bank, holder="KAVERI FRESH FOODS PRIVATE LIMITED"))
     assert response.status_code == 201, response.text
     assert change_row(response.json()["id"])["vendor_id"] == record["id"]
 
 
 def test_staff_queue_masks_account_numbers(as_role):
-    good = iban("DE", "370400440000001234")
-    bad = good[:2] + f"{(int(good[2:4]) + 1) % 100:02d}" + good[4:]
-    _, _, first = created(as_role, {**NEW_BANK, "iban": bad})
-    as_role("reviewer").post(f"/api/bank-changes/{first}/reject", json={"note": "Wrong IBAN."})
+    _, _, first = created(as_role, {**NEW_BANK, "ifsc": BAD_IFSC})
+    as_role("reviewer").post(f"/api/bank-changes/{first}/reject", json={"note": "Wrong IFSC."})
     viewer = as_role("viewer")
     response = viewer.get("/api/bank-changes")
     assert response.status_code == 200
     text = response.text
-    for secret in (NEW_BANK["account_number"], "50200041873365", bad, bad[4:], "0000001234"):
+    for secret in (NEW_BANK["account_number"], "50200041873365"):
         assert secret not in text, secret
     entry = response.json()[0]
     assert entry["bank"]["account_number"].endswith("7766")
-    assert entry["bank"]["iban"].endswith(bad[-4:])
     assert entry["old_bank"]["account_number"].endswith("3365")
     detail = viewer.get(f"/api/bank-changes/{first}")
     assert detail.status_code == 200
-    assert NEW_BANK["account_number"] not in detail.text and bad not in detail.text
+    assert NEW_BANK["account_number"] not in detail.text
     assert viewer.get(f"/api/bank-changes/{first}/letter").status_code == 403  # the letter shows it in full
     letter_pdf = as_role("reviewer").get(f"/api/bank-changes/{first}/letter")
     assert letter_pdf.status_code == 200 and letter_pdf.content.startswith(b"%PDF")
@@ -332,19 +343,14 @@ def test_staff_queue_masks_account_numbers(as_role):
 
 # ------------------------------------------------------------------ limits
 
-def bad_iban() -> str:
-    good = iban("DE", "370400440000001234")
-    return good[:2] + f"{(int(good[2:4]) + 1) % 100:02d}" + good[4:]
-
-
 def test_a_new_request_replaces_the_one_that_needs_the_vendor(as_role):
     from app.pet.guard import BANNED as PIP_BANNED
 
-    vendor, _, old = created(as_role, {**NEW_BANK, "iban": bad_iban()})
+    vendor, _, old = created(as_role, {**NEW_BANK, "ifsc": BAD_IFSC})
     assert change_row(old)["status"] == "needs_vendor"
     listed = vendor.get("/api/portal/bank-changes").json()
     assert listed[0]["status_word"] == "We need something from you"
-    assert any("IBAN" in line for line in listed[0]["requests"])
+    assert any("IFSC" in line for line in listed[0]["requests"])
     detail = vendor.get(f"/api/portal/bank-changes/{old}")
     assert detail.json()["requests"] == listed[0]["requests"]
     assert not PIP_BANNED.search(detail.text) and not BANNED.search(detail.text)
@@ -610,7 +616,7 @@ def test_the_same_account_with_a_new_letter_is_a_renewal_and_still_needs_two_peo
     """A letter more than a year old is renewed through the bank-change page with the account unchanged."""
     vendor, vendor_id = approved_vendor(as_role)
     old_bank = {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank",
-                "bank_country": "IN", "account_number": "50200041873365", "ifsc": "SFHB0000123"}
+                "account_number": "50200041873365", "ifsc": "SFHB0000123"}
     response = request_change(vendor, old_bank)
     assert response.status_code == 201, response.text
     row = change_row(response.json()["id"])
@@ -781,14 +787,13 @@ def test_the_vendor_list_has_no_full_account_number_or_iban(as_role):
     assert vendor_row(vendor_id)["bank_key"] == NEW_KEY  # kept in the database
 
 
-def test_no_iban_in_the_vendor_list(as_role):
+def test_no_account_number_from_a_scanned_letter_in_the_vendor_list(as_role):
     vendor = as_role("vendor")
-    run_id = submit_and_wait(vendor, "02_happy_germany_scanned")
+    run_id = submit_and_wait(vendor, "02_happy_india_scanned")
     key = db.conn().execute("SELECT bank_key FROM vendors WHERE run_id = ?", (run_id,)).fetchone()["bank_key"]
     assert key
     text = as_role("viewer").get("/api/vendors").text
-    assert key not in text
-    assert "DE" not in [w for w in text.replace('"', " ").split() if len(w) >= 15 and w[:2] == "DE" and w[2:4].isdigit()]
+    assert key not in text and "912020045518273" not in text
 
 
 # ------------------------------------------------------------------ a phone on file must be a phone (H1 review I3)
