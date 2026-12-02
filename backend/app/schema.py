@@ -31,7 +31,12 @@ class Address(BaseModel):
     city: str | None = None
     state: str | None = None
     postal_code: str | None = None
-    country: str | None = None
+    country: Country = "IN"  # the registered address is in India too (review M9); old rows open as stored
+
+    @field_validator("country", mode="before")
+    @classmethod
+    def _india(cls, value):
+        return "IN" if value is None or value == "" else value
 
 
 class Company(BaseModel):
