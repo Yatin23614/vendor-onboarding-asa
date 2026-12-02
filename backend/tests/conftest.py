@@ -20,6 +20,9 @@ def demo_mode_on(monkeypatch):
 def fresh_db(tmp_path):
     db.reset_for_tests(tmp_path)
     llm._breakers.clear()  # one test's LLM failures must not pause the LLM for the next
+    from app import portal
+
+    portal.reset_check_limits()  # the live document check's per-user counts are per process
     yield
 
 

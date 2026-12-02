@@ -2,7 +2,7 @@
 
 A pure ASGI middleware, so nothing is buffered here. On an upload route (`UPLOAD_PATHS`) a form (multipart or url-encoded) is refused with 413
 when its Content-Length is missing or above that route's limit: room for every document slot plus 1 MB of other
-fields on the onboarding forms, and one bank letter plus 1 MB on a bank-change request.
+fields on the onboarding forms, and one bank letter plus 1 MB on a bank-change request or a live document check.
 Any other body, and any body on another route, is refused above 64 KB: at once when its Content-Length says so, or, when it is sent
 without one, as soon as the bytes that arrive pass the limit. The bytes are counted in both cases, in case
 the header lied. (Pip's routes keep their own, smaller 32 KB cap.)"""
@@ -29,6 +29,7 @@ UPLOAD_LIMITS = tuple((re.compile(p), limit) for p, limit in (
     (r"^/api/portal/runs/?$", "MAX_FORM_BYTES"),
     (r"^/api/portal/runs/[^/]+/resubmit/?$", "MAX_FORM_BYTES"),
     (r"^/api/portal/bank-changes/?$", "ONE_LETTER_BYTES"),
+    (r"^/api/portal/documents/check/?$", "ONE_LETTER_BYTES"),  # the live check: one file and the slot name
 ))
 UPLOAD_PATHS = tuple(p for p, _ in UPLOAD_LIMITS)
 

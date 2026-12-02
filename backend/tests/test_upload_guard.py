@@ -19,7 +19,8 @@ def test_upload_routes_still_take_large_forms(as_role):
 
 
 @pytest.mark.parametrize("path", ["/api/runs", "/api/portal/runs", "/api/portal/runs/R-1/resubmit",
-                                  "/api/runs/R-1/resubmit", "/api/portal/bank-changes"])
+                                  "/api/runs/R-1/resubmit", "/api/portal/bank-changes",
+                                  "/api/portal/documents/check"])
 def test_upload_paths_match_every_document_route(path):
     from app import upload_guard
 
