@@ -96,13 +96,17 @@ async def new_run(request: Request, *, actor: str, owner_user_id: int | None = N
     return pipeline.create_run(submission(data), files, source="form", actor=actor, owner_user_id=owner_user_id)
 
 
+def refuse_outside_india(parent: dict) -> None:
+    """A run stored before the app became India-only (ADR-0009) opens, but it can't be corrected online."""
+    if (((parent.get("submission") or {}).get("company") or {}).get("country") or "IN") != "IN":
+        raise HTTPException(409, outside_india())
+
+
 async def correction(request: Request, parent: dict, *, actor: str) -> str:
     """A correction to `parent`: the new run keeps the parent's owner (create_run copies it)."""
     patch, files = await read_files(request)
+    refuse_outside_india(parent)
     base = dict(parent["submission"])
-    if ((base.get("company") or {}).get("country") or "IN") != "IN":
-        # Stored before the app became India-only (ADR-0009): it opens, but it can't be corrected online.
-        raise HTTPException(409, outside_india())
     # A review request belongs to a file: a slot with a new file drops the old request unless the patch asks again.
     reviews = base.get("document_reviews")
     if isinstance(reviews, dict):

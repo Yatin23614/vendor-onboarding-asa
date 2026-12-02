@@ -199,6 +199,16 @@ def test_staff_cannot_correct_an_old_run_either(legacy, staff):
     assert sent.status_code == 409 and "outside India" in sent.json()["detail"]
 
 
+def test_the_sample_correction_of_an_old_run_is_a_plain_409(legacy, staff):
+    """Review M3: sample 03 kept its folder name but is Indian now. An old UK run of it gets the plain message,
+    not a raw validation error at company.country."""
+    db.conn().execute("UPDATE runs SET source = 'sample:03_edge_personal_bank_account' WHERE id = ?",
+                      (IDS["de_pending"],))
+    sent = staff.post(f"/api/runs/{IDS['de_pending']}/resubmit-sample")
+    assert sent.status_code == 409 and "outside India" in sent.json()["detail"], sent.text
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"])
+
+
 @pytest.mark.real_auth
 def test_an_old_vendor_cannot_ask_for_a_bank_change(legacy):
     from scripts.make_samples import cheque_letter
