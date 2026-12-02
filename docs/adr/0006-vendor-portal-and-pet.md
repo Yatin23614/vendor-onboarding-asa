@@ -63,3 +63,5 @@ Constraints:
 - Out of scope: email verification, invitations, password reset by email, editing a submission after sending, and a spoken Pip.
 
 Superseded in part: ADR-0005 said "No vendor logins". That no longer holds.
+
+Extended by ADR-0008: the Documents step now gives a quick, advisory check of each file as it is attached (local readers only, nothing stored), and the vendor can ask for a person to look at a document. Pip and its help pages are unchanged.
