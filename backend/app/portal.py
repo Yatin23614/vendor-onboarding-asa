@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, db, decide, doccheck, drafts, intake, reminders, site
+from app import auth, bank_changes, db, decide, doccheck, drafts, ids, intake, reminders, site, verify
 from app.schema import DOC_LABELS
 
 router = APIRouter(prefix="/api/portal")
@@ -414,3 +414,80 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
         if slot:
             _check_slots.release()
         _end_check(user["id"])
+
+
+# ------------------------------------------------------------------ IFSC auto-fill (ADR-0010)
+
+IFSC_PER_HOUR = 120          # type-ahead, debounced: generous, but one account can't use the directory as an oracle
+IFSC_AT_ONCE_PER_USER = 2
+IFSC_NOT_FOUND = "We couldn't find this IFSC code. Check it and try again."
+IFSC_UNKNOWN = "We couldn't check this IFSC code just now. You can type your bank name instead."
+IFSC_BAD = "An IFSC code is 11 characters, like SFHB0001234."
+IFSC_LIMIT = "You have looked up a lot of IFSC codes in the last hour. You can type your bank name instead."
+_ifsc_calls: dict[int, deque] = {}
+_ifsc_running: dict[int, int] = {}
+_ifsc_lock = threading.Lock()
+
+
+def _start_ifsc(user_id: int) -> None:
+    now = auth._now().timestamp()
+    with _ifsc_lock:
+        calls = _ifsc_calls.setdefault(user_id, deque())
+        while calls and calls[0] <= now - 3600:
+            calls.popleft()
+        if len(calls) >= IFSC_PER_HOUR or _ifsc_running.get(user_id, 0) >= IFSC_AT_ONCE_PER_USER:
+            raise HTTPException(429, IFSC_LIMIT)
+        calls.append(now)
+        _ifsc_running[user_id] = _ifsc_running.get(user_id, 0) + 1
+        if len(_ifsc_calls) > 10_000:
+            for key in [k for k, v in _ifsc_calls.items() if not v or v[-1] <= now - 3600]:
+                del _ifsc_calls[key]
+
+
+def _end_ifsc(user_id: int) -> None:
+    with _ifsc_lock:
+        left = _ifsc_running.get(user_id, 1) - 1
+        if left > 0:
+            _ifsc_running[user_id] = left
+        else:
+            _ifsc_running.pop(user_id, None)
+
+
+def reset_ifsc_limits() -> None:
+    """For tests: forget every count."""
+    with _ifsc_lock:
+        _ifsc_calls.clear()
+        _ifsc_running.clear()
+
+
+def ifsc_answer(user_id: int, code: str) -> dict:
+    """The bank of one IFSC code, for the form to fill in: {status: found, bank, branch, city, state}, or
+    {status: not_found | unknown, message}. The code goes into the directory's URL, so it must be exactly the IFSC
+    form (4 letters, 0, 6 letters or digits, ASCII) before anything else happens: no trimming, no other character.
+    Only bank, branch, city and state go back; never the service's reason for an unknown answer."""
+    value = (code or "").upper()
+    if not value.isascii() or not ids.IFSC_PATTERN.fullmatch(value):
+        raise HTTPException(422, IFSC_BAD)
+    _start_ifsc(user_id)
+    try:
+        verdict = verify.lookup("ifsc", value)
+    except Exception:  # a verifier must never break the form
+        verdict = verify.Verdict("ifsc", value, "unknown")
+    finally:
+        _end_ifsc(user_id)
+    if verdict.outcome == "not_found":
+        return {"status": "not_found", "message": IFSC_NOT_FOUND}
+    from app.verify.ifsc import bank_and_branch
+    bank, branch = bank_and_branch(verdict) if verdict.outcome == "confirmed" else (None, None)
+    if not bank:
+        return {"status": "unknown", "message": IFSC_UNKNOWN}
+    detail = verdict.detail or {}
+    text = lambda v: v.strip() if isinstance(v, str) and v.strip() else None  # noqa: E731
+    return {"status": "found", "bank": bank, "branch": branch, "city": text(detail.get("city")),
+            "state": text(detail.get("state"))}
+
+
+@router.get("/ifsc/{code}")
+def ifsc(code: str, user: dict = Depends(auth.require_vendor)):
+    """The bank and branch of an IFSC code, so the vendor doesn't type the bank name."""
+    return ifsc_answer(user["id"], code)

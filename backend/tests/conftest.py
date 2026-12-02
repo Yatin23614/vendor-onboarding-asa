@@ -23,6 +23,7 @@ def fresh_db(tmp_path):
     from app import portal
 
     portal.reset_check_limits()  # the live document check's per-user counts are per process
+    portal.reset_ifsc_limits()
     yield
 
 

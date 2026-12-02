@@ -14,14 +14,15 @@ ROUTES = [("GET", "/api/runs", "viewer"), ("POST", "/api/runs/sample/01_happy_in
           ("GET", "/api/bank-changes/x/letter", "reviewer"), ("POST", "/api/bank-changes/x/approve", "reviewer"),
           ("POST", "/api/bank-changes/x/confirm", "reviewer"), ("POST", "/api/bank-changes/x/reject", "reviewer"),
           ("GET", "/api/reminders/upcoming", "viewer"), ("POST", "/api/reminders/run", "admin"),
-          ("POST", "/api/users/1/unlock", "admin"), ("GET", "/api/ela/x", "reviewer")]
+          ("POST", "/api/users/1/unlock", "admin"), ("GET", "/api/ela/x", "reviewer"),
+          ("GET", "/api/ifsc/x", "reviewer")]
 # The portal is for vendors only: staff roles are refused, and a vendor is allowed.
 PORTAL_ROUTES = [("GET", "/api/portal/runs"), ("POST", "/api/portal/runs"), ("GET", "/api/portal/runs/R-X"),
                  ("POST", "/api/portal/runs/R-X/resubmit"), ("GET", "/api/portal/contact"),
                  ("GET", "/api/portal/draft"), ("GET", "/api/portal/draft-saved"), ("PUT", "/api/portal/draft"), ("DELETE", "/api/portal/draft"),
                  ("GET", "/api/portal/bank-record"), ("GET", "/api/portal/bank-changes"), ("POST", "/api/portal/bank-changes"),
                  ("GET", "/api/portal/bank-changes/x"), ("GET", "/api/portal/notices"),
-                 ("POST", "/api/portal/documents/check")]
+                 ("POST", "/api/portal/documents/check"), ("GET", "/api/portal/ifsc/x")]
 # Pip answers any signed-in account (vendor and staff alike): signed out is 401, a missing CSRF header is 403.
 PET_ROUTES = [("POST", "/api/pet/hint"), ("POST", "/api/pet/ask")]
 PET_BODIES = {"/api/pet/hint": {"step": "tax", "form": {}},

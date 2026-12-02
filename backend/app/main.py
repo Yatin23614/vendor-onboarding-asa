@@ -395,6 +395,13 @@ def verifiers():
             "services": [{"service": name, "label": rules.EXTERNAL_NAMES[name], **last[name]} for name in verify.SERVICES]}
 
 
+@app.get("/api/ifsc/{code}")
+def staff_ifsc(code: str, user: dict = Depends(auth.require_role("reviewer"))):
+    """The staff form's IFSC auto-fill: the same answer, checks and limits as the vendor portal's route. Reviewer
+    and up, like creating a run (the only form that uses it)."""
+    return portal.ifsc_answer(user["id"], code)
+
+
 RECENT_CALLS = 20  # health is judged on the latest calls, so an outage shows within minutes
 
 
