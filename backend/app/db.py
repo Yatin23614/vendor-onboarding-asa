@@ -196,7 +196,7 @@ CREATE TABLE IF NOT EXISTS login_events (
     email TEXT NOT NULL,
     user_id INTEGER,
     at TEXT NOT NULL,
-    ok INTEGER NOT NULL,               -- 0 failed | 1 signed in | 2 unlocked (auth.unlock; with ip: lifts that address's block)
+    ok INTEGER NOT NULL,               -- 0 failed | 1 signed in | 2 unlocked by auth.unlock (with an ip, it also lifts that address block)
     ip TEXT,
     user_agent TEXT
 );

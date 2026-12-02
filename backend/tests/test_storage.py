@@ -175,3 +175,13 @@ def test_a_users_table_from_before_must_change_password_gets_the_column():
 
     migrate.main()  # the same path the app takes on start-up
     assert auth.find_user("old@example.test")["must_change_password"] == 0
+
+
+def test_schema_comments_have_no_semicolons():
+    """The Postgres schema is run statement by statement, split on ';', so a ';' inside a -- comment breaks it
+    (it did once, in the login_events.ok comment)."""
+    from app import db
+
+    for line in db.TABLES.splitlines():
+        if "--" in line:
+            assert ";" not in line.split("--", 1)[1], line
