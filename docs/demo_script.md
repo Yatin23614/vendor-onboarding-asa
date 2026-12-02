@@ -12,7 +12,7 @@ cd backend && ../.venv/bin/python -m scripts.warm_cache && VO_DEMO_USERS=1 VO_CO
 
 ## Before 0:00: sign in
 
-The site is staff-only. Open http://localhost:8000 and sign in as the reviewer: click **Reviewer** on the sign-in page (the start command above turns on the demo accounts with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0`; `docker compose up` does the same), then **Sign in**. Later, when you approve or reject a run, say that the audit trail records `reviewer@example.test`, not a typed name. The dashboard also shows what is waiting for you.
+The site is staff-only. Open http://localhost:8000 and sign in as the reviewer: click **Reviewer** on the sign-in page (the start command above turns on the demo accounts with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0`; with Docker, `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up` does the same), then **Sign in**. Later, when you approve or reject a run, say that the audit trail records `reviewer@example.test`, not a typed name. The dashboard also shows what is waiting for you.
 
 ## 0:00 The problem (20 s)
 

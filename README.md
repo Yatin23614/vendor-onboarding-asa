@@ -11,17 +11,17 @@ All companies, people, tax IDs and bank accounts are invented.
 You need only Docker (Docker Desktop on Windows and macOS). It builds the interface, installs Python, Tesseract OCR and every model, and starts the app:
 
 ```bash
-docker compose up --build
+VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up --build
 ```
 
-Open http://localhost:8000. Data is kept in a Docker volume, so it survives restarts.
+Open http://localhost:8000. The two settings turn on demo mode (demo accounts and sample vendors) and let the sign-in cookie work over plain http. Set them explicitly, and only on your own machine: `docker-compose.yml` defaults to demo mode **off** and secure cookies **on**, the safe choice for a real site. Data is kept in a Docker volume, so it survives restarts.
 
 Optional LLM: create a file named `.env` next to `docker-compose.yml` containing `GEMINI_API_KEY=your-key`. Without a key, documents are still read locally (text and OCR), and anything that can't be confirmed goes to a reviewer. The image ships with the recorded LLM readings of the sample documents, so even with a free-tier key the demo makes almost no LLM calls.
 
 The production-shaped setup (Postgres for the records, an S3-compatible store for the files) is one flag away, on http://localhost:8001:
 
 ```bash
-docker compose --profile full up --build
+VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose --profile full up --build
 ```
 
 Without Compose:
@@ -34,7 +34,7 @@ docker build -t vendor-onboarding .
 docker run -p 8000:8000 -v vo-data:/data -e VO_DEMO_USERS=1 -e VO_COOKIE_SECURE=0 vendor-onboarding
 ```
 
-The two `-e` settings turn on the demo accounts over plain http, as Compose does. Without them the app starts with no users: create the first admin as shown under "A real site" below.
+The two `-e` settings turn on the demo accounts over plain http, as in the Compose command above. Without them the app starts with no users: create the first admin as shown under "A real site" below.
 
 ## Signing in
 
@@ -45,9 +45,9 @@ Procurement staff sign in with one of three roles, and each role can do everythi
 - **Admin:** also adds and manages users and verifies the audit trail.
 - **Vendor:** signs up on their own and sees only their own submissions.
 
-**Try it locally.** `docker compose up` turns on demo mode (`VO_DEMO_USERS=1`), with three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0` (see "Run it without Docker"). The demo accounts sign in only while demo mode is on: turn it off and they are refused, even if they are still in the database. Never use demo mode outside your own machine.
+**Try it locally.** `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up` turns on demo mode, with three demo accounts: `admin@example.test`, `reviewer@example.test` and `viewer@example.test`, each with the password `demo-password-<role>` (for example `demo-password-reviewer`). The sign-in page shows them as buttons. Without Docker, start the server with `VO_DEMO_USERS=1 VO_COOKIE_SECURE=0` (see "Run it without Docker"). The demo accounts sign in only while demo mode is on: turn it off and they are refused, even if they are still in the database. Never use demo mode outside your own machine: the app logs a loud warning at start-up whenever it is on. Without those two settings, `docker compose up` starts with demo mode off and secure cookies on.
 
-**A real site.** Serve the app over HTTPS and turn demo mode off: put `VO_DEMO_USERS=0` and `VO_COOKIE_SECURE=1` in the `.env` file next to `docker-compose.yml` (outside Docker, leave both unset). **`VO_DEMO_USERS` must be off on a real site**: the demo accounts and their passwords are public and shared, and demo mode also switches the outside checks to made-up answers. A live site must also run `python -m scripts.send_reminders` once a day (see "Expiry reminders and daily clean-up"). Then create the first admin from the command line. It asks for the password:
+**A real site.** Serve the app over HTTPS with demo mode off. That is what `docker-compose.yml` does by default (`VO_DEMO_USERS=0`, `VO_COOKIE_SECURE=1`); just don't set either one in `.env` (outside Docker, leave both unset). **`VO_DEMO_USERS` must be off on a real site**: the demo accounts and their passwords are public and shared, and demo mode also switches the outside checks to made-up answers. A live site must also run `python -m scripts.send_reminders` once a day (see "Expiry reminders and daily clean-up"). Then create the first admin from the command line. It asks for the password:
 
 ```bash
 docker compose exec app python -m scripts.create_user you@example.test "Your Name" admin
@@ -85,7 +85,7 @@ Both networks are plain Python with no new package. They are trained on small ma
 
 **Four outside checks (free, official).** After the documents are read, the app can ask four public services whether an ID is real: EU VIES (VAT numbers), Companies House (UK company numbers), GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has two new optional fields: a UK company number (UK vendors only) and an LEI. Admins see the latest answer of each service in the **Outside checks** table on the Models page.
 
-`VO_VERIFIERS` is `live` (call the real services), `fake` (made-up answers, for demos and tests) or `off`. If you do not set it (or leave it empty), the app chooses: `off` when `VO_LLM=off`, `fake` in demo mode (`VO_DEMO_USERS=1`), and `live` otherwise. A value you set always wins. Docker Compose leaves it empty, so `docker compose up` (demo mode) uses `fake`, and a real site (demo mode off) uses `live`. **The built-in samples are never sent to outside services**, in any mode: their IDs are made up, so a real service would not know them. Each outside row of a sample run is skipped with "Sample data — not checked against outside services.", and the nine sample decisions are the same with the checks off, fake or live. Real vendor submissions in `live` mode are checked; a "not found" or "couldn't check" answer sends that run to a person. Tests never call a real service; a separate group does, only if you ask: `cd backend && VO_LIVE_TESTS=1 VO_VERIFIERS=live ../.venv/bin/python -m pytest -m live -q`.
+`VO_VERIFIERS` is `live` (call the real services), `fake` (made-up answers, for demos and tests) or `off`. If you do not set it (or leave it empty), the app chooses: `off` when `VO_LLM=off`, `fake` in demo mode (`VO_DEMO_USERS=1`), and `live` otherwise. A value you set always wins. Docker Compose leaves it empty, so a local demo (`VO_DEMO_USERS=1`) uses `fake`, and a real site (demo mode off, the Compose default) uses `live`. **The built-in samples are never sent to outside services**, in any mode: their IDs are made up, so a real service would not know them. Each outside row of a sample run is skipped with "Sample data — not checked against outside services.", and the nine sample decisions are the same with the checks off, fake or live. Real vendor submissions in `live` mode are checked; a "not found" or "couldn't check" answer sends that run to a person. Tests never call a real service; a separate group does, only if you ask: `cd backend && VO_LIVE_TESTS=1 VO_VERIFIERS=live ../.venv/bin/python -m pytest -m live -q`.
 
 **The Companies House key.** Companies House needs a key. The key is never in the code or in a file in this repo. It is a **network secret** on the environment: the network proxy adds it to each request. It must be saved as an HTTP Basic credential for `api.company-information.service.gov.uk`, with the key as the user name and an empty password. If Companies House shows "couldn't check", re-save the key as HTTP Basic (key as user name, empty password). Until then each UK company number check says "couldn't check", so the run goes to a person and nothing breaks.
 

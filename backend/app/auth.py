@@ -336,9 +336,21 @@ def demo_mode() -> bool:
     return os.environ.get("VO_DEMO_USERS") == "1"
 
 
+DEMO_MODE_WARNING = (
+    "\n" + "!" * 78 + "\n"
+    "!!  DEMO MODE IS ON (VO_DEMO_USERS=1). Demo accounts with PUBLIC passwords can sign in, sample vendors\n"
+    "!!  can be run and approved, and outside checks give made-up answers. Never use this on a real site:\n"
+    "!!  unset VO_DEMO_USERS (and VO_COOKIE_SECURE=0) for anything but your own machine.\n"
+    + "!" * 78)
+
+
 def warn_about_demo_accounts() -> None:
-    """At start-up outside demo mode: demo accounts left in the database can't sign in (see login)."""
+    """At start-up: a loud warning while demo mode is on (security M4); outside it, a note about demo
+    accounts left in the database, which can't sign in (see login)."""
     if demo_mode():
+        log.warning(DEMO_MODE_WARNING)
+        if os.environ.get("VO_COOKIE_SECURE") == "0":
+            log.warning("VO_COOKIE_SECURE=0: the sign-in cookie is also sent over plain http. Local use only.")
         return
     marks = ", ".join("?" for _ in DEMO_EMAILS)
     found = [r[0] for r in db.conn().execute(

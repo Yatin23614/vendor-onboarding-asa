@@ -51,3 +51,25 @@ def test_known_verifiers_values_do_not_warn(caplog, monkeypatch):
         with caplog.at_level(logging.WARNING):
             main.warn_about_verifiers()
     assert not [r for r in caplog.records if "VO_VERIFIERS" in r.message]
+
+
+def test_demo_mode_logs_a_loud_warning_at_start_up(caplog, monkeypatch):
+    from app import auth
+
+    monkeypatch.setenv("VO_DEMO_USERS", "1")
+    with caplog.at_level(logging.WARNING):
+        auth.warn_about_demo_accounts()
+    assert any("DEMO MODE IS ON" in r.message for r in caplog.records)
+    caplog.clear()
+    monkeypatch.delenv("VO_DEMO_USERS")
+    with caplog.at_level(logging.WARNING):
+        auth.warn_about_demo_accounts()
+    assert not any("DEMO MODE IS ON" in r.message for r in caplog.records)
+
+
+def test_docker_compose_defaults_to_demo_off_and_secure_cookies():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text()
+    assert "VO_DEMO_USERS: ${VO_DEMO_USERS:-0}" in text
+    assert "VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-1}" in text

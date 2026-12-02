@@ -1,11 +1,11 @@
 # Run the whole app with Docker (ADR-0003 for the storage choices).
 #
-#   docker compose up --build                 the app alone, on SQLite: http://localhost:8000
+#   docker compose up --build                 the app alone, on SQLite: http://localhost:8000 (see below for demo mode)
 #   docker compose --profile full up --build  also Postgres + SeaweedFS (S3), app on http://localhost:8001
 #
 # Optional LLM: put GEMINI_API_KEY=... in a .env file next to this one (never commit it). Without a key,
 # documents are read locally and anything that can't be confirmed goes to a reviewer.
-# Demo credentials only; never use them outside your machine.
+# The Postgres and S3 credentials below are for the local profile only; never use them outside your machine.
 
 x-app: &app
   build: .
@@ -14,13 +14,12 @@ x-app: &app
   environment: &app-env
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     VO_LLM: ${VO_LLM:-}
-    # Local demo only: three demo accounts, and a sign-in cookie that also works over plain http.
-    # For a real site behind HTTPS, turn both off, for example in .env:
-    #   VO_DEMO_USERS=0
-    #   VO_COOKIE_SECURE=1
+    # Safe by default: demo mode off and a sign-in cookie sent over HTTPS only.
+    # For a local demo on your own machine only (demo accounts with public passwords, sample vendors, plain http):
+    #   VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up --build
     # With demo mode off, the demo accounts can't sign in even if they are still in the database.
-    VO_DEMO_USERS: ${VO_DEMO_USERS:-1}
-    VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-0}
+    VO_DEMO_USERS: ${VO_DEMO_USERS:-0}
+    VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-1}
     # Vendors can sign up themselves (1). Set to 0 to close sign-up.
     VO_VENDOR_SIGNUP: ${VO_VENDOR_SIGNUP:-1}
     # Behind a reverse proxy: the proxy's address, so limits count the visitor, not the proxy (README, Deploying).
