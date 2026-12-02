@@ -99,6 +99,33 @@ def render_page(page, scale: float):
     return page.render(scale=scale)
 
 
+MAX_PAGES = 20  # every document type is one or two pages; a long PDF is not read at all (a person looks at it)
+
+
+def page_count(path: Path) -> int | None:
+    """How many pages the PDF says it has, read from its page tree without drawing or parsing any page. None
+    when pdfium can't open it (the readers then fail in their own way)."""
+    import pypdfium2
+
+    try:
+        pdf = pypdfium2.PdfDocument(str(path))
+    except Exception:
+        return None
+    try:
+        return len(pdf)
+    finally:
+        pdf.close()
+
+
+def too_many_pages(path: Path) -> str | None:
+    """Why the PDF is too long to read, or None. Checked before any reader touches it: building every page of a
+    PDF with tens of thousands of pages takes seconds and hundreds of MB, whatever the first page looks like."""
+    count = page_count(path)
+    if count is not None and count > MAX_PAGES:
+        return f"the PDF has {count} pages, more than this app reads ({MAX_PAGES})"
+    return None
+
+
 def first_page_too_large(path: Path, pages: int = 2) -> str | None:
     """Why the document can't be drawn safely (its first `pages` pages, or its embedded scan), else None."""
     import pypdfium2
@@ -449,6 +476,20 @@ def _rapid(image: Image.Image) -> tuple[str, float]:
 
 
 # ------------------------------------------------------------------ one call for the pipeline
+
+def quality(path: Path) -> dict:
+    """Image quality only: the six features, and the quality model's chance and problem words. No error-level
+    analysis, no editing check: for the vendor's live document check (ADR-0008), whose work and timing must not
+    depend on whether a scan looks edited."""
+    image = page_image(path, embedded_jpeg(path))
+    features = image_features(image)
+    result: dict = {}
+    model = QualityModel.from_card()
+    if model:
+        result["unreadable_chance"] = round(model.unreadable_chance(features), 3)
+        result["problems"] = model.problems(features)
+    return result
+
 
 def analyse(path: Path, save=None) -> dict:
     """Everything we can say about a scanned page as an image. `save(name, png_bytes)` stores the ELA
