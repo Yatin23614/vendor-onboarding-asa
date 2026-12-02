@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../api.js'
+import { useAuth } from '../auth.jsx'
 import { BankFields, buildBody, buildSubmission, CompanyFields, ContactFields, FileField, TaxFields } from '../components/VendorFields.jsx'
 
 export default function NewRun() {
+  const { demo } = useAuth()  // prepared sample vendors exist only in demo mode; a live site has none
   const [samples, setSamples] = useState([])
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
+    if (!demo) { setSamples([]); return }
     api.samples().then(setSamples).catch((e) => setError(e.message))
-  }, [])
+  }, [demo])
 
   async function runSample(name) {
     setBusy(name)
@@ -32,17 +35,22 @@ export default function NewRun() {
     <div className="page narrow">
       <h1>New submission</h1>
       <p className="lede">
-        Pick a prepared vendor to watch the process run, or fill in the form yourself with your own PDFs.
+        {demo ? 'Pick a prepared vendor to watch the process run, or fill in the form yourself with your own PDFs.'
+          : "Fill in the vendor's details and attach their PDFs."}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
 
-      <h2 className="group-title">Clean submissions</h2>
-      <div className="samples">{happy.map((s) => <Sample key={s.name} s={s} busy={busy} onRun={runSample} />)}</div>
+      {demo && (
+        <>
+          <h2 className="group-title">Clean submissions</h2>
+          <div className="samples">{happy.map((s) => <Sample key={s.name} s={s} busy={busy} onRun={runSample} />)}</div>
 
-      <h2 className="group-title">Problem submissions</h2>
-      <div className="samples">{edge.map((s) => <Sample key={s.name} s={s} busy={busy} onRun={runSample} />)}</div>
+          <h2 className="group-title">Problem submissions</h2>
+          <div className="samples">{edge.map((s) => <Sample key={s.name} s={s} busy={busy} onRun={runSample} />)}</div>
+        </>
+      )}
 
-      <details className="own">
+      <details className="own" open={!demo || undefined}>
         <summary>Fill in a submission yourself</summary>
         <OwnForm onDone={(id) => navigate(`/runs/${id}`)} />
       </details>

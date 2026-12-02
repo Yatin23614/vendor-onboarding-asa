@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { can, useAuth } from '../../auth.jsx'
 import { Email, PERCENT } from './shared.jsx'
+import { PHONE_HINT } from '../../phone.js'
 
 const STAMP = {
   approved: { text: 'Approved', tone: 'approved' },
@@ -74,11 +75,13 @@ function Reasons({ title, items }) {
 }
 
 function VendorFix({ run }) {
+  const { demo } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const isSample = (run.source || '').startsWith('sample:') || run.parent_id
+  // The canned corrections exist only for sample vendors, and only in demo mode (a live site has no samples).
+  const isSample = demo && ((run.source || '').startsWith('sample:') || run.parent_id)
 
   async function go(promise) {
     setBusy(true)
@@ -101,6 +104,7 @@ function VendorFix({ run }) {
     const bank = {}
     for (const k of ['account_holder', 'account_number', 'iban']) if (v(k)) bank[k] = v(k)
     if (Object.keys(bank).length) patch.bank = bank
+    if (v('phone')) patch.contact = { phone: v('phone') }
     const body = new FormData()
     body.append('submission', JSON.stringify(patch))
     for (const docType of Object.keys(DOC_LABELS)) {
@@ -126,6 +130,8 @@ function VendorFix({ run }) {
           <label><span>Account holder</span><input name="account_holder" /></label>
           <label><span>Account number</span><input name="account_number" /></label>
           <label><span>IBAN</span><input name="iban" /></label>
+          <label><span>Contact phone</span><input name="phone" type="tel" maxLength={40} aria-describedby="fix-phone-hint" /></label>
+          <p className="muted small wide" id="fix-phone-hint">Phone: {PHONE_HINT} If you change the bank or contact details, someone else must approve the run.</p>
           {Object.entries(DOC_LABELS).map(([k, label]) => (
             <label key={k} className="wide"><span>Replace: {label}</span><input type="file" name={k} accept="application/pdf" /></label>
           ))}
@@ -138,6 +144,8 @@ function VendorFix({ run }) {
 
 function ReviewForm({ run, onDone }) {
   const { user } = useAuth()
+  // The server refuses approval by anyone who changed the bank or contact details in a correction (two people).
+  const changedByMe = (run.guarded_changes_by || []).includes(user?.email)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -169,9 +177,13 @@ function ReviewForm({ run, onDone }) {
         <textarea ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
                   placeholder="e.g. Read the scanned bank letter; IBAN and holder match the form." />
       </label>
+      {changedByMe && (
+        <p className="small" id="review-self">You changed this vendor's bank or contact details in a correction, so someone else must approve this run. You can still reject it.</p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
-        <button className="button approve" disabled={busy} onClick={() => decide('approve')}>Approve vendor</button>
+        <button className="button approve" disabled={busy || changedByMe} aria-describedby={changedByMe ? 'review-self' : undefined}
+                onClick={() => decide('approve')}>Approve vendor</button>
         <button className="button reject" disabled={busy} onClick={() => decide('reject')}>Reject vendor</button>
       </div>
     </div>

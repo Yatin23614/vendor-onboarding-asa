@@ -1,6 +1,7 @@
 // The form fields a vendor's details are typed into. The staff "fill in a submission" form and the vendor portal
 // both use these, so the labels, the per-country bank fields and the submission shape live in one place.
 import { COUNTRIES, DOC_LABELS } from '../api.js'
+import { PHONE_HINT } from '../phone.js'
 
 export const BANK_FIELDS = {
   IN: [['account_number', 'Account number'], ['ifsc', 'IFSC code']],
@@ -135,7 +136,7 @@ export function ContactFields({ bind = () => none }) {
       <Field name="contact_name" label={LABELS.contact_name} {...bind('contact_name')} />
       <Field name="email" label={LABELS.email} type="email" {...bind('email')} />
       <Field name="phone" label={LABELS.phone} type="tel" maxLength={40}
-             hint="We call this number to confirm any change to your bank details." {...bind('phone')} />
+             hint={`We call this number to confirm any change to your bank details. ${PHONE_HINT}`} {...bind('phone')} />
       <Select name="category" label={LABELS.category} options={CATEGORIES} placeholder="Choose…"
               {...(bind('category').value === undefined ? { defaultValue: '' } : bind('category'))} />
       <Field name="spend" label={LABELS.spend} type="number" {...bind('spend')} />

@@ -19,6 +19,7 @@ function UserRow({ u, onChanged }) {
   const [setting, setSetting] = useState(false)
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState(null)
+  const [unlocked, setUnlocked] = useState(false)
 
   // The select and box are controlled by the server's copy, so a refused change snaps back by itself.
   async function change(body) {
@@ -30,6 +31,17 @@ function UserRow({ u, onChanged }) {
         await check()
         if (after.role !== 'admin' || !after.active) return
       }
+      await onChanged()
+    } catch (e) { setError(e.message) }
+    setBusy(false)
+  }
+
+  // Too many failed sign-ins lock an email for 15 minutes; an admin can let them in now (audited).
+  async function unlock() {
+    setBusy(true); setError(null); setNote(null)
+    try {
+      await api.unlockUser(u.id)
+      setUnlocked(true)
       await onChanged()
     } catch (e) { setError(e.message) }
     setBusy(false)
@@ -83,6 +95,11 @@ function UserRow({ u, onChanged }) {
         ) : (
           <button className="button" type="button" onClick={() => { setSetting(true); setNote(null) }}>Set temporary password</button>
         )}
+        {u.locked && (
+          <button className="button" type="button" disabled={busy} onClick={unlock}
+                  aria-label={`Unlock sign-in for ${u.email}`}>Unlock sign-in</button>
+        )}
+        {unlocked && !u.locked && <p className="ok-note small" role="status">Unlocked. They can sign in again now.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {note && <p className="ok-note small" role="status">{note}. Their other sessions have ended.</p>}
       </td>

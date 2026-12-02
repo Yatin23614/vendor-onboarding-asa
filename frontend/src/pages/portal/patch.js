@@ -10,6 +10,7 @@ export const FIELDS = [
   ['bank', 'account_number', 'Account number'], ['bank', 'iban', 'IBAN'], ['bank', 'sort_code', 'Sort code'],
   ['bank', 'routing_number', 'ABA routing number'], ['bank', 'ifsc', 'IFSC code'], ['bank', 'swift', 'BIC / SWIFT'],
   ['contact', 'name', 'Contact person'], ['contact', 'email', 'Contact email', 'email'],
+  ['contact', 'phone', 'Contact phone', 'tel'],
   ['', 'category', 'What will you supply?', 'category'], ['', 'annual_spend_usd', 'Expected spend per year (USD)', 'number'],
 ]
 

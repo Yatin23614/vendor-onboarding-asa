@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
 import { buildPatch, FIELDS, slot } from './patch.js'
+import { PHONE_HINT } from '../../phone.js'
 import PortalChip, { dateOf, isWorking, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
 import useContact, { ContactLine } from '../../components/contact.jsx'
@@ -153,7 +154,8 @@ function Correction({ id }) {
           const bind = { value: values[slot(group, key)] || '', onChange: (e) => setValues((v) => ({ ...v, [slot(group, key)]: e.target.value })) }
           if (kind === 'entity') return <Select key={name} name={name} label={label} options={ENTITY_TYPES} placeholder="Leave as it is" {...bind} />
           if (kind === 'category') return <Select key={name} name={name} label={label} options={CATEGORIES} placeholder="Leave as it is" {...bind} />
-          return <Field key={name} name={name} label={label} type={kind === 'email' || kind === 'number' ? kind : 'text'} wide={key === 'line1'} {...bind} />
+          return <Field key={name} name={name} label={label} type={kind === 'email' || kind === 'number' || kind === 'tel' ? kind : 'text'}
+                        hint={kind === 'tel' ? PHONE_HINT : undefined} maxLength={kind === 'tel' ? 40 : undefined} wide={key === 'line1'} {...bind} />
         })}
         {Object.entries(DOC_LABELS).map(([doc, label]) => (
           <FileField key={doc} name={doc} label={label} error={fileErrors[doc]} chosen={files[doc]?.name}

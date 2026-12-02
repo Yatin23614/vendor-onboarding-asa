@@ -50,6 +50,7 @@ export const api = {
   addUser: (body) => request('/api/users', { method: 'POST', ...json(body) }),
   updateUser: (id, body) => request(`/api/users/${id}`, { method: 'PATCH', ...json(body) }),
   setUserPassword: (id, password) => request(`/api/users/${id}/password`, { method: 'POST', ...json({ password }) }),
+  unlockUser: (id) => request(`/api/users/${id}/unlock`, { method: 'POST' }),
   changePassword: (current, next) => request('/api/account/password', { method: 'POST', ...json({ current, new: next }) }),
   signIns: () => request('/api/account/sign-ins'),
   samples: () => request('/api/samples'),

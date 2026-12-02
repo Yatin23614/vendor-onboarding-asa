@@ -1,6 +1,7 @@
 // The right-hand panel of the run view: what one stage found. Documents read (and by what), the scan
 // checks, the risk score and the stage's checks.
 import { DOC_LABELS } from '../../api.js'
+import { can, useAuth } from '../../auth.jsx'
 import { Email, Fact, PERCENT } from './shared.jsx'
 
 const METHOD = {
@@ -101,6 +102,8 @@ function ReaderNote({ d }) {
 }
 
 function Extractions({ items }) {
+  const { user } = useAuth()
+  const seesBankLetter = can(user, 'reviewer')  // the server refuses a viewer the bank letter (full account number)
   if (!items.length) return <p className="muted">No documents to read.</p>
   return (
     <div className="docs">
@@ -108,7 +111,9 @@ function Extractions({ items }) {
         <article key={d.type} className="doc">
           <header>
             <h3>{d.label}</h3>
-            <a href={`/api/documents/${d.document_id}`} target="_blank" rel="noreferrer">{d.filename}</a>
+            {d.type !== 'bank_letter' || seesBankLetter
+              ? <a href={`/api/documents/${d.document_id}`} target="_blank" rel="noreferrer">{d.filename}</a>
+              : <span className="muted">{d.filename} (reviewers only)</span>}
           </header>
           <p className={`method m-${d.method}`}>
             {METHOD[d.method] || d.method}

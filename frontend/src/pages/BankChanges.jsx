@@ -8,6 +8,7 @@ import { can, useAuth } from '../auth.jsx'
 import { CheckList } from './run/StageDetail.jsx'
 import { Fact } from './run/shared.jsx'
 import { labelOf } from '../components/VendorFields.jsx'
+import { PHONE_HINT, phoneOk } from '../phone.js'
 
 const STATUS = {
   blocked: ['Stopped by the checks', 'rejected'],
@@ -211,7 +212,9 @@ export function BankChangeDetail() {
                 <>
                   <label className="field">
                     <span>Number you called</span>
-                    <input type="tel" maxLength={40} value={number} onChange={(e) => setNumber(e.target.value)} />
+                    <input type="tel" maxLength={40} value={number} onChange={(e) => setNumber(e.target.value)}
+                           aria-describedby="bc-number-hint" aria-invalid={number.trim() && !phoneOk(number) ? true : undefined} />
+                    <span className="field-hint" id="bc-number-hint">{PHONE_HINT}</span>
                   </label>
                   <label className="field">
                     <span>Where did this number come from? (at least 10 characters)</span>
@@ -227,7 +230,7 @@ export function BankChangeDetail() {
                 <span>Note for the record</span>
                 <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
-              <button className="button approve" type="submit" disabled={!called || busy || (noPhone && (number.trim().length < 6 || source.trim().length < 10))}>Approve</button>
+              <button className="button approve" type="submit" disabled={!called || busy || (noPhone && (!phoneOk(number) || source.trim().length < 10))}>Approve</button>
             </form>
           )}
           {waitingSecond && (
