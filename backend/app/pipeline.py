@@ -422,8 +422,8 @@ def _queue_email(t, run_id: str, message: dict) -> None:
 # The parts of a submission whose change by one staff member means someone else must approve (security H1):
 # where the money goes, and who is told about it (and later called to confirm a bank change).
 GUARDED_SECTIONS = ("bank", "contact")
-SELF_APPROVAL = ("You changed this vendor's bank or contact details in a correction, so someone else must "
-                 "approve this run.")
+SELF_APPROVAL = ("You sent this submission, or changed its bank or contact details in a correction, so someone "
+                 "else must approve this run.")
 
 
 def changed_sections(before: dict, after: dict) -> list[str]:
@@ -466,7 +466,12 @@ def guarded_changes_by(run_id: str) -> list[str]:
 
 def staff_guarded_changes(run_id: str) -> list[str]:
     """`guarded_changes_by`, without the vendor's own corrections (a vendor account, or the plain "vendor")."""
-    people = [p for p in guarded_changes_by(run_id) if p not in ("vendor", "demo")]
+    return _staff_only(guarded_changes_by(run_id))
+
+
+def _staff_only(people: list[str]) -> list[str]:
+    """Drop the vendor's own actors: the plain "vendor" and "demo", and any vendor account's email."""
+    people = [p for p in people if p and p not in ("vendor", "demo")]
     if not people:
         return []
     marks = ", ".join("?" for _ in people)
@@ -475,13 +480,43 @@ def staff_guarded_changes(run_id: str) -> list[str]:
     return [p for p in people if p not in vendors]
 
 
+def staff_submitter(run_id: str) -> str | None:
+    """The staff member who sent the first submission of this run's chain (the staff form), or None: a vendor
+    sent it, or it is a built-in sample (the demo approves those; demo mode off refuses them anyway)."""
+    c = db.conn()
+    row, seen = c.execute("SELECT id, source, parent_id FROM runs WHERE id = ?", (run_id,)).fetchone(), set()
+    if row is None or is_sample_run(c, row):
+        return None
+    while row["parent_id"] and row["id"] not in seen:
+        seen.add(row["id"])
+        parent = c.execute("SELECT id, source, parent_id FROM runs WHERE id = ?", (row["parent_id"],)).fetchone()
+        if parent is None:
+            break
+        row = parent
+    line = c.execute("SELECT actor FROM audit WHERE run_id = ? AND action = 'submission_received' ORDER BY id",
+                     (row["id"],)).fetchone()
+    found = _staff_only([line["actor"]]) if line else []
+    return found[0] if found else None
+
+
+def cannot_approve(run_id: str) -> list[str]:
+    """Everyone who may not approve this run alone (two people, security H1 and final review I2): staff who
+    changed its bank or contact details in a correction, and the staff member who sent it in the first place.
+    Rejecting stays open to them (it never moves money). `review` refuses with SELF_APPROVAL; the run page uses
+    the same list to grey out Approve."""
+    people = staff_guarded_changes(run_id)
+    submitter = staff_submitter(run_id)
+    return people + ([submitter] if submitter and submitter not in people else [])
+
+
 class SelfApproval(ValueError):
-    """The approver changed this run's bank or contact details themselves."""
+    """The approver sent this run, or changed its bank or contact details, themselves."""
 
 
 def review(run_id: str, action: str, user: dict, note: str) -> dict:
     """A procurement reviewer settles a run that was waiting on internal review. Approving needs someone other
-    than whoever changed the bank or contact details in a correction (rejecting never moves money)."""
+    than whoever sent the run or changed its bank or contact details in a correction (`cannot_approve`;
+    rejecting never moves money)."""
     reviewer = user["name"]
     c = db.conn()
     row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
@@ -489,7 +524,7 @@ def review(run_id: str, action: str, user: dict, note: str) -> dict:
         raise LookupError(run_id)
     if row["status"] != "pending" or row["pending_kind"] != "internal_review":
         raise ValueError("Only runs waiting on internal review can be reviewed.")
-    if action == "approve" and user["email"] in guarded_changes_by(run_id):
+    if action == "approve" and user["email"] in cannot_approve(run_id):
         raise SelfApproval(SELF_APPROVAL)
     sub = json.loads(row["submission"])
     result = json.loads(row["result"])

@@ -152,8 +152,9 @@ function VendorFix({ run }) {
 
 function ReviewForm({ run, onDone }) {
   const { user } = useAuth()
-  // The server refuses approval by anyone who changed the bank or contact details in a correction (two people).
-  const changedByMe = (run.guarded_changes_by || []).includes(user?.email)
+  // The server refuses approval by whoever sent this run or changed its bank or contact details in a
+  // correction (two people): run.cannot_approve is the same list it checks.
+  const changedByMe = (run.cannot_approve || []).includes(user?.email)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -186,7 +187,7 @@ function ReviewForm({ run, onDone }) {
                   placeholder="e.g. Read the scanned bank letter; IBAN and holder match the form." />
       </label>
       {changedByMe && (
-        <p className="small" id="review-self">You changed this vendor's bank or contact details in a correction, so someone else must approve this run. You can still reject it.</p>
+        <p className="small" id="review-self">You sent this submission, or changed its bank or contact details in a correction, so someone else must approve this run. You can still reject it.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">

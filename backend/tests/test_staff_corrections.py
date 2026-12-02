@@ -124,3 +124,57 @@ def test_older_audit_lines_without_changed_are_worked_out_from_the_runs():
 def test_changed_sections_ignores_empty_values():
     assert pipeline.changed_sections({"bank": {"iban": None, "bank_name": "X"}}, {"bank": {"bank_name": "X"}}) == []
     assert pipeline.changed_sections({"contact": {"phone": "1"}}, {"contact": {"phone": "2"}}) == ["contact"]
+
+
+def _staff_sent_review_run(monkeypatch, actor: str = "reviewer@example.test") -> str:
+    """A real (not sample) run sent by a staff member through the staff form that waits on internal review."""
+    monkeypatch.setenv("OCR_ENGINE", "off")  # the scan can't be read, so it waits for a person
+    data, files = samples.load("02_happy_germany_scanned")
+    run_id = pipeline.create_run(_submission(data), files, source="form", actor=actor, background=False)
+    assert db.conn().execute("SELECT pending_kind FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "internal_review"
+    return run_id
+
+
+def test_the_staff_member_who_sent_a_run_cannot_approve_it_alone(as_role, monkeypatch):
+    """Final review I2: the H1 exploit without the correction step. The sender is refused with the same 409;
+    someone else can approve, and the sender may still reject."""
+    reviewer, admin = as_role("reviewer"), as_role("admin")
+    run_id = _staff_sent_review_run(monkeypatch)
+    assert pipeline.staff_submitter(run_id) == "reviewer@example.test"
+    assert reviewer.get(f"/api/runs/{run_id}").json()["cannot_approve"] == ["reviewer@example.test"]
+    refused = reviewer.post(f"/api/runs/{run_id}/review", json={"action": "approve", "note": "looks fine"})
+    assert refused.status_code == 409 and refused.json()["detail"] == pipeline.SELF_APPROVAL
+    assert db.conn().execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "pending"
+    assert admin.post(f"/api/runs/{run_id}/review", json={"action": "approve", "note": "checked"}).status_code == 200
+
+
+def test_the_sender_may_still_reject_their_own_run(as_role, monkeypatch):
+    reviewer = as_role("reviewer")
+    run_id = _staff_sent_review_run(monkeypatch)
+    response = reviewer.post(f"/api/runs/{run_id}/review", json={"action": "reject", "note": "wrong vendor"})
+    assert response.status_code == 200 and response.json()["status"] == "rejected"
+
+
+def test_the_sender_stays_refused_after_a_vendor_correction(as_role, monkeypatch):
+    reviewer = as_role("reviewer")
+    first = _staff_sent_review_run(monkeypatch)
+    row = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (first,)).fetchone())
+    row["submission"] = json.loads(row["submission"])
+    db.conn().execute("UPDATE runs SET status = 'pending', pending_kind = 'vendor_action' WHERE id = ?", (first,))
+    _, files = samples.load("02_happy_germany_scanned")
+    second = pipeline.create_run(_submission(row["submission"]), files, source="resubmission", parent=row,
+                                 background=False, actor="vendor")
+    assert pipeline.staff_submitter(second) == "reviewer@example.test"
+    assert "reviewer@example.test" in pipeline.cannot_approve(second)
+
+
+def test_vendor_and_sample_runs_have_no_staff_sender(as_role, monkeypatch):
+    reviewer = as_role("reviewer")
+    assert pipeline.staff_submitter(_vendor_run()) is None  # sent by "vendor"
+    # A built-in sample sent by a reviewer: exempt, so the demo can still be approved by the same person.
+    monkeypatch.setenv("OCR_ENGINE", "off")
+    sample = reviewer.post("/api/runs/sample/08_edge_edited_scan").json()["run_id"]
+    _settle()
+    assert db.conn().execute("SELECT pending_kind FROM runs WHERE id = ?", (sample,)).fetchone()[0] == "internal_review"
+    assert pipeline.staff_submitter(sample) is None and pipeline.cannot_approve(sample) == []
+    assert reviewer.post(f"/api/runs/{sample}/review", json={"action": "approve", "note": "demo"}).status_code == 200

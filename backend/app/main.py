@@ -243,8 +243,10 @@ def get_run(run_id: str, user: dict = Depends(auth.require_role("viewer"))):
     run["stages"] = [{"id": s, "label": label} for s, label in pipeline.STAGES]
     run["history"] = _history(run)
     run["follow_up"] = timing.follow_up(run["created_at"], run["pending_kind"]) if run["status"] == "pending" else None
-    # Who changed the bank or contact details in a correction: they can't approve this run (security H1).
+    # Who changed the bank or contact details in a correction (security H1), and who may not approve this run
+    # alone: those people and the staff member who sent it (final review I2). `review` refuses the same list.
     run["guarded_changes_by"] = pipeline.staff_guarded_changes(run_id)
+    run["cannot_approve"] = pipeline.cannot_approve(run_id)
     if not _sees_bank(user):
         bank = (run["submission"] or {}).get("bank") or {}
         secrets = bank_changes.secrets_of(*bank_changes.bank_values([run["submission"], run["result"], run["events"]]))

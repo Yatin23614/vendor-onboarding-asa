@@ -126,3 +126,11 @@ def test_the_interface_flags_exactly_what_the_server_asks_to_fix():
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
                                     timeout=30, check=True).stdout)
     assert out == [r[2] for r in rows], [r for r, o in zip(rows, out) if o != r[2]]
+
+
+def test_the_review_form_greys_out_approve_from_the_same_list_the_server_checks():
+    """Final review I2: Approve is disabled for everyone in run.cannot_approve (the sender too), and the note
+    names both reasons, like pipeline.SELF_APPROVAL."""
+    verdict = (SRC / "pages" / "run" / "Verdict.jsx").read_text()
+    assert "(run.cannot_approve || []).includes(user?.email)" in verdict
+    assert "You sent this submission, or changed its bank or contact details in a correction" in verdict
