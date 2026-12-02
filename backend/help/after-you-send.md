@@ -6,6 +6,9 @@ We read your form and your documents, and a person may look at them too. You can
 ## What do the status words mean?
 There are five. Received: we have your submission. Being checked: we are looking at it now. We need something from you: please fix or add something. Approved: you are set up as a vendor. Not approved: we could not set you up.
 
+## What do you check in my form?
+We check that your form is complete, and that numbers such as your tax ID and bank details are in the right format. We also check that your documents are clear, are the right kind, and match your form, and a person may look at them too. If something needs fixing, we tell you what it is, and you send a correction. We do not share more about how submissions are reviewed.
+
 ## What does "We need something from you" mean?
 We could not finish because something is missing or does not fit, for example a document that is hard to read or a number that does not match. Open the email we sent you. It says what to do. Then send a correction.
 
