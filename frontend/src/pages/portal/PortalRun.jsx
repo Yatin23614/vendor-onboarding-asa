@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select, TAX_LABEL } from '../../components/VendorFields.jsx'
+import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
 import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
@@ -127,7 +128,7 @@ function Correction({ id, country, askedFields, askedDocuments }) {
   const [error, setError] = useState(null)
   const [hints, setHints] = useState({})  // {slot: format hint}, as on the first form: hints only, the server decides
   const warned = useRef('')
-  const { files, fileErrors, choose, remove, clearError } = useFiles()
+  const { files, fileErrors, choose, remove, clearError, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true })
   const navigate = useNavigate()
 
   const alertRef = useRef(null)
@@ -176,7 +177,8 @@ function Correction({ id, country, askedFields, askedDocuments }) {
       return
     }
     const body = new FormData()
-    body.append('submission', JSON.stringify(patch))
+    const asks = documentReviews()
+    body.append('submission', JSON.stringify(Object.keys(asks).length ? { ...patch, document_reviews: asks } : patch))
     for (const doc of Object.keys(DOC_LABELS)) if (files[doc]) body.append(doc, files[doc])
     setSending(true)
     setError(null)
@@ -234,8 +236,13 @@ function Correction({ id, country, askedFields, askedDocuments }) {
         {docs.map((doc) => (
           <FileField key={doc} name={doc} label={DOC_LABELS[doc]} error={fileErrors[doc]} chosen={files[doc]?.name}
                      asked={askedDocuments.includes(doc) ? ASKED_LINE : undefined}
-                     onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }} />
+                     describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}
+                     onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }}>
+            {files[doc] && <DocCheck doc={doc} check={checks[doc]} review={reviews[doc]} onAskReview={() => askReview(doc)}
+                                     onUndo={() => undoReview(doc)} onNote={(note) => setNote(doc, note)} />}
+          </FileField>
         ))}
+        <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
         {error && <p className="error wide-row" role="alert" tabIndex={-1} ref={alertRef}>{error}</p>}
         <div className="step-actions wide-row">
           <button type="submit" className="button primary" disabled={sending}>{sending ? 'Sending…' : 'Send the correction'}</button>

@@ -68,6 +68,12 @@ export const api = {
   portalContact: () => request('/api/portal/contact'),
   portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
   portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
+  portalCheckDocument: (docType, file, signal) => {
+    const body = new FormData()
+    body.append('doc_type', docType)
+    body.append('file', file)
+    return request('/api/portal/documents/check', { method: 'POST', body, signal })
+  },
   portalDraft: () => request('/api/portal/draft'),
   portalDraftSaved: () => request('/api/portal/draft-saved'),
   portalSaveDraft: (data, base) => request('/api/portal/draft', { method: 'PUT', ...json({ data, base_updated_at: base }) }),
