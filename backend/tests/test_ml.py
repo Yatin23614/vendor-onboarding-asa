@@ -132,26 +132,26 @@ SUB = json.loads((SAMPLES / "06_edge_shared_bank_account" / "submission.json").r
 
 def test_risk_facts_are_known_at_submission():
     f = risk.facts(SUB, {}, datetime.date(2026, 11, 29))
-    assert f == {"country": "US", "category": "goods", "entity": "company", "spend": "25-100k", "age": "unknown",
-                 "email": "company", "bank_abroad": "no", "scanned": "no", "website": "no"}
+    assert f == {"category": "goods", "entity": "company", "spend": "25-100k", "age": "unknown",
+                 "email": "company", "scanned": "no", "website": "no"}
 
 
 def test_risk_model_found_the_planted_signals():
     """The history has a known truth planted in it; the live model must rank the strongest one first."""
     card = cards.load_card("vendor_risk_challenger") if cards.load_card(risk.CARD).kind != "logistic" else cards.load_card(risk.CARD)
     strongest = max(card.params["weights"].items(), key=lambda kv: kv[1])[0]
-    assert strongest == "bank_abroad=yes"
+    assert strongest == "age=<6m"
 
 
 def test_risky_profile_scores_higher_and_says_why():
     safe = risk.score(SUB, {}, "R-1", datetime.date(2026, 11, 29))
     risky_sub = copy.deepcopy(SUB)
-    risky_sub["contact"]["email"] = "apex.supplies@gmail.com"
-    risky_sub["bank"]["bank_country"] = "AE"
+    risky_sub["contact"]["email"] = "vindhya.supplies@gmail.com"
     risky_sub["annual_spend_usd"] = 400000
-    risky = risk.score(risky_sub, {}, "R-2", datetime.date(2026, 11, 29))
+    young = {"incorporation_certificate": {"extraction": {"fields": {"incorporation_date": "2026-09-01"}}}}
+    risky = risk.score(risky_sub, young, "R-2", datetime.date(2026, 11, 29))
     assert risky["chance"] > safe["chance"] and risky["band"] == "high"
-    assert "Bank account is outside the vendor's country" in risky["reasons"]
+    assert "Company is less than 6 months old" in risky["reasons"]
     assert shadow.summary("vendor_risk")["runs"] == 2  # the challenger scored both, in shadow
 
 

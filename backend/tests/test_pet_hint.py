@@ -53,7 +53,8 @@ def test_hint_on_empty_form(as_role):
         assert body["hints"], step  # every step has something required
         assert all(h["source"] == "rule" for h in body["hints"])
     fields = {h["field"] for h in client.post("/api/pet/hint", json={"step": "company", "form": {}}).json()["hints"]}
-    assert {"company.legal_name", "company.country", "category"} <= fields
+    assert {"company.legal_name", "category"} <= fields
+    assert "company.country" not in fields  # India only (ADR-0009): nothing to choose
 
 
 def test_hint_mood_follows_the_hints(as_role):
@@ -148,7 +149,7 @@ def test_features_use_no_rule_or_validator(monkeypatch):
         raise AssertionError("a feature must be a raw signal, not a rule's answer")
 
     for name in dir(ids):
-        if name.startswith("validate_") or name in ("detect_tax_country", "gstin_check_char"):
+        if name.startswith("validate_") or name in ("detect_other_id", "gstin_check_char"):
             monkeypatch.setattr(ids, name, boom)
     for name in ("required_fields", "required_documents"):
         monkeypatch.setattr(checks, name, boom)
@@ -164,14 +165,14 @@ def test_train_and_test_bases_are_disjoint_and_cover_the_samples():
     train, held = set(pet_data.TRAIN_BASES), set(pet_data.HELD_OUT_BASES)
     assert not train & held and len(train) == 6 and len(held) == 3
     assert train | held == {p.parent.name for p in SAMPLES.glob("*/submission.json")}
-    countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in train}
-    assert countries == {"IN", "US", "GB", "DE"}
+    countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in train | held}
+    assert countries == {"IN"}
     # rows of each split come only from their own bases
     for bases in (pet_data.TRAIN_BASES, pet_data.HELD_OUT_BASES):
         legal = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in bases}
         assert len(legal) == 3 or len(legal) == 6
     held_names = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in held}
-    assert all("Nordwerk" not in n and "Brightline" not in n for n in held_names)
+    assert all("Nilgiri" not in n and "Brightline" not in n for n in held_names)
 
 
 def test_features_are_fixed_and_sorted_and_small():
@@ -207,7 +208,7 @@ def test_a_holder_problem_needs_the_legal_name_and_entity_type():
     assert steps.step_problems(form)["bank"] is False
 
 
-def test_documents_needed_depend_on_country_entity_and_spend():
+def test_documents_needed_depend_on_entity_and_spend():
     form = sample("02_happy_india_scanned")
     assert steps.step_problems(form)["documents"] is False
     form["annual_spend_usd"] = 400_000  # now insurance is needed

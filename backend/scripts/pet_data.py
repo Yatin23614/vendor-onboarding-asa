@@ -5,8 +5,8 @@ types attached, never files) and, per step, whether the form rules find a proble
 (`steps.step_problems`). Fixed seed, so the same seed gives the same rows.
 
 Some changes only matter in combination with other fields: a holder name is a problem for a company but
-not for a sole proprietor who banks in their own name; a country change breaks the tax ID format and the
-bank fields that are asked for; a different entity type or category changes which documents are needed.
+not for a sole proprietor who banks in their own name; a PAN typed into the GSTIN box only looks right
+until its length is counted; a different entity type or category changes which documents are needed.
 All names, numbers and addresses here are made up."""
 
 import copy
@@ -20,19 +20,17 @@ from app.pet import steps
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 
 OTHER_COMPANIES = ["Harbourlight Trading Co", "Rivermist Traders LLP", "Oakfield Supplies Ltd", "Zenith Cargo Services",
-                   "Pinecrest Industrial Pvt Ltd", "Lumen Print Works GmbH", "Tidewater Office Goods LLC"]
-PEOPLE = ["Jason Patel", "Anita Rao", "Tom Becker", "Sara Lindqvist", "Ravi Menon", "Claire Dubois"]
+                   "Pinecrest Industrial Pvt Ltd", "Lumen Print Works Pvt Ltd", "Tidewater Office Goods LLP"]
+PEOPLE = ["Rajesh Patil", "Anita Rao", "Vikram Shah", "Sara Thomas", "Ravi Menon", "Neha Gupta"]
 FREE_DOMAINS = ["gmail.com", "yahoo.com", "outlook.com", "rediffmail.com"]
 STATES = list(ids.GST_STATES.values())
-IBAN_COUNTRIES = ["DE", "GB", "FR", "NL", "ES", "IT", "IE"]
 
 
 # The split is by base sample, fixed here before any training: a held-out form is built from a vendor the
-# network never saw in any version. Every country (IN, US, GB, DE), the sole proprietor, and the personal-account
-# bank problem stay in training; the held-out three are one German (with the wrong-country tax ID), one British
-# and one Indian vendor.
-HELD_OUT_BASES = ("04_edge_wrong_country_tax_id", "08_edge_edited_scan", "09_edge_blurry_photo")
-TRAIN_BASES = ("01_happy_india", "02_happy_germany_scanned", "03_edge_personal_bank_account",
+# network never saw in any version. The sole proprietor and the personal-account bank problem stay in training;
+# the held-out three are the PAN-in-the-GSTIN-box vendor, the edited bank letter and the blurry photo.
+HELD_OUT_BASES = ("04_edge_wrong_type_tax_id", "08_edge_edited_scan", "09_edge_blurry_photo")
+TRAIN_BASES = ("01_happy_india", "02_happy_india_scanned", "03_edge_personal_bank_account",
                "05_edge_borrowed_gstin", "06_edge_shared_bank_account", "07_edge_wrong_document")
 
 
@@ -91,44 +89,42 @@ def drop_field(form, rng):
 
 def drop_required_field(form, rng):
     from app import checks
-    path = rng.choice(_present(form, [p for p in checks.required_fields(form) if p != "company.country"]) or ["category"])
+    path = rng.choice(_present(form, checks.required_fields(form)) or ["category"])
     _put(form, path, None)
 
 
 def swap_digits(form, rng):
-    paths = _present(form, ["tax.tax_id", "tax.pan", "bank.account_number", "bank.iban", "bank.ifsc",
-                            "bank.routing_number", "bank.sort_code", "company.address.postal_code"])
+    paths = _present(form, ["tax.tax_id", "tax.pan", "bank.account_number", "bank.ifsc", "company.address.postal_code"])
     if paths:
         path = rng.choice(paths)
         _put(form, path, _swap_two(_get(form, path), rng))
 
 
 def wrong_check_digit(form, rng):
-    tax = _get(form, "tax.tax_id")
-    iban = _get(form, "bank.iban")
-    routing = _get(form, "bank.routing_number")
-    options = [p for p, v in (("tax.tax_id", tax), ("bank.iban", iban), ("bank.routing_number", routing)) if v]
-    if not options:
+    value = _get(form, "tax.tax_id")
+    if not value:
         return
-    path = rng.choice(options)
-    value = _get(form, path)
     clean = ids._clean(value)
-    if path == "bank.iban":
-        digits = f"{(int(clean[2:4]) + rng.randint(1, 90)) % 97:02d}"
-        _put(form, path, clean[:2] + digits + clean[4:])
-    else:
-        last = clean[-1]
-        alphabet = "0123456789" if last.isdigit() else ids.ALPHABET[10:]
-        _put(form, path, clean[:-1] + rng.choice([c for c in alphabet if c != last]))
+    last = clean[-1]
+    alphabet = "0123456789" if last.isdigit() else ids.ALPHABET[10:]
+    _put(form, "tax.tax_id", clean[:-1] + rng.choice([c for c in alphabet if c != last]))
 
 
-def iban_from_another_country(form, rng):
-    country = rng.choice([c for c in IBAN_COUNTRIES if c != _get(form, "company.country")])
-    length = ids.IBAN_LENGTHS[country]
-    bban = "".join(rng.choice("0123456789") for _ in range(length - 4))
-    _put(form, "bank.iban", country + ids.iban_check_digits(country, bban) + bban)
-    if rng.random() < 0.5:
-        _put(form, "bank.bank_country", country)
+def other_number_in_gstin_box(form, rng):
+    """The PAN (or the company's CIN) typed where the GSTIN goes."""
+    pan = _get(form, "tax.pan") or "AAPCB4821K"
+    _put(form, "tax.tax_id", pan if rng.random() < 0.7 else rng.choice(["U63030MH2019PTC324519", "U72200KA2020PTC138451"]))
+
+
+def bank_number_slip(form, rng):
+    """An IFSC with a letter O for its 5th character, or an account number a few digits short or long."""
+    ifsc, account = _get(form, "bank.ifsc"), _get(form, "bank.account_number")
+    if ifsc and (not account or rng.random() < 0.5):
+        clean = ids._clean(ifsc)
+        _put(form, "bank.ifsc", clean[:4] + "O" + clean[5:] if len(clean) > 5 else clean + "0")
+    elif account:
+        clean = ids._clean(account)
+        _put(form, "bank.account_number", clean[:rng.randint(4, 8)] if rng.random() < 0.5 else clean + "4471902266")
 
 
 def holder_changed(form, rng):
@@ -176,10 +172,6 @@ def add_document(form, rng):
             return
 
 
-def change_country(form, rng):
-    _put(form, "company.country", rng.choice([c for c in steps.COUNTRIES if c != _get(form, "company.country")]))
-
-
 def change_entity_type(form, rng):
     _put(form, "company.entity_type", rng.choice([e for e in steps.ENTITY_TYPES if e != _get(form, "company.entity_type")]))
 
@@ -198,7 +190,7 @@ def change_state(form, rng):
 
 def reformat_ids(form, rng):
     """Harmless re-typing: spaces, dashes, lower case. The checks clean these, so it is no problem."""
-    for path in _present(form, ["tax.tax_id", "bank.iban", "bank.ifsc", "tax.pan"]):
+    for path in _present(form, ["tax.tax_id", "bank.ifsc", "tax.pan"]):
         value = ids._clean(_get(form, path))
         style = rng.choice(["lower", "spaced", "plain"])
         if style == "lower":
@@ -216,8 +208,7 @@ def retype_text(form, rng):
 
 
 def swap_pan(form, rng):
-    if _get(form, "company.country") == "IN":
-        _put(form, "tax.pan", rng.choice(["AAPCB4821K", "AAMCS2290H", "BQKPI5512M", rng.choice(["XYZ12", "AAPCB48K", "1234567890"])]))
+    _put(form, "tax.pan", rng.choice(["AAPCB4821K", "AAMCS2290H", "BQKPI5512M", rng.choice(["XYZ12", "AAPCB48K", "1234567890"])]))
 
 
 def _drop_from(step_name):
@@ -241,9 +232,9 @@ def drop_tax_id(form, rng):
 
 # (function, weight). The weights keep every step near a 30-60% problem rate.
 PERTURBATIONS = [
-    (drop_field, 4), (drop_required_field, 3), (swap_digits, 4), (wrong_check_digit, 4), (iban_from_another_country, 3),
+    (drop_field, 4), (drop_required_field, 3), (swap_digits, 4), (wrong_check_digit, 4), (bank_number_slip, 3),
     (holder_changed, 8), (free_mail, 5), (broken_email, 1.5), (remove_document, 10), (clear_documents, 2),
-    (add_document, 2), (change_country, 4), (change_entity_type, 4), (change_category, 2), (raise_spend, 3),
+    (add_document, 2), (other_number_in_gstin_box, 4), (change_entity_type, 4), (change_category, 2), (raise_spend, 3),
     (change_state, 3), (reformat_ids, 3), (retype_text, 2), (swap_pan, 2), (drop_tax_id, 1),
     (drop_company_field, 13), (drop_bank_field, 4), (drop_contact_field, 6),
 ]

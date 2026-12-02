@@ -175,7 +175,7 @@ def insurance(insured, policy, insurer, limit, expiry, start):
 # The planted truth: how much each fact raises the chance a reviewer finds a real problem.
 # The risk model is not told these; train_models.py checks it finds them on months it never saw.
 PLANTED = {
-    "age=<6m": 1.3, "age=6-24m": 0.4, "age=unknown": 0.6, "bank_abroad=yes": 1.7, "email=free": 0.7,
+    "age=<6m": 1.3, "age=6-24m": 0.4, "age=unknown": 0.6, "email=free": 0.7,
     "website=no": 0.6, "spend=250k+": 0.5, "spend=100-250k": 0.2, "scanned=yes": 0.4,
     "entity=sole_proprietor": 0.3, "category=facilities": 0.2, "category=logistics": 0.2,
 }
@@ -193,14 +193,12 @@ def build_history(n: int = 3000):
     rows = []
     for i in range(n):
         f = {
-            "country": hist.choices(["IN", "US", "GB", "DE"], [45, 25, 18, 12])[0],
             "category": hist.choices(["software", "professional_services", "goods", "logistics", "facilities"],
                                      [20, 25, 30, 15, 10])[0],
             "entity": hist.choices(["company", "llp", "partnership", "sole_proprietor"], [65, 8, 9, 18])[0],
             "spend": hist.choices(["<25k", "25-100k", "100-250k", "250k+"], [40, 35, 17, 8])[0],
             "age": hist.choices(["<6m", "6-24m", "2y+", "unknown"], [8, 17, 65, 10])[0],
             "email": hist.choices(["company", "free"], [80, 20])[0],
-            "bank_abroad": hist.choices(["no", "yes"], [94, 6])[0],
             "scanned": hist.choices(["no", "yes"], [70, 30])[0],
             "website": hist.choices(["yes", "no"], [78, 22])[0],
         }
