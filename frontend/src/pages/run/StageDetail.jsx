@@ -144,6 +144,10 @@ function Extractions({ items }) {
 }
 
 function ScanFacts({ scan }) {
+  const { user } = useAuth()
+  // The editing map shows part of the scan (on a bank letter, the account number): the server gives it to
+  // reviewers and admins only, like the bank letter itself.
+  const seesMap = can(user, 'reviewer')
   const chance = scan.unreadable_chance
   return (
     <div className="scan-facts">
@@ -159,7 +163,8 @@ function ScanFacts({ scan }) {
           <span className="muted"> (score {scan.ela_score.toFixed(2)}{scan.forgery_status === 'shadow' && ', model in shadow'})</span>
         </p>
       )}
-      {scan.ela_map && (
+      {scan.ela_map && !seesMap && <p className="muted small">The editing map is for reviewers only.</p>}
+      {scan.ela_map && seesMap && (
         <figure className="ela">
           <img src={`/api/ela/${scan.ela_map}`} alt="The scan with the areas that look pasted in outlined in red" />
           <figcaption className="muted small">Outlined in red: parts of the image that were compressed differently from the rest of the page.</figcaption>

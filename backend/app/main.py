@@ -347,8 +347,11 @@ def document(doc_id: str, user: dict = Depends(auth.require_role("viewer"))):
                     headers={"Content-Disposition": content_disposition(row["filename"])})
 
 
-@app.get("/api/ela/{name}", dependencies=[Depends(auth.require_role("viewer"))])
+@app.get("/api/ela/{name}", dependencies=[Depends(auth.require_role("reviewer"))])
 def ela_picture(name: str):
+    """The editing map: the scanned page itself in grey, cropped to the flagged area. On a bank letter that is
+    the account number, so like the letter it is for reviewers and admins (final review I3). The picture's name
+    does not say which document it came from, so the route is reviewer-only for every document."""
     if not re.fullmatch(r"[0-9a-f]{24}\.png", name):
         raise HTTPException(404, "No such picture")
     data = files.get(f"ela/{name}")

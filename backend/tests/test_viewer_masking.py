@@ -7,6 +7,7 @@ from app import bank_changes, db
 from app.main import content_disposition
 from tests.test_bank_changes import APPROVE, created
 from tests.test_portal import submit_and_wait
+from tests.test_scenarios import needs_ocr
 
 ACCOUNT = "50200041873365"  # the happy India sample's account number
 
@@ -108,3 +109,28 @@ def test_mask_text_leaves_phones_but_not_exact_account_spellings():
     assert masked["phone"] == "+91 98200 11223"
     assert masked["note"] == "paid into •••• 7766"
     assert masked["called_number"] == "•••• 7766"
+
+
+@needs_ocr
+def test_a_viewer_cannot_open_the_editing_map_of_a_bank_letter(as_role):
+    """Final review I3: the editing map is the scan itself, cropped to the edited area (on sample 08 the account
+    number). It is for reviewers, like the letter."""
+    from tests.test_permissions import _settle
+
+    run_id = as_role("reviewer").post("/api/runs/sample/08_edge_edited_scan").json()["run_id"]
+    _settle()
+    result = json.loads(db.conn().execute("SELECT result FROM runs WHERE id = ?", (run_id,)).fetchone()[0])
+    maps = [c["evidence"]["ela_map"] for c in result["checks"] if (c.get("evidence") or {}).get("ela_map")]
+    assert maps, "sample 08 must give an editing map, or this test checks nothing"
+    assert as_role("viewer").get(f"/api/ela/{maps[0]}").status_code == 403
+    for role in ("reviewer", "admin"):
+        response = as_role(role).get(f"/api/ela/{maps[0]}")
+        assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+
+
+def test_the_run_page_hides_the_editing_map_from_viewers():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "run" / "StageDetail.jsx").read_text()
+    assert "const seesMap = can(user, 'reviewer')" in source
+    assert "{scan.ela_map && seesMap && (" in source
