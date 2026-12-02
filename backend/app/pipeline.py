@@ -170,9 +170,10 @@ def create_run(submission: Submission, uploads: dict[str, tuple[str, bytes]], so
             )
             if owner_user_id is not None and not parent:
                 drafts.delete(owner_user_id, t)  # a vendor's first send ends their saved draft, in the same commit
+            extra = {"changed": changed_sections(parent["submission"], sub)} if parent else {}
             db.audit(run_id, "submission_received",
                      actor=actor or ("demo" if source.startswith("sample:") else "vendor"),
-                     source=source, documents=sorted(docs), parent=parent["id"] if parent else None)
+                     source=source, documents=sorted(docs), parent=parent["id"] if parent else None, **extra)
     except BaseException:
         candidates = [*held, *new_keys]  # every key this request held, not only the ones it stored first
         _release_uploads(held)  # our own hold first, or the cleanup would see this very request as in flight
@@ -337,6 +338,8 @@ def _execute(run_id: str) -> None:
         items = rules.check_risk(ctx)
         sample = is_sample_run(c, row)
         items.extend(rules.check_external(ctx, fetch_verdicts(sub, sample=sample), sample=sample))
+        # A sample's corrections are canned (the sample vendor's), so they are not a staff member's change.
+        items.extend(rules.check_staff_changes([] if sample else staff_guarded_changes(run_id)))
         risk_score = risk.score(sub, ctx.docs, run_id, ctx.today)
         if risk_score and risk_score["band"] == "high":
             items.append({"id": "risk_score", "stage": "risk", "title": "Risk score", "result": "warning",
@@ -416,8 +419,69 @@ def _queue_email(t, run_id: str, message: dict) -> None:
     db.audit(run_id, "vendor_notified", to=message["to"], subject=message["subject"])
 
 
+# The parts of a submission whose change by one staff member means someone else must approve (security H1):
+# where the money goes, and who is told about it (and later called to confirm a bank change).
+GUARDED_SECTIONS = ("bank", "contact")
+SELF_APPROVAL = ("You changed this vendor's bank or contact details in a correction, so someone else must "
+                 "approve this run.")
+
+
+def changed_sections(before: dict, after: dict) -> list[str]:
+    """Which guarded sections a correction changed (empty values and missing ones count as the same)."""
+    def clean(section):
+        return {k: v for k, v in (section or {}).items() if v not in (None, "")}
+    return [k for k in GUARDED_SECTIONS if clean((before or {}).get(k)) != clean((after or {}).get(k))]
+
+
+def guarded_changes_by(run_id: str) -> list[str]:
+    """The people (audit actors) who sent a correction in this run's chain that changed its bank or contact
+    details. Older audit lines, written before `changed` was recorded, are worked out from the runs."""
+    c = db.conn()
+    chain, current, seen = [], run_id, set()
+    while current and current not in seen:
+        seen.add(current)
+        row = c.execute("SELECT id, parent_id, submission FROM runs WHERE id = ?", (current,)).fetchone()
+        if row is None:
+            break
+        chain.append(dict(row))
+        current = row["parent_id"]
+    by_id = {r["id"]: r for r in chain}
+    people = []
+    for run in chain:
+        if not run["parent_id"]:
+            continue
+        for line in c.execute("SELECT actor, detail FROM audit WHERE run_id = ? AND action = 'submission_received'",
+                              (run["id"],)).fetchall():
+            detail = db.loads(line["detail"]) or {}
+            changed = detail.get("changed")
+            if changed is None:
+                parent = by_id.get(run["parent_id"]) or c.execute(
+                    "SELECT submission FROM runs WHERE id = ?", (run["parent_id"],)).fetchone()
+                changed = changed_sections(db.loads(parent["submission"]) if parent else {},
+                                           db.loads(run["submission"]))
+            if changed and line["actor"] and line["actor"] not in people:
+                people.append(line["actor"])
+    return people
+
+
+def staff_guarded_changes(run_id: str) -> list[str]:
+    """`guarded_changes_by`, without the vendor's own corrections (a vendor account, or the plain "vendor")."""
+    people = [p for p in guarded_changes_by(run_id) if p not in ("vendor", "demo")]
+    if not people:
+        return []
+    marks = ", ".join("?" for _ in people)
+    vendors = {r[0] for r in db.conn().execute(
+        f"SELECT email FROM users WHERE role = 'vendor' AND email IN ({marks})", tuple(people)).fetchall()}
+    return [p for p in people if p not in vendors]
+
+
+class SelfApproval(ValueError):
+    """The approver changed this run's bank or contact details themselves."""
+
+
 def review(run_id: str, action: str, user: dict, note: str) -> dict:
-    """A procurement reviewer settles a run that was waiting on internal review."""
+    """A procurement reviewer settles a run that was waiting on internal review. Approving needs someone other
+    than whoever changed the bank or contact details in a correction (rejecting never moves money)."""
     reviewer = user["name"]
     c = db.conn()
     row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
@@ -425,6 +489,8 @@ def review(run_id: str, action: str, user: dict, note: str) -> dict:
         raise LookupError(run_id)
     if row["status"] != "pending" or row["pending_kind"] != "internal_review":
         raise ValueError("Only runs waiting on internal review can be reviewed.")
+    if action == "approve" and user["email"] in guarded_changes_by(run_id):
+        raise SelfApproval(SELF_APPROVAL)
     sub = json.loads(row["submission"])
     result = json.loads(row["result"])
     decision = copy.deepcopy(result["decision"])

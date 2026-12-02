@@ -589,6 +589,17 @@ def check_bank_change(bank: dict, country: str, letter_fields: dict, verdicts, *
 
 # ---------------------------------------------------------------- registry and risk
 
+def check_staff_changes(people: list[str]) -> list[dict]:
+    """Security H1: a correction in which a staff member changed the bank or contact details is never approved
+    by the rules alone. It goes to a reviewer, and that reviewer must be someone else (pipeline.review)."""
+    c = Checks("risk")
+    if people:
+        c.review("staff_changed_bank_or_contact", "Bank or contact details changed by staff",
+                 f"{', '.join(people)} changed the bank or contact details in a correction. Someone else must "
+                 "check them against the vendor's documents and approve.", changed_by=people)
+    return c.items
+
+
 def check_risk(ctx: Ctx) -> list[dict]:
     c = Checks("risk")
     c.items.extend(check_registry(ctx))
