@@ -20,3 +20,6 @@ Please do not edit it, do not cover anything, and do not crop out the edges. Sen
 
 ## How big can my file be?
 Up to 10 MB for each document. A normal scan at medium quality is well under that. If the file is too big, scan again at a lower resolution, or use a "compress PDF" option in your scan app.
+
+## Do I need a special scanner for uploads?
+No. Any scanner, or the scan feature of a phone camera, works, whatever its make or type. What matters is the result: a clear, flat, readable PDF of the whole page. If your scanner can save straight to PDF, choose that.
