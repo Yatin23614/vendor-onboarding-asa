@@ -132,10 +132,12 @@ def _is_duplicate(error: Exception) -> bool:
 
 
 def create_user(email: str, name: str, role: str, password: str, *, actor: str, must_change: bool = False,
-                company_name: str | None = None, signup: bool = False) -> dict:
+                company_name: str | None = None, signup: bool = False, before_insert=None) -> dict:
     """The audit line (by `actor`) is written in the same transaction as the new account.
     `must_change`: the password is temporary (an admin chose it), see OPEN_WHILE_TEMPORARY.
-    `signup`: the person made the account themselves; the line is `user_signed_up`, by the new email."""
+    `signup`: the person made the account themselves; the line is `user_signed_up`, by the new email.
+    `before_insert(c)`: runs first inside that transaction (the sign-up limit); what it raises undoes it all.
+    The password is hashed (slow) before the transaction, so no lock is held while it runs."""
     email = normalise_email(email)
     if role not in ALL_ROLES:
         raise AuthError("Unknown role")
@@ -147,13 +149,16 @@ def create_user(email: str, name: str, role: str, password: str, *, actor: str, 
     if role != VENDOR:
         company = None
     check_password_rules(password, email)
+    hashed = hash_password(password)
     now = _stamp(_now())
     try:
         with db.transaction() as c:
+            if before_insert is not None:
+                before_insert(c)
             c.execute(
                 "INSERT INTO users (email, name, role, password_hash, active, created_at, password_changed_at, "
                 "must_change_password, company_name) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)",
-                (email, name.strip(), role, hash_password(password), now, now, 1 if must_change else 0, company),
+                (email, name.strip(), role, hashed, now, now, 1 if must_change else 0, company),
             )
             if signup:
                 db.audit(None, "user_signed_up", email, email=email, company_name=company)
@@ -178,29 +183,39 @@ def _email_shape_ok(email: str) -> bool:
         and not domain.endswith(".") and not any(ch.isspace() for ch in email)
 
 
+def _signup_limits(c, ip: str | None, now: datetime.datetime, tables) -> None:
+    """Refuse (TooManySignups) when `ip` is at a limit in the last hour. Holds the sign-up lock (7705 in Postgres;
+    SQLite's BEGIN IMMEDIATE already lets one writer through) until the caller's transaction ends."""
+    if isinstance(c, db.PgConnection):
+        c.raw.execute("SELECT pg_advisory_xact_lock(7705)")
+    since = _stamp(now - SIGNUP_WINDOW)
+    for table, limit in tables:
+        rows = c.execute(f"SELECT at FROM {table} WHERE ip IS NOT DISTINCT FROM ? AND at > ? ORDER BY at",
+                         (ip, since)).fetchall()
+        if len(rows) >= limit:
+            # The window frees a place when the oldest counted row in it is an hour old.
+            free_at = datetime.datetime.fromisoformat(rows[len(rows) - limit][0]) + SIGNUP_WINDOW
+            wait = max(60, int((free_at - now).total_seconds()))
+            raise TooManySignups(f"Too many sign-ups from here. Try again in {_wait_words(wait)}.", wait)
+
+
 def signup(name: str, company_name: str, email: str, password: str, ip: str | None,
            user_agent: str | None) -> tuple[str, dict]:
     """A vendor makes their own account and is signed in. Returns (cookie token, user).
 
     Per address and hour: at most SIGNUP_LIMIT accounts made (signups_made), and at most SIGNUP_ATTEMPT_LIMIT
     attempts of any outcome (signup_attempts). The attempt is recorded in its own step, so a refused sign-up still
-    counts toward the second limit. Refused (429) ones are not recorded. The refusal says when to try again."""
+    counts toward the second limit. Refused (429) ones are not recorded. The refusal says when to try again.
+
+    The account limit is checked again, and its signups_made row written, in the same transaction as the new
+    account (final review I1): parallel sign-ups can't all pass the first check during the slow hashing, and a
+    sign-up that fails (a duplicate email) leaves no signups_made row behind."""
     now = _now()
-    since = _stamp(now - SIGNUP_WINDOW)
     with db.transaction() as c:
-        if isinstance(c, db.PgConnection):
-            c.raw.execute("SELECT pg_advisory_xact_lock(7705)")
         old = _stamp(now - datetime.timedelta(days=1))
+        _signup_limits(c, ip, now, (("signups_made", SIGNUP_LIMIT), ("signup_attempts", SIGNUP_ATTEMPT_LIMIT)))
         c.execute("DELETE FROM signup_attempts WHERE at < ?", (old,))
         c.execute("DELETE FROM signups_made WHERE at < ?", (old,))
-        for table, limit in (("signups_made", SIGNUP_LIMIT), ("signup_attempts", SIGNUP_ATTEMPT_LIMIT)):
-            rows = c.execute(f"SELECT at FROM {table} WHERE ip IS NOT DISTINCT FROM ? AND at > ? ORDER BY at",
-                             (ip, since)).fetchall()
-            if len(rows) >= limit:
-                # The window frees a place when the oldest counted row in it is an hour old.
-                free_at = datetime.datetime.fromisoformat(rows[len(rows) - limit][0]) + SIGNUP_WINDOW
-                wait = max(60, int((free_at - now).total_seconds()))
-                raise TooManySignups(f"Too many sign-ups from here. Try again in {_wait_words(wait)}.", wait)
         c.execute("INSERT INTO signup_attempts (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
     if _has_control_chars(name, company_name, email):
         raise AuthError("Names and email addresses can't contain control characters")
@@ -212,9 +227,13 @@ def signup(name: str, company_name: str, email: str, password: str, ip: str | No
         raise AuthError("Enter a valid email address.")
     if not demo_mode() and normalise_email(email) in DEMO_EMAILS:
         raise AuthError("An account with this email already exists")  # same words as a real duplicate
+
+    def take_a_place(c):
+        _signup_limits(c, ip, now, (("signups_made", SIGNUP_LIMIT),))
+        c.execute("INSERT INTO signups_made (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
+
     user = create_user(email, name, VENDOR, password, actor=normalise_email(email), company_name=company_name,
-                       signup=True)
-    db.conn().execute("INSERT INTO signups_made (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
+                       signup=True, before_insert=take_a_place)
     return _open_session(user, ip, user_agent), _safe(user)
 
 

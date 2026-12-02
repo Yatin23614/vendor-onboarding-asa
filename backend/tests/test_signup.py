@@ -319,3 +319,43 @@ def test_json_at_the_limit_still_goes_through():
              "headers": [(b"content-type", b"application/json"), (b"content-length", str(MAX_JSON_BYTES).encode())]}
     asyncio.run(UploadGuard(app)(scope, receive, send))
     assert len(got[0]["body"]) == MAX_JSON_BYTES == 64 * 1024
+
+
+def test_parallel_signups_from_one_address_make_at_most_the_limit(monkeypatch):
+    """Final review I1: the account limit is checked and taken in the same transaction as the new account, so
+    sign-ups sent at the same moment can't all see "0 made" and pass."""
+    import threading
+    import time
+
+    shape_ok = auth._email_shape_ok
+
+    def slowly(email):
+        time.sleep(0.2)  # the slow work between the first check and the new account: where the race was
+        return shape_ok(email)
+
+    monkeypatch.setattr(auth, "_email_shape_ok", slowly)
+
+    n = auth.SIGNUP_LIMIT + 7
+    barrier = threading.Barrier(n)
+    outcomes = []
+
+    def one(i):
+        barrier.wait()
+        try:
+            auth.signup("Vera", "Vera Supplies", f"race{i}@example.test", "a long enough pw", "203.0.113.9", "t")
+            outcomes.append("made")
+        except auth.TooManySignups:
+            outcomes.append("refused")
+        except Exception as error:  # noqa: BLE001 - any other outcome fails the test below
+            outcomes.append(repr(error))
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(set(outcomes)) == ["made", "refused"], outcomes
+    assert outcomes.count("made") == auth.SIGNUP_LIMIT
+    c = db.conn()
+    assert c.execute("SELECT COUNT(*) FROM signups_made").fetchone()[0] == auth.SIGNUP_LIMIT
+    assert c.execute("SELECT COUNT(*) FROM users WHERE email LIKE 'race%'").fetchone()[0] == auth.SIGNUP_LIMIT
