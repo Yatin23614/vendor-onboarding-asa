@@ -792,7 +792,9 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.setViewportSize({ width: 380, height: 900 })
   check('no horizontal scroll at 380px on the correction form', (await overflow(page)) <= 0, String(await overflow(page)))
   check('the status page shows the procurement contact', (await page.locator('.status-panel a[href="mailto:procurement@example.test"]').count()) === 1)
-  // the same long text in Pip's bubble: scrolled down, it covers no part of the correction form
+  // the same long text in Pip's bubble: scrolled down, it covers no part of the correction form.
+  // Pip hides its bubble on the matchMedia change that the resize fires: give React that render (up to 2 s) first.
+  await page.locator('.pet-speech').waitFor({ state: 'detached', timeout: 2000 }).catch(() => null)
   check('at 380px Pip draws no bubble on the status page', (await page.locator('.pet-speech').count()) === 0)
   const fixClear = await clearOfPip(page, ['.correction input', '.correction select', '.correction .step-actions button'])
   check('at 380px Pip covers nothing on the correction form once scrolled down', fixClear.ok, fixClear.detail)
