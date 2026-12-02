@@ -6,6 +6,7 @@
 - The Approve / Reject / Send corrections buttons stay inside the solid verdict panel instead of a floating glass bar. They sit next to the reasons they act on, and a floating bar would cover check rows on a phone. The live-progress pill under the nav is glass instead: it is a status control, and it disappears when the run ends.
 - Light-mode action blue went from `#0a63e0` to `#0958c8`: the contrast check (`frontend/scripts/contrast.py`) measured 4.49:1 on glass over the brightest point of the field, just under 4.5.
 - No web font. With `system-ui` first in the list, every current system uses its own interface font (SF on Apple, Segoe UI on Windows, Roboto on Android), so the self-hosted Inter was never shown. It was removed (7 font files, about 200 KB); the list is now `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
+- (2026-12-02, minimal pass) The three-hue `--field` gradient was replaced by one calm page colour (`--bg`) with a single soft glow of the accent hue at the top (`--bg-glow`) that fades to nothing. The glass still has light to bend at the top of a page and content to bend once scrolled; `contrast.py` now also checks text straight on both ends of the page background.
 **Date:** 2026-11-29
 **Deciders:** Yatin (owner)
 
