@@ -193,16 +193,21 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
     messages = db.conn().execute("SELECT at, subject, body FROM outbox WHERE run_id = ? ORDER BY id",
                                  (run_id,)).fetchall()
     word = status_word(dict(row))
-    needed, about, country = [], {"fields": [], "documents": []}, None
+    needed, about, country, asked_review = [], {"fields": [], "documents": []}, None, []
     if word == NEEDS_YOU:
         found = db.conn().execute("SELECT result, submission FROM runs WHERE id = ?", (run_id,)).fetchone()
         result = db.loads(found["result"]) if found["result"] else None
         needed, about = asks(result), asked_about(result)
         # The vendor's own country, so the correction form can give the same format hints as the first form.
-        country = ((db.loads(found["submission"]) or {}).get("company") or {}).get("country")
+        submitted = db.loads(found["submission"]) or {}
+        country = (submitted.get("company") or {}).get("country")
+        # The vendor's own "please have a person look" requests, so the correction form can withdraw them.
+        asked_review = sorted(k for k, v in (submitted.get("document_reviews") or {}).items()
+                              if isinstance(v, dict) and v.get("review_requested") is True and k in DOC_LABELS)
     return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
             "status_word": word, "status_line": status_line(dict(row)), "asks": needed,
             "asked_fields": about["fields"], "asked_documents": about["documents"], "country": country,
+            "review_requested_documents": asked_review,
             "messages": [dict(m) for m in messages]}
 
 

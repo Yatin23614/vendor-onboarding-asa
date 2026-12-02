@@ -100,4 +100,8 @@ async def correction(request: Request, parent: dict, *, actor: str) -> str:
     if isinstance(reviews, dict):
         base["document_reviews"] = {k: v for k, v in reviews.items() if k not in files}
     merged = pipeline.merge(base, {k: v for k, v in patch.items() if k != "documents"})
+    # `{"review_requested": false}` in the patch withdraws a request on a file the correction keeps.
+    if isinstance(merged.get("document_reviews"), dict):
+        merged["document_reviews"] = {k: v for k, v in merged["document_reviews"].items()
+                                      if isinstance(v, dict) and v.get("review_requested") is True}
     return pipeline.create_run(submission(merged), files, source="resubmission", parent=parent, actor=actor)
