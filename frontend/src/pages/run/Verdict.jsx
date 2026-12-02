@@ -20,6 +20,8 @@ export default function Verdict({ run, decision, onChange }) {
   const key = decision.status === 'pending' ? decision.pending_kind : decision.status
   const stamp = STAMP[key]
   const message = run.result.message
+  // A hard stop decides alone: review items and the risk score change nothing, so they must not read as open work.
+  const hardStop = decision.status === 'rejected'
   return (
     <section className={`verdict tone-${stamp.tone}`}>
       <div className="verdict-main">
@@ -35,7 +37,8 @@ export default function Verdict({ run, decision, onChange }) {
           )}
           <Reasons title="Hard stops" items={decision.blockers.map((b) => b.reason)} />
           <Reasons title="Asked from the vendor" items={decision.requests} />
-          <Reasons title="For the reviewer to check" items={decision.review_items.map((r) => r.reason)} />
+          <Reasons title={hardStop ? 'Also found (no review needed: the hard stop decided)' : 'For the reviewer to check'}
+                   items={decision.review_items.map((r) => r.reason)} />
           <Reasons title="Notes" items={decision.warnings.map((w) => w.reason)} />
           {run.follow_up && !run.superseded_by && (
             <p className={run.follow_up.overdue ? 'follow overdue' : 'follow'}>
@@ -46,7 +49,9 @@ export default function Verdict({ run, decision, onChange }) {
             </p>
           )}
           <p className="muted small">
-            {decision.counts.passed} checks passed.{run.result.risk && ` Risk score ${PERCENT(run.result.risk.chance)} (${run.result.risk.band}).`} Took {(run.result.duration_ms / 1000).toFixed(1)} seconds.
+            {decision.counts.passed} checks passed.{run.result.risk && (hardStop
+              ? ' Risk score not used: the hard stop decided.'
+              : ` Risk score ${PERCENT(run.result.risk.chance)} (${run.result.risk.band}).`)} Took {(run.result.duration_ms / 1000).toFixed(1)} seconds.
           </p>
         </div>
       </div>
