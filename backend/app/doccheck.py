@@ -9,17 +9,27 @@ it look current. Nothing else.
   No LLM: an LLM answer would be cached (fields read from a document the vendor hasn't sent), and it would spend
   the free-tier quota real runs need. With nothing to fail, ADR-0002's "re-read before a check fails" rule has
   nothing to protect here.
-- **Nothing kept.** The bytes live in a private temp folder for the length of the check and are deleted after.
-  No file store, no answer cache, no draft, no run, no audit line. The ELA picture `scan.analyse` would save is
-  thrown away.
+- **Nothing kept.** The bytes live in a private temp folder for the length of the check and are deleted after
+  (Tesseract's page image sits in its own private temp folder for the length of the OCR call). No file store, no
+  answer cache, no draft, no run, no audit line.
+- **Image quality only.** Scans get `scan.quality`: the quality model and nothing else. No error-level analysis
+  runs, so the work and the time a check takes don't depend on whether a scan looks edited.
+- **Bounded.** A PDF of more than `scan.MAX_PAGES` pages is refused before anything parses it. Each check runs in
+  its own child process (`run_isolated`) with a memory limit and a time limit; the child is killed (with any OCR
+  process it started) when it runs over or the vendor goes away, and the answer is then "couldn't read".
 - **Vendor-safe answers.** The answer is built from a fixed list of reasons (REASONS) and nothing else: no
   field values, no detected type, no filename, no scores. Signals that mean something only to a fraud reviewer
   (an edited-looking scan, a bank letter dated in the future) are not reasons: those documents answer "ok",
   exactly like a clean one, so the answer can't be used to tune a forgery. The full checks still see them.
 """
 
+import asyncio
 import datetime
 import logging
+import multiprocessing
+import os
+import signal
+import time
 from pathlib import Path
 
 from app import checks, confirm, extract, scan
@@ -42,6 +52,8 @@ REASONS = {
     "looks_expired": "This document looks out of date. Please upload a current one if you have it.",
     "page_missing": "Some details we expect on this document are missing. A page may be missing.",
     "too_big": "This file is larger than 10 MB. Please choose a smaller file.",
+    "too_many_pages": "This file has more pages than we expect for this document. Please send only the pages of "
+                      "this document.",
     "wrong_format": "This file isn't a PDF. Please choose a PDF file (a scan saved as PDF is fine).",
 }
 # What the scan-quality model's problem words mean for the vendor.
@@ -91,11 +103,13 @@ def check(path: Path, doc_type: str, today: datetime.date | None = None) -> dict
 
 
 def _check(path: Path, doc_type: str, today: datetime.date) -> dict:
-    # Size first, before anything is drawn (the same page-size and image-size caps as a real run).
+    # Size first, before anything is parsed or drawn (the same page-count, page-size and image-size caps as a run).
+    if scan.too_many_pages(path):
+        return answer(COULD_NOT_READ, ["too_many_pages"])
     if scan.first_page_too_large(path):
         return answer(COULD_NOT_READ, ["cant_read_text"])
     text = extract.pdf_text(path)
-    image = scan.analyse(path, save=lambda *_: None) if not text else None  # the ELA picture is never stored
+    image = scan.quality(path) if not text else None  # quality only: never the editing check
     reading = extract.read_local(path, text)
     fields = reading.get("fields") or {}
 
@@ -122,3 +136,81 @@ def _check(path: Path, doc_type: str, today: datetime.date) -> dict:
     if confidence is not None and confidence < confirm.OCR_MIN_CONFIDENCE:
         codes.append("cant_read_text")
     return answer(NEEDS_ATTENTION if codes else OK, codes)
+
+
+# ------------------------------------------------------------------ one check, in its own process
+
+CHECK_SECONDS = 20                     # a scan with OCR takes about 1 s; past this the child is killed
+CHECK_MEMORY_BYTES = 1024 * 1024 * 1024  # address space; a normal check peaks near 130 MB
+_spawn = multiprocessing.get_context("spawn")  # a fresh interpreter: no locks or threads copied from the server
+
+
+def _child(sender, path: str, doc_type: str, today: str, memory: int) -> None:
+    """Runs in the child process. Its own process group, so a kill also stops an OCR process it started."""
+    try:
+        os.setpgrp()
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        body = check(Path(path), doc_type, datetime.date.fromisoformat(today))
+        sender.send({"status": body["status"], "codes": [r["code"] for r in body["reasons"]]})
+    except BaseException as error:  # MemoryError included: the parent answers "couldn't read"
+        log.warning("Live document check child failed: %s", type(error).__name__)
+    finally:
+        sender.close()
+
+
+def _kill(process) -> None:
+    if process.pid is None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            process.kill()
+        except Exception:
+            pass
+    process.join(timeout=2)
+
+
+def _rebuilt(message) -> dict:
+    """The child's answer, rebuilt from the fixed lists: anything else becomes "couldn't read"."""
+    if (isinstance(message, dict) and message.get("status") in STATUSES and isinstance(message.get("codes"), list)
+            and all(c in REASONS for c in message["codes"])):
+        return answer(message["status"], message["codes"])
+    return answer(COULD_NOT_READ, ["cant_read_text"])
+
+
+async def run_isolated(path: Path, doc_type: str, gone=None, seconds: float | None = None,
+                       memory: int | None = None) -> dict:
+    """`check` in a child process with a memory limit and a time limit. Waits on the event loop (no worker thread).
+    `gone` is an async callable that says the vendor went away: the child is then killed at once. On a timeout, a
+    kill, a crash or running out of memory the answer is "couldn't read"."""
+    if doc_type not in DOC_LABELS:
+        raise ValueError("unknown document type")
+    seconds = CHECK_SECONDS if seconds is None else seconds
+    memory = CHECK_MEMORY_BYTES if memory is None else memory
+    receiver, sender = _spawn.Pipe(duplex=False)
+    process = _spawn.Process(target=_child, args=(sender, str(path), doc_type, checks.today().isoformat(), memory),
+                             daemon=True)
+    message = None
+    try:
+        process.start()
+        sender.close()
+        deadline = time.monotonic() + seconds
+        while True:
+            if receiver.poll():
+                try:
+                    message = receiver.recv()
+                except (EOFError, OSError):
+                    pass
+                break
+            if not process.is_alive() or time.monotonic() >= deadline:
+                break
+            if gone is not None and await gone():
+                break
+            await asyncio.sleep(0.05)
+    finally:
+        _kill(process)
+        receiver.close()
+    return _rebuilt(message)
