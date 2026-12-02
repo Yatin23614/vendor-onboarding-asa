@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
-import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
+import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, isRequired, TaxFields } from '../../components/VendorFields.jsx'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { attentionList } from './docCheck.js'
 import { formatProblem, formatProblems } from '../../formats.js'
@@ -248,21 +248,22 @@ export default function PortalNew() {
         <h2 id="step-title" ref={heading} tabIndex={-1}>{STEPS[index].label}</h2>
         {step !== 'review' && (
           <form className="step-fields" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
+            {step !== 'documents' && <p className="req-legend wide-row"><span aria-hidden="true">*</span> Required</p>}
             {step === 'company' && <CompanyFields country={country} setCountry={(c) => set('country', c)}
-              bind={(k) => ({ ...bind(k), required: ['legal_name', 'line1', 'city', 'postal_code'].includes(k),
+              bind={(k) => ({ ...bind(k), required: isRequired(k, country),
                 ...(k === 'legal_name' && prefill && form.legal_name === prefill
                   ? { hint: 'Filled in from your account. Change it if your legal name is different.' } : {}) })} />}
-            {step === 'tax' && <TaxFields country={country} bind={(k) => ({ ...bind(k), required: true })} />}
+            {step === 'tax' && <TaxFields country={country} bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
             {step === 'bank' && <BankFields country={country}
-              bind={(k) => ({ ...bind(k), required: !['bank_name', 'swift'].includes(k) && !(country === 'GB' && k === 'iban') })} />}
-            {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: k !== 'spend' })} />}
+              bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
+            {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
             {step === 'documents' && (
               <>
-                <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked needed must be attached to go on.</p>
+                <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>
                 <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
                 <p className="lede wide-row">We take a quick look at each file as you attach it. It's only advice: you can always go on.</p>
                 {[...required, ...Object.keys(DOC_LABELS).filter((d) => !required.includes(d))].map((doc) => (
-                  <FileField key={doc} name={doc} label={DOC_LABELS[doc]}
+                  <FileField key={doc} name={doc} label={DOC_LABELS[doc]} required={required.includes(doc)}
                              note={required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'}
                              error={fileErrors[doc] || errors[doc]} chosen={files[doc]?.name}
                              describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}

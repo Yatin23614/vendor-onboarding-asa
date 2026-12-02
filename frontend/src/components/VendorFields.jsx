@@ -32,6 +32,15 @@ export const labelOf = (key, country) =>
 
 const none = {}
 
+// The fields every submission needs (they get a * and aria-required). It mirrors checks.required_fields
+// and the portal's steps.js; the staff form uses it too, so both forms mark the same fields.
+const OPTIONAL = new Set(['trade_name', 'state', 'registration_number', 'lei', 'spend', 'bank_name', 'swift'])
+export const isRequired = (key, country) => !OPTIONAL.has(key) && !(country === 'GB' && key === 'iban')
+const star = (country) => (key) => ({ required: isRequired(key, country) })
+
+// The star is for the eye only: aria-required already tells a screen reader.
+const Req = ({ show }) => (show ? <span className="req" aria-hidden="true"> *</span> : null)
+
 // A text box. With `value` and `onChange` it is controlled (the portal); without them it is left to the browser
 // (the staff form reads it back with FormData). `error` is shown next to the field.
 // `asked` (the correction form): a line saying we asked about this field. Until something is typed in, the box is
@@ -46,7 +55,7 @@ export function Field({ name, label, type = 'text', wide, error, required, hint,
   return (
     <div className={classes(wide, asked, error)}>
       <label>
-        <span>{label}</span>
+        <span>{label}<Req show={required} /></span>
         <input id={id} name={name} type={type} autoComplete="off" aria-required={required || undefined}
                aria-invalid={error || open ? true : undefined}
                aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : hint && `${id}-hint`)}
@@ -65,7 +74,7 @@ export function Select({ name, label, options, placeholder, wide, error, require
   return (
     <div className={classes(wide, asked, error)}>
       <label>
-        <span>{label}</span>
+        <span>{label}<Req show={required} /></span>
         <select id={id} name={name} aria-required={required || undefined} aria-invalid={error || open ? true : undefined}
                 aria-describedby={ids(asked && `${id}-asked`, error && `${id}-error`)} {...rest}>
           {placeholder && <option value="">{placeholder}</option>}
@@ -79,14 +88,14 @@ export function Select({ name, label, options, placeholder, wide, error, require
 }
 
 // `children` sits under the chosen file (the portal's live check result); `describedBy` ties it to the input.
-export function FileField({ name, label, error, note, chosen, onRemove, asked, describedBy, children, ...rest }) {
+export function FileField({ name, label, required, error, note, chosen, onRemove, asked, describedBy, children, ...rest }) {
   const id = `f-${name}`
   const open = asked && !chosen
   return (
     <div className={classes(true, asked, error)}>
       <label>
-        <span>{label}</span>
-        <input id={id} type="file" name={name} accept="application/pdf" aria-invalid={error || open ? true : undefined}
+        <span>{label}<Req show={required} /></span>
+        <input id={id} type="file" name={name} accept="application/pdf" aria-required={required || undefined} aria-invalid={error || open ? true : undefined}
                aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : note && `${id}-note`, describedBy)} {...rest} />
       </label>
       <AskedLine id={id} asked={asked} />
@@ -108,14 +117,14 @@ export function FileField({ name, label, error, note, chosen, onRemove, asked, d
 }
 
 // `bind(key)` gives {value, onChange, error, required} for a key (the portal); the staff form passes nothing.
-export function CompanyFields({ country, setCountry, bind = () => none }) {
+export function CompanyFields({ country, setCountry, bind = star(country) }) {
   return (
     <>
       <Field name="legal_name" label={LABELS.legal_name} {...bind('legal_name')} />
       <Field name="trade_name" label={LABELS.trade_name} {...bind('trade_name')} />
-      <Select name="entity_type" label={LABELS.entity_type} options={ENTITY_TYPES}
+      <Select name="entity_type" label={LABELS.entity_type} options={ENTITY_TYPES} required
               {...(bind('entity_type').value === undefined ? { defaultValue: 'company' } : bind('entity_type'))} />
-      <Select name="country" label={LABELS.country} options={Object.entries(COUNTRIES)} value={country}
+      <Select name="country" label={LABELS.country} options={Object.entries(COUNTRIES)} required value={country}
               onChange={(e) => setCountry(e.target.value)} />
       <Field name="line1" label={LABELS.line1} wide {...bind('line1')} />
       <Field name="city" label={LABELS.city} {...bind('city')} />
@@ -131,7 +140,7 @@ export function CompanyFields({ country, setCountry, bind = () => none }) {
   )
 }
 
-export function TaxFields({ country, bind = () => none }) {
+export function TaxFields({ country, bind = star(country) }) {
   return (
     <>
       <Field name="tax_id" label={TAX_LABEL[country]} {...bind('tax_id')} />
@@ -140,7 +149,7 @@ export function TaxFields({ country, bind = () => none }) {
   )
 }
 
-export function BankFields({ country, bind = () => none }) {
+export function BankFields({ country, bind = star(country) }) {
   return (
     <>
       <Field name="account_holder" label={LABELS.account_holder} {...bind('account_holder')} />
@@ -150,7 +159,7 @@ export function BankFields({ country, bind = () => none }) {
   )
 }
 
-export function ContactFields({ bind = () => none }) {
+export function ContactFields({ bind = star() }) {
   return (
     <>
       <Field name="contact_name" label={LABELS.contact_name} {...bind('contact_name')} />

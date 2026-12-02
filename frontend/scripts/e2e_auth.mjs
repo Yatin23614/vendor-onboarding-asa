@@ -15,6 +15,10 @@ import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 import { safeNext } from '../src/safeNext.js'
 
+// A required field's label ends in a star ("Legal company name *"): match the name with or without it, exactly.
+const L = (label) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*)?$`)
+
+
 const BASE = process.env.BASE_URL || 'http://localhost:8000'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const VAR = process.env.VO_VAR_DIR || path.join(here, '../../backend/var')
@@ -293,8 +297,8 @@ check('made a run to look at', !!runId)
   const fill = async (password, again = password, email = VENDOR_EMAIL) => {
     await page.getByLabel('Your name').fill('Nina Vendor')
     await page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
-    await page.getByLabel('Email', { exact: true }).fill(email)
-    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByLabel(L('Email')).fill(email)
+    await page.getByLabel(L('Password')).fill(password)
     await page.getByLabel('Repeat password').fill(again)
     await page.getByRole('button', { name: 'Create account' }).click()
   }
@@ -335,8 +339,8 @@ check('made a run to look at', !!runId)
   await dup.page.goto(`${BASE}/signup`)
   await dup.page.getByLabel('Your name').fill('Nina Again')
   await dup.page.getByLabel('Company name').fill('Nina Supplies Pvt Ltd')
-  await dup.page.getByLabel('Email', { exact: true }).fill(VENDOR_EMAIL)
-  await dup.page.getByLabel('Password', { exact: true }).fill('a-long-enough-password')
+  await dup.page.getByLabel(L('Email')).fill(VENDOR_EMAIL)
+  await dup.page.getByLabel(L('Password')).fill('a-long-enough-password')
   await dup.page.getByLabel('Repeat password').fill('a-long-enough-password')
   await dup.page.getByRole('button', { name: 'Create account' }).click()
   await dup.page.getByText('An account with this email already exists. Sign in instead.').waitFor()
@@ -396,7 +400,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.setViewportSize({ width: 1100, height: 900 })
 
   const fillStep = async (sub, step) => {
-    const f = (label, value) => value == null ? null : page.getByLabel(label, { exact: true }).fill(String(value))
+    const f = (label, value) => value == null ? null : page.getByLabel(L(label)).fill(String(value))
     if (step === 'company') {
       await f('Legal company name', sub.company.legal_name)
       await f('Trade name (if different)', sub.company.trade_name)
@@ -407,7 +411,7 @@ async function clearOfPip(page, selectors, which = 'all') {
       await f('State / region', sub.company.address.state)
       await f('Postal code', sub.company.address.postal_code)
     } else if (step === 'tax') {
-      await page.getByLabel({ IN: 'GSTIN', GB: 'UK VAT number', DE: 'USt-IdNr. (VAT ID)', US: 'EIN' }[sub.company.country], { exact: true }).fill(sub.tax.tax_id)
+      await page.getByLabel(L({ IN: 'GSTIN', GB: 'UK VAT number', DE: 'USt-IdNr. (VAT ID)', US: 'EIN' }[sub.company.country])).fill(sub.tax.tax_id)
       if (sub.tax.pan) await f('PAN', sub.tax.pan)
     } else if (step === 'bank') {
       await f('Account holder name', sub.bank.account_holder)
@@ -427,7 +431,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     bank_letter: 'Bank letter or cancelled cheque', insurance_certificate: 'Liability insurance certificate' }
   const attach = async (sample, docs) => {
     for (const [type, file] of Object.entries(docs)) {
-      await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, sample, file))
+      await page.getByLabel(L(DOC_NAMES[type])).setInputFiles(path.join(SAMPLES, sample, file))
     }
   }
   const progress = () => page.locator('[aria-current="step"]').first().innerText()
@@ -503,10 +507,10 @@ async function clearOfPip(page, selectors, which = 'all') {
   const bubble = page.locator('.pet-bubble')
   check('Pip says the Tax step intro', /tax ID/.test(await bubble.innerText()), await bubble.innerText())
   check('the bubble is a polite live region', (await bubble.getAttribute('aria-live')) === 'polite')
-  const taxLabel = page.getByLabel('GSTIN', { exact: true })
+  const taxLabel = page.getByLabel(L('GSTIN'))
   const goodGstin = happy.tax.tax_id
   const badGstin = goodGstin.slice(0, -1) + (goodGstin.endsWith('A') ? 'B' : 'A')
-  await page.getByLabel('PAN', { exact: true }).fill(happy.tax.pan)
+  await page.getByLabel(L('PAN')).fill(happy.tax.pan)
   await taxLabel.fill(badGstin)
   await page.waitForFunction(() => document.querySelector('.pet')?.dataset.mood === 'worried', null, { timeout: 5000 })
   check('Pip turns worried at a wrong GSTIN check character', true)
@@ -554,7 +558,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await fillStep(happy, 'tax')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Back' }).click()
-  check('Back keeps what was typed', (await page.getByLabel('GSTIN', { exact: true }).inputValue()) === happy.tax.tax_id)
+  check('Back keeps what was typed', (await page.getByLabel(L('GSTIN')).inputValue()) === happy.tax.tax_id)
   await page.getByRole('button', { name: 'Next' }).click()
   await fillStep(happy, 'bank')
   await page.getByRole('button', { name: 'Next' }).click()
@@ -588,7 +592,7 @@ async function clearOfPip(page, selectors, which = 'all') {
 
   // the browser checks the file type before sending
   fs.writeFileSync(path.join(VAR, 'not-a-pdf.txt'), 'hello')
-  await page.getByLabel(DOC_NAMES.tax_certificate, { exact: true }).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
+  await page.getByLabel(L(DOC_NAMES.tax_certificate)).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
   await page.getByText(/is not a PDF/).waitFor()
   check('a non-PDF is refused in the browser', true)
   await page.getByRole('button', { name: 'Next' }).click()
@@ -607,14 +611,14 @@ async function clearOfPip(page, selectors, which = 'all') {
     const aborted = []
     const noteAbort = (r) => { if (new URL(r.url()).pathname === '/api/portal/documents/check') aborted.push(r.failure()?.errorText || 'failed') }
     page.on('requestfailed', noteAbort)
-    const taxInput = page.getByLabel(DOC_NAMES.tax_certificate, { exact: true })
+    const taxInput = page.getByLabel(L(DOC_NAMES.tax_certificate))
     await taxInput.setInputFiles(path.join(SAMPLES, '01_happy_india', 'gst_certificate.pdf'))
     await page.locator('#f-tax_certificate-check').getByText('Checking your document...').waitFor()
-    await page.getByLabel(DOC_NAMES.incorporation_certificate, { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', 'certificate_of_incorporation.pdf'))
+    await page.getByLabel(L(DOC_NAMES.incorporation_certificate)).setInputFiles(path.join(SAMPLES, '01_happy_india', 'certificate_of_incorporation.pdf'))
     for (const [type, file] of Object.entries(happy.documents)) {
-      if (type === 'insurance_certificate') await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
+      if (type === 'insurance_certificate') await page.getByLabel(L(DOC_NAMES[type])).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
     }
-    await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', happy.documents.bank_letter))
+    await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(SAMPLES, '01_happy_india', happy.documents.bank_letter))
     await page.getByRole('button', { name: 'Next' }).click()
     const waiting = await page.locator('.review-group.attention').innerText()
     check('Check and send says which files are still being checked', /Still being checked/.test(waiting), waiting)
@@ -640,7 +644,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     while (await removes.count()) await removes.first().click()
   }
   {
-    const bankInput = page.getByLabel(DOC_NAMES.bank_letter, { exact: true })
+    const bankInput = page.getByLabel(L(DOC_NAMES.bank_letter))
     const box = page.locator('#f-bank_letter-check')
     await bankInput.setInputFiles(path.join(SAMPLES, '09_edge_blurry_photo', 'cheque_photo.pdf'))
     await box.getByText("We couldn't read this file.").waitFor({ timeout: 30000 })
@@ -662,7 +666,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     await box.getByRole('button', { name: 'This is correct, send it for review' }).click()
     await box.getByLabel('Anything we should know? (optional)').fill('This is our bank proof.')
     for (const [type, file] of Object.entries(happy.documents)) {
-      if (type !== 'bank_letter') await page.getByLabel(DOC_NAMES[type], { exact: true }).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
+      if (type !== 'bank_letter') await page.getByLabel(L(DOC_NAMES[type])).setInputFiles(path.join(SAMPLES, '01_happy_india', file))
     }
     await page.getByRole('button', { name: 'Next' }).click()
     check('a document that needs attention never blocks Next', (await progress()) === 'Step 6 of 6: Check and send', await progress())
@@ -696,7 +700,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   // Edit goes back to its step with the value still there
   await page.getByRole('button', { name: 'Edit tax details' }).click()
   check('Edit goes to that step', (await progress()) === 'Step 2 of 6: Tax')
-  check('Edit keeps the value', (await page.getByLabel('GSTIN', { exact: true }).inputValue()) === happy.tax.tax_id)
+  check('Edit keeps the value', (await page.getByLabel(L('GSTIN')).inputValue()) === happy.tax.tax_id)
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click()
   check('Next from Edit comes back to Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
 
@@ -751,9 +755,9 @@ async function clearOfPip(page, selectors, which = 'all') {
     await page.waitForURL(`${BASE}/portal/bank-change`)
     await page.getByRole('heading', { name: 'Change your bank details' }).waitFor()
     for (const label of ['Account holder name', 'Bank name', 'Account number', 'IFSC code', 'Bank letter (PDF)']) {
-      if ((await page.getByLabel(label, { exact: true }).count()) !== 1) check(`the bank change form has ${label}`, false)
+      if ((await page.getByLabel(L(label)).count()) !== 1) check(`the bank change form has ${label}`, false)
     }
-    check('the form takes the vendor country (India: IFSC, no sort code)', (await page.getByLabel('Sort code', { exact: true }).count()) === 0)
+    check('the form takes the vendor country (India: IFSC, no sort code)', (await page.getByLabel(L('Sort code')).count()) === 0)
     await page.setViewportSize({ width: 380, height: 900 })
     check('no horizontal scroll at 380px on the bank change form', (await overflow(page)) <= 0, String(await overflow(page)))
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-change-form-380.png`, fullPage: true })
@@ -763,11 +767,11 @@ async function clearOfPip(page, selectors, which = 'all') {
     await page.getByRole('alert').first().waitFor()
     check('an empty request shows an announced error', (await page.getByRole('alert').count()) >= 1)
     check('focus moves to the first empty field', await page.evaluate(() => document.activeElement?.id === 'f-account_holder'))
-    await page.getByLabel('Account holder name', { exact: true }).fill(NEW_BANK.account_holder)
-    await page.getByLabel('Bank name', { exact: true }).fill(NEW_BANK.bank_name)
-    await page.getByLabel('Account number', { exact: true }).fill(NEW_BANK.account_number)
-    await page.getByLabel('IFSC code', { exact: true }).fill(NEW_BANK.ifsc)
-    await page.getByLabel('Bank letter (PDF)', { exact: true }).setInputFiles(letterPdf)
+    await page.getByLabel(L('Account holder name')).fill(NEW_BANK.account_holder)
+    await page.getByLabel(L('Bank name')).fill(NEW_BANK.bank_name)
+    await page.getByLabel(L('Account number')).fill(NEW_BANK.account_number)
+    await page.getByLabel(L('IFSC code')).fill(NEW_BANK.ifsc)
+    await page.getByLabel(L('Bank letter (PDF)')).setInputFiles(letterPdf)
     await page.getByRole('button', { name: 'Send the request' }).click()
     await page.getByRole('heading', { name: 'Your request' }).waitFor()
     check('sending shows Your request with a plain status word', (await page.locator('.bank-request .chip', { hasText: /^(Received|Being checked)$/ }).count()) === 1)
@@ -909,29 +913,29 @@ async function clearOfPip(page, selectors, which = 'all') {
   }
   check('the correction form can change company, address, type, category and spend', true)
   // walkthrough 13: the fields the ask is about are marked, read out and reachable from the list above the form
-  const holder = page.getByLabel('Account holder name', { exact: true })
+  const holder = page.getByLabel(L('Account holder name'))
   check('the asked field is marked invalid until it is filled', (await holder.getAttribute('aria-invalid')) === 'true')
   check('and its "We asked about this" line is read with it', await holder.evaluate((el) =>
     (el.getAttribute('aria-describedby') || '').split(' ').some((id) => document.getElementById(id)?.textContent === 'We asked about this.')))
-  check('a field we did not ask about is not marked', (await page.getByLabel('City', { exact: true }).getAttribute('aria-invalid')) === null)
+  check('a field we did not ask about is not marked', (await page.getByLabel(L('City')).getAttribute('aria-invalid')) === null)
   await page.locator('.asked-summary').getByRole('button', { name: 'Account holder name' }).click()
   check('the list above the form moves focus to the field', await holder.evaluate((el) => el === document.activeElement))
-  await page.getByLabel('Sort code', { exact: true }).fill('12-AB')
-  await page.getByLabel('City', { exact: true }).focus()
+  await page.getByLabel(L('Sort code')).fill('12-AB')
+  await page.getByLabel(L('City')).focus()
   check('the correction form gives the same format hint as the first form', await page.getByText('It is 6 digits, like 20-00-00.').count() > 0)
-  await page.getByLabel('Sort code', { exact: true }).fill('')
-  await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
+  await page.getByLabel(L('Sort code')).fill('')
+  await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(VAR, 'not-a-pdf.txt'))
   await page.getByRole('button', { name: 'Send the correction' }).click()
   await page.getByText('One of the files cannot be sent').waitFor()
   check('a bad file on the correction shows a message', true)
   await page.waitForFunction(() => /cannot be sent/.test(document.activeElement?.textContent || ''), null, { timeout: 3000 }).catch(() => null)
   check('focus moves to that message', await page.evaluate(() => /cannot be sent/.test(document.activeElement?.textContent || '')))
-  await page.getByLabel('Account holder name', { exact: true }).fill(fix.bank.account_holder)
-  await page.getByLabel('Bank name', { exact: true }).fill(fix.bank.bank_name)
-  await page.getByLabel('Account number', { exact: true }).fill(fix.bank.account_number)
-  await page.getByLabel('Sort code', { exact: true }).fill(fix.bank.sort_code)
-  await page.getByLabel('IBAN', { exact: true }).fill(fix.bank.iban)
-  await page.getByLabel(DOC_NAMES.bank_letter, { exact: true }).setInputFiles(path.join(SAMPLES, '03_edge_personal_bank_account', fix.documents.bank_letter))
+  await page.getByLabel(L('Account holder name')).fill(fix.bank.account_holder)
+  await page.getByLabel(L('Bank name')).fill(fix.bank.bank_name)
+  await page.getByLabel(L('Account number')).fill(fix.bank.account_number)
+  await page.getByLabel(L('Sort code')).fill(fix.bank.sort_code)
+  await page.getByLabel(L('IBAN')).fill(fix.bank.iban)
+  await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(SAMPLES, '03_edge_personal_bank_account', fix.documents.bank_letter))
   await page.getByRole('button', { name: 'Send the correction' }).click()
   await page.waitForFunction((old) => location.href !== old && /\/portal\/runs\//.test(location.href), edgeUrl)
   check('sending the correction opens the new submission', true)
@@ -1078,21 +1082,21 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.goto(`${BASE}/users`)
   await page.getByRole('heading', { name: 'Users' }).waitFor()
 
-  await page.getByLabel('Name', { exact: true }).fill('New Viewer')
-  await page.getByLabel('Email', { exact: true }).fill('new.viewer@example.test')
-  await page.getByLabel('Role', { exact: true }).selectOption('viewer')
-  await page.getByLabel('Temporary password', { exact: true }).fill('short')
+  await page.getByLabel(L('Name')).fill('New Viewer')
+  await page.getByLabel(L('Email')).fill('new.viewer@example.test')
+  await page.getByLabel(L('Role')).selectOption('viewer')
+  await page.getByLabel(L('Temporary password')).fill('short')
   await page.getByRole('button', { name: 'Add user' }).click()
   await page.getByText(/at least 12 characters/i).first().waitFor()
   check('add user shows the password rule next to the form', true)
-  await page.getByLabel('Temporary password', { exact: true }).fill('first-temporary-pass')
+  await page.getByLabel(L('Temporary password')).fill('first-temporary-pass')
   await page.getByRole('button', { name: 'Add user' }).click()
   const row = page.locator('tr', { hasText: 'new.viewer@example.test' })
   await row.waitFor()
   check('admin added new.viewer@example.test', true)
-  await page.getByLabel('Email', { exact: true }).fill('new.viewer@example.test')
-  await page.getByLabel('Temporary password', { exact: true }).fill('first-temporary-pass')
-  await page.getByLabel('Name', { exact: true }).fill('Again')
+  await page.getByLabel(L('Email')).fill('new.viewer@example.test')
+  await page.getByLabel(L('Temporary password')).fill('first-temporary-pass')
+  await page.getByLabel(L('Name')).fill('Again')
   await page.getByRole('button', { name: 'Add user' }).click()
   await page.getByText('An account with this email already exists').waitFor()
   check('duplicate email shows the server message', true)
@@ -1111,7 +1115,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     await other.page.waitForURL(`${BASE}/account`)
     check('other pages send them back to /account', true)
     await other.page.getByLabel('Current password').fill('first-temporary-pass')
-    await other.page.getByLabel('New password', { exact: true }).fill('my-own-long-password')
+    await other.page.getByLabel(L('New password')).fill('my-own-long-password')
     await other.page.getByLabel('Repeat new password').fill('my-own-long-password')
     await other.page.getByRole('button', { name: 'Change password' }).click()
     await other.page.waitForURL(`${BASE}/`)
@@ -1178,7 +1182,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('failed sign-in says failed', /failed/i.test(await a.page.locator('.signin.failed').first().innerText()))
 
   await a.page.getByLabel('Current password').fill('demo-password-viewer')
-  await a.page.getByLabel('New password', { exact: true }).fill('a-brand-new-password')
+  await a.page.getByLabel(L('New password')).fill('a-brand-new-password')
   await a.page.getByLabel('Repeat new password').fill('a-different-password')
   await a.page.getByRole('button', { name: 'Change password' }).click()
   await a.page.getByText('The two new passwords do not match').waitFor()

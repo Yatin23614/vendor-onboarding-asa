@@ -99,7 +99,7 @@ export function OwnForm({ onDone }) {
   return (
     <form className="form" onSubmit={submit}>
       <p className="muted small">
-        Leave anything blank to see how the process handles an incomplete submission. Only PDFs are accepted.
+        Leave anything blank to see how the process handles an incomplete submission. Only PDFs are accepted. <span aria-hidden="true">*</span> marks the fields every submission needs.
       </p>
       <fieldset>
         <legend>Company</legend>

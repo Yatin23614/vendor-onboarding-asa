@@ -840,3 +840,7 @@ textarea { resize: vertical; }
 .sub-next a { display: inline-flex; align-items: center; min-height: 24px; }
 .draft-card { margin-top: 16px; }
 .draft-card h2 { margin: 0; }
+
+/* A star after the label of a required field. Colour comes from the text token so contrast holds in every theme. */
+.req { color: var(--muted); font-weight: 600; }
+.req-legend { margin: 0; color: var(--muted); font-size: 0.85rem; }
