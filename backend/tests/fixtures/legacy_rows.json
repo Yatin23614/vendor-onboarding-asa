@@ -1,0 +1,1065 @@
+{
+ "ids": {
+  "uk_first": "R-4409EF73",
+  "uk_approved": "R-61875A61",
+  "uk_change": "BC-E3C5512A",
+  "de_pending": "R-0BAECF6D",
+  "de_review": "R-7273AB4F",
+  "us_rejected": "R-6EAF454F"
+ },
+ "users": [
+  {
+   "id": 1,
+   "email": "legacy-uk@example.test",
+   "name": "Jason Patel",
+   "role": "vendor",
+   "password_hash": "scrypt$16384$8$1$998e0dffa930eb09771f6f1bff07ee5c$7580ce7e9af9dae895cf995714ef6ebcb0e7f4b9c95acc8a7e174d2ab8126e4307da7fd2d51f051107ce0e6a50660356e6f72d40e5db2af0e7d0b214f7c6b45d",
+   "active": 1,
+   "created_at": "2026-12-02T17:46:02.127+00:00",
+   "password_changed_at": "2026-12-02T17:46:02.127+00:00",
+   "must_change_password": 0,
+   "company_name": "Kestrel Facility Services Ltd"
+  },
+  {
+   "id": 2,
+   "email": "legacy-de@example.test",
+   "name": "Tobias Brandl",
+   "role": "vendor",
+   "password_hash": "scrypt$16384$8$1$4dd51f03eb3ab688224233120dce9a9d$c5be6dd86ce0b1d567ab9c1a9c4e100b97fc3be856efe4efd51cc969960170dddff1507bdc9d10ba6ddf9a95d3dee8dae7b455145dda8f36881b2ebe57722a6d",
+   "active": 1,
+   "created_at": "2026-12-02T17:46:02.171+00:00",
+   "password_changed_at": "2026-12-02T17:46:02.171+00:00",
+   "must_change_password": 0,
+   "company_name": "Alpenblick Consulting GmbH"
+  },
+  {
+   "id": 3,
+   "email": "legacy-draft@example.test",
+   "name": "Lena Hoffmann",
+   "role": "vendor",
+   "password_hash": "scrypt$16384$8$1$4848e31e027078d59d655473bd3b5859$b77c84de7d792063787b4c7018a9f8dcf754317364c1452e4b16ff748618cc27e38992971f61f5c5c1ea55f0cbc033b909f2f842a0bcfabdab1732cd8c01e50f",
+   "active": 1,
+   "created_at": "2026-12-02T17:46:02.196+00:00",
+   "password_changed_at": "2026-12-02T17:46:02.196+00:00",
+   "must_change_password": 0,
+   "company_name": "Nordwerk Software GmbH"
+  }
+ ],
+ "runs": [
+  {
+   "id": "R-4409EF73",
+   "created_at": "2026-12-02T17:46:02.198+00:00",
+   "finished_at": "2026-12-02T17:46:02.373+00:00",
+   "status": "pending",
+   "pending_kind": "vendor_action",
+   "vendor_name": "Kestrel Facility Services Ltd",
+   "country": "GB",
+   "source": "form",
+   "parent_id": null,
+   "superseded_by": "R-61875A61",
+   "attempt": 1,
+   "submission": "{\"company\": {\"legal_name\": \"Kestrel Facility Services Ltd\", \"trade_name\": null, \"entity_type\": \"company\", \"country\": \"GB\", \"registration_number\": \"10942271\", \"lei\": null, \"address\": {\"line1\": \"3 Ancoats Works, Pollard Street\", \"city\": \"Manchester\", \"state\": \"Greater Manchester\", \"postal_code\": \"M4 7DS\", \"country\": \"GB\"}, \"website\": \"kestrel-fs.example\"}, \"tax\": {\"tax_id\": \"GB 284 9175 18\", \"pan\": null}, \"bank\": {\"account_holder\": \"Jason Patel\", \"bank_name\": \"Pennine Mutual Bank\", \"bank_country\": \"GB\", \"account_number\": \"71625093\", \"iban\": null, \"ifsc\": null, \"routing_number\": null, \"sort_code\": \"99-21-47\", \"swift\": null}, \"contact\": {\"name\": \"Jason Patel\", \"email\": \"jason@kestrel-fs.example\", \"phone\": \"+44 161 496 0821\"}, \"category\": \"facilities\", \"annual_spend_usd\": 95000.0, \"document_reviews\": {}, \"documents\": {\"tax_certificate\": \"ef9795997d2b\", \"incorporation_certificate\": \"fd2ce8ab4773\", \"bank_letter\": \"30dc5676f037\", \"insurance_certificate\": \"da05120c2567\"}}",
+   "result": "{\"decision\": {\"status\": \"pending\", \"pending_kind\": \"vendor_action\", \"headline\": \"The vendor needs to fix or send 1 thing.\", \"counts\": {\"passed\": 28, \"blockers\": 0, \"fixable\": 1, \"review\": 0, \"warnings\": 0}, \"blockers\": [], \"requests\": [\"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\"], \"review_items\": [], \"warnings\": []}, \"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"companies_house.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}, {\"id\": \"doc_present:insurance_certificate\", \"stage\": \"completeness\", \"title\": \"Liability insurance certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:insurance_certificate\", \"evidence\": {\"filename\": \"public_liability.pdf\"}}, {\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"rules_fallback\"}}, {\"id\": \"doc_type:insurance_certificate\", \"stage\": \"documents\", \"title\": \"Liability insurance certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:insurance_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"company_number_format\", \"stage\": \"formats\", \"title\": \"Company number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_number_format\", \"evidence\": {\"value\": \"10942271\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"UK VAT number format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"GB284917518\"}}, {\"id\": \"bank_format:sort_code\", \"stage\": \"formats\", \"title\": \"Sort code format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:sort_code\", \"evidence\": {\"value\": \"99-21-47\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"71625093\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}, {\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB 284 9175 18\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"KESTREL FACILITY SERVICES LIMITED\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"The account on the form is held by 'Jason Patel', which looks like a private individual, not 'Kestrel Facility Services Ltd'. Paying a company's invoices into a personal account is a classic fraud pattern.\", \"request\": \"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\", \"group\": \"bank_holder\", \"evidence\": {\"holder\": \"Jason Patel\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"The account on the bank letter is held by 'Mr Jason Patel', which looks like a private individual, not 'Kestrel Facility Services Ltd'. Paying a company's invoices into a personal account is a classic fraud pattern.\", \"request\": \"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Mr Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\", \"group\": \"bank_holder\", \"evidence\": {\"holder\": \"Mr Jason Patel\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"name:insurance_certificate\", \"stage\": \"cross_check\", \"title\": \"Insured name matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:insurance_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Kestrel Facility Services Ltd\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Jason Patel\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-10\"}}, {\"id\": \"insurance_expiry\", \"stage\": \"risk\", \"title\": \"Insurance is valid\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"insurance_expiry\", \"evidence\": {\"expiry\": \"2027-03-31\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2017-08-24\"}}], \"message\": {\"to\": \"jason@kestrel-fs.example\", \"subject\": \"Action needed: 1 item to complete your vendor registration\", \"body\": \"Hi Jason Patel,\\n\\nThanks for registering Kestrel Facility Services Ltd. Before we can approve it we need the following:\\n\\n1. We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\\n\\nYou can upload these and correct your details here: http://localhost:8000/portal/runs/R-4409EF73\\nEverything else you sent is fine; you don't need to send it again.\\n\\nProcurement team\"}, \"risk\": {\"chance\": 0.037, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"GB\", \"category\": \"facilities\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}, \"registry\": {\"tax_registry\": \"58c3becd41df24f4307180c9efcdc1a278ac4dc3da5f962bd4650d1e2795f38d\", \"sanctions\": \"8c0322363253d2fd7011c9c3d95ab7f6ef40b73ee0e35ea0470965f5c06903e9\"}, \"duration_ms\": 174}",
+   "risk_chance": 0.037,
+   "risk_band": "low",
+   "owner_user_id": 1
+  },
+  {
+   "id": "R-61875A61",
+   "created_at": "2026-12-02T17:46:02.376+00:00",
+   "finished_at": "2026-12-02T17:46:02.424+00:00",
+   "status": "approved",
+   "pending_kind": null,
+   "vendor_name": "Kestrel Facility Services Ltd",
+   "country": "GB",
+   "source": "resubmission",
+   "parent_id": "R-4409EF73",
+   "superseded_by": null,
+   "attempt": 2,
+   "submission": "{\"company\": {\"legal_name\": \"Kestrel Facility Services Ltd\", \"trade_name\": null, \"entity_type\": \"company\", \"country\": \"GB\", \"registration_number\": \"10942271\", \"lei\": null, \"address\": {\"line1\": \"3 Ancoats Works, Pollard Street\", \"city\": \"Manchester\", \"state\": \"Greater Manchester\", \"postal_code\": \"M4 7DS\", \"country\": \"GB\"}, \"website\": \"kestrel-fs.example\"}, \"tax\": {\"tax_id\": \"GB 284 9175 18\", \"pan\": null}, \"bank\": {\"account_holder\": \"Kestrel Facility Services Ltd\", \"bank_name\": \"Mersey Commercial Bank plc\", \"bank_country\": \"GB\", \"account_number\": \"83310457\", \"iban\": \"GB47 MRCB 9947 8483 3104 57\", \"ifsc\": null, \"routing_number\": null, \"sort_code\": \"99-47-84\", \"swift\": null}, \"contact\": {\"name\": \"Jason Patel\", \"email\": \"jason@kestrel-fs.example\", \"phone\": \"+44 161 496 0821\"}, \"category\": \"facilities\", \"annual_spend_usd\": 95000.0, \"document_reviews\": {}, \"documents\": {\"tax_certificate\": \"ef9795997d2b\", \"incorporation_certificate\": \"fd2ce8ab4773\", \"bank_letter\": \"36022b12b499\", \"insurance_certificate\": \"da05120c2567\"}}",
+   "result": "{\"decision\": {\"status\": \"approved\", \"pending_kind\": null, \"headline\": \"All 31 checks passed.\", \"counts\": {\"passed\": 31, \"blockers\": 0, \"fixable\": 0, \"review\": 0, \"warnings\": 0}, \"blockers\": [], \"requests\": [], \"review_items\": [], \"warnings\": [], \"vendor_id\": \"V-1100\"}, \"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"companies_house.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter_company.pdf\"}}, {\"id\": \"doc_present:insurance_certificate\", \"stage\": \"completeness\", \"title\": \"Liability insurance certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:insurance_certificate\", \"evidence\": {\"filename\": \"public_liability.pdf\"}}, {\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:insurance_certificate\", \"stage\": \"documents\", \"title\": \"Liability insurance certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:insurance_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"company_number_format\", \"stage\": \"formats\", \"title\": \"Company number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_number_format\", \"evidence\": {\"value\": \"10942271\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"UK VAT number format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"GB284917518\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"GB47MRCB99478483310457\"}}, {\"id\": \"bank_format:sort_code\", \"stage\": \"formats\", \"title\": \"Sort code format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:sort_code\", \"evidence\": {\"value\": \"99-47-84\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"83310457\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}, {\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB 284 9175 18\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"KESTREL FACILITY SERVICES LIMITED\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"name:insurance_certificate\", \"stage\": \"cross_check\", \"title\": \"Insured name matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:insurance_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Kestrel Facility Services Ltd\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-24\"}}, {\"id\": \"insurance_expiry\", \"stage\": \"risk\", \"title\": \"Insurance is valid\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"insurance_expiry\", \"evidence\": {\"expiry\": \"2027-03-31\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2017-08-24\"}}], \"message\": {\"to\": \"jason@kestrel-fs.example\", \"subject\": \"You're set up as a vendor (V-1100)\", \"body\": \"Hi Jason Patel,\\n\\nKestrel Facility Services Ltd is now an approved vendor. Your vendor ID is V-1100; please put it on every invoice so we can match and pay it quickly.\\n\\nPayments will go to the bank account you confirmed. If it ever changes, we will verify the change by phone before paying into a new account.\\n\\nProcurement team\"}, \"risk\": {\"chance\": 0.037, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"GB\", \"category\": \"facilities\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}, \"registry\": {\"tax_registry\": \"58c3becd41df24f4307180c9efcdc1a278ac4dc3da5f962bd4650d1e2795f38d\", \"sanctions\": \"8c0322363253d2fd7011c9c3d95ab7f6ef40b73ee0e35ea0470965f5c06903e9\"}, \"duration_ms\": 47}",
+   "risk_chance": 0.037,
+   "risk_band": "low",
+   "owner_user_id": 1
+  },
+  {
+   "id": "R-0BAECF6D",
+   "created_at": "2026-12-02T17:46:02.435+00:00",
+   "finished_at": "2026-12-02T17:46:02.469+00:00",
+   "status": "pending",
+   "pending_kind": "vendor_action",
+   "vendor_name": "Alpenblick Consulting GmbH",
+   "country": "DE",
+   "source": "form",
+   "parent_id": null,
+   "superseded_by": null,
+   "attempt": 1,
+   "submission": "{\"company\": {\"legal_name\": \"Alpenblick Consulting GmbH\", \"trade_name\": null, \"entity_type\": \"company\", \"country\": \"DE\", \"registration_number\": \"HRB 241187\", \"lei\": null, \"address\": {\"line1\": \"Leopoldstraße 112\", \"city\": \"München\", \"state\": \"Bayern\", \"postal_code\": \"80802\", \"country\": \"DE\"}, \"website\": \"alpenblick.example\"}, \"tax\": {\"tax_id\": \"GB331840675\", \"pan\": null}, \"bank\": {\"account_holder\": \"Alpenblick Consulting GmbH\", \"bank_name\": \"Alpenglühen Bank\", \"bank_country\": \"DE\", \"account_number\": null, \"iban\": \"DE98 7009 9083 0015 5308 17\", \"ifsc\": null, \"routing_number\": null, \"sort_code\": null, \"swift\": \"AGLBDEMMXXX\"}, \"contact\": {\"name\": \"Tobias Brandl\", \"email\": \"t.brandl@alpenblick.example\", \"phone\": \"+49 89 3304 7710\"}, \"category\": \"professional_services\", \"annual_spend_usd\": 120000.0, \"document_reviews\": {}, \"documents\": {\"tax_certificate\": \"033e5a0eedf0\", \"incorporation_certificate\": \"be7b0ce47ce0\", \"bank_letter\": \"c527360adb76\"}}",
+   "result": "{\"decision\": {\"status\": \"pending\", \"pending_kind\": \"vendor_action\", \"headline\": \"The vendor needs to fix or send 1 thing.\", \"counts\": {\"passed\": 21, \"blockers\": 0, \"fixable\": 1, \"review\": 2, \"warnings\": 0}, \"blockers\": [], \"requests\": [\"The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\"], \"review_items\": [{\"id\": \"name:tax_certificate\", \"title\": \"Name on tax certificate matches form\", \"reason\": \"The name on the tax certificate ('Alpenblick Consulting Ltd') is close to, but not the same as, 'Alpenblick Consulting GmbH'. A reviewer should confirm it is the same legal entity.\"}, {\"id\": \"tax_registry\", \"title\": \"Tax registry lookup\", \"reason\": \"The registry holds this tax ID under 'Alpenblick Consulting Ltd', close to but not the same as 'Alpenblick Consulting GmbH'.\"}], \"warnings\": []}, \"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"handelsregister.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}, {\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"rules_fallback\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"German VAT ID (USt-IdNr.) format and check digit\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"Vendor says it is registered in Germany, but 'GB331840675' is a valid UK VAT number (United Kingdom), not a German VAT ID (USt-IdNr.).\", \"request\": \"The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\", \"group\": \"tax_id_format\", \"evidence\": {\"detected_country\": \"GB\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"DE98700990830015530817\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}, {\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"The name on the tax certificate ('Alpenblick Consulting Ltd') is close to, but not the same as, 'Alpenblick Consulting GmbH'. A reviewer should confirm it is the same legal entity.\", \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Alpenblick Consulting Ltd\", \"expected\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB331840675\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Alpenblick Consulting GmbH\", \"expected\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"The registry holds this tax ID under 'Alpenblick Consulting Ltd', close to but not the same as 'Alpenblick Consulting GmbH'.\", \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Alpenblick Consulting Ltd\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-05\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2018-02-14\"}}], \"message\": {\"to\": \"t.brandl@alpenblick.example\", \"subject\": \"Action needed: 1 item to complete your vendor registration\", \"body\": \"Hi Tobias Brandl,\\n\\nThanks for registering Alpenblick Consulting GmbH. Before we can approve it we need the following:\\n\\n1. The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\\n\\nYou can upload these and correct your details here: http://localhost:8000/portal/runs/R-0BAECF6D\\nEverything else you sent is fine; you don't need to send it again.\\n\\nProcurement team\"}, \"risk\": {\"chance\": 0.053, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"DE\", \"category\": \"professional_services\", \"entity\": \"company\", \"spend\": \"100-250k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [\"Expected spend $100,000-250,000 a year\"], \"base_rate\": 0.069}, \"registry\": {\"tax_registry\": \"58c3becd41df24f4307180c9efcdc1a278ac4dc3da5f962bd4650d1e2795f38d\", \"sanctions\": \"8c0322363253d2fd7011c9c3d95ab7f6ef40b73ee0e35ea0470965f5c06903e9\"}, \"duration_ms\": 33}",
+   "risk_chance": 0.053,
+   "risk_band": "low",
+   "owner_user_id": 2
+  },
+  {
+   "id": "R-7273AB4F",
+   "created_at": "2026-12-02T17:46:02.471+00:00",
+   "finished_at": "2026-12-02T17:46:02.585+00:00",
+   "status": "pending",
+   "pending_kind": "internal_review",
+   "vendor_name": "Nordwerk Software GmbH",
+   "country": "DE",
+   "source": "form",
+   "parent_id": null,
+   "superseded_by": null,
+   "attempt": 1,
+   "submission": "{\"company\": {\"legal_name\": \"Nordwerk Software GmbH\", \"trade_name\": null, \"entity_type\": \"company\", \"country\": \"DE\", \"registration_number\": \"HRB 168422\", \"lei\": null, \"address\": {\"line1\": \"Stresemannstraße 29\", \"city\": \"Hamburg\", \"state\": \"Hamburg\", \"postal_code\": \"22769\", \"country\": \"DE\"}, \"website\": \"nordwerk.example\"}, \"tax\": {\"tax_id\": \"DE814620937\", \"pan\": null}, \"bank\": {\"account_holder\": \"Nordwerk Software GmbH\", \"bank_name\": \"Elbufer Handelsbank AG\", \"bank_country\": \"DE\", \"account_number\": null, \"iban\": \"DE71 2009 9071 0628 4419 07\", \"ifsc\": null, \"routing_number\": null, \"sort_code\": null, \"swift\": \"ELHBDEHHXXX\"}, \"contact\": {\"name\": \"Lena Hoffmann\", \"email\": \"finanzen@nordwerk.example\", \"phone\": \"+49 40 2286 1140\"}, \"category\": \"software\", \"annual_spend_usd\": 64000.0, \"document_reviews\": {}, \"documents\": {\"tax_certificate\": \"8cba58d7d15f\", \"incorporation_certificate\": \"9de7d3646c0c\", \"bank_letter\": \"bf1006704ae7\"}}",
+   "result": "{\"decision\": {\"status\": \"pending\", \"pending_kind\": \"internal_review\", \"headline\": \"A procurement reviewer must check 1 thing before approval.\", \"counts\": {\"passed\": 20, \"blockers\": 0, \"fixable\": 0, \"review\": 1, \"warnings\": 0}, \"blockers\": [], \"requests\": [], \"review_items\": [{\"id\": \"readable:bank_letter\", \"title\": \"Bank letter or cancelled cheque could be read\", \"reason\": \"'bankbestaetigung_scan.pdf' is a scan we could not read automatically. A reviewer must read it and type in the details.\"}], \"warnings\": []}, \"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"ust_bestaetigung.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"handelsregister_auszug.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bankbestaetigung_scan.pdf\"}}, {\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"readable:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque could be read\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"'bankbestaetigung_scan.pdf' is a scan we could not read automatically. A reviewer must read it and type in the details.\", \"request\": null, \"group\": \"readable:bank_letter\", \"evidence\": {}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"German VAT ID (USt-IdNr.) format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"DE814620937\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"DE71200990710628441907\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}, {\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Nordwerk Software GmbH\", \"expected\": \"Nordwerk Software GmbH\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"DE814620937\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Nordwerk Software GmbH\", \"expected\": \"Nordwerk Software GmbH\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Nordwerk Software GmbH\"}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Nordwerk Software GmbH\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Nordwerk Software GmbH\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Nordwerk Software GmbH\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2021-01-12\"}}], \"message\": {\"to\": \"finanzen@nordwerk.example\", \"subject\": \"We're reviewing your vendor registration\", \"body\": \"Hi Lena Hoffmann,\\n\\nThanks for registering Nordwerk Software GmbH. Your details are complete; our team is checking a few of them and will get back to you within 2 working days. There's nothing you need to do right now.\\n\\nProcurement team\"}, \"risk\": {\"chance\": 0.031, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"DE\", \"category\": \"software\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"yes\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}, \"registry\": {\"tax_registry\": \"58c3becd41df24f4307180c9efcdc1a278ac4dc3da5f962bd4650d1e2795f38d\", \"sanctions\": \"8c0322363253d2fd7011c9c3d95ab7f6ef40b73ee0e35ea0470965f5c06903e9\"}, \"duration_ms\": 113}",
+   "risk_chance": 0.031,
+   "risk_band": "low",
+   "owner_user_id": null
+  },
+  {
+   "id": "R-6EAF454F",
+   "created_at": "2026-12-02T17:46:02.586+00:00",
+   "finished_at": "2026-12-02T17:46:02.621+00:00",
+   "status": "rejected",
+   "pending_kind": null,
+   "vendor_name": "Apex Office Supplies LLC",
+   "country": "US",
+   "source": "form",
+   "parent_id": null,
+   "superseded_by": null,
+   "attempt": 1,
+   "submission": "{\"company\": {\"legal_name\": \"Apex Office Supplies LLC\", \"trade_name\": null, \"entity_type\": \"company\", \"country\": \"US\", \"registration_number\": \"LLC-0918274\", \"lei\": null, \"address\": {\"line1\": \"1180 W Fulton Market, Suite 300\", \"city\": \"Chicago\", \"state\": \"Illinois\", \"postal_code\": \"60607\", \"country\": \"US\"}, \"website\": null}, \"tax\": {\"tax_id\": \"84-2715093\", \"pan\": null}, \"bank\": {\"account_holder\": \"Apex Office Supplies LLC\", \"bank_name\": \"Lakeshore National Bank\", \"bank_country\": \"US\", \"account_number\": \"4471902266\", \"iban\": null, \"ifsc\": null, \"routing_number\": \"071999124\", \"sort_code\": null, \"swift\": null}, \"contact\": {\"name\": \"Dana Whitfield\", \"email\": \"dana@apexofficesupplies.example\", \"phone\": \"+1 312 555 0148\"}, \"category\": \"goods\", \"annual_spend_usd\": 85000.0, \"document_reviews\": {}, \"documents\": {\"tax_certificate\": \"e6c26f579254\", \"incorporation_certificate\": \"bd7e6e0410db\", \"bank_letter\": \"8fcbf8bd8b61\"}}",
+   "result": "{\"decision\": {\"status\": \"rejected\", \"pending_kind\": null, \"headline\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\", \"counts\": {\"passed\": 24, \"blockers\": 1, \"fixable\": 0, \"review\": 0, \"warnings\": 0}, \"blockers\": [{\"id\": \"shared_bank_account\", \"title\": \"Bank account not used by another vendor\", \"reason\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\"}], \"requests\": [], \"review_items\": [], \"warnings\": []}, \"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"w9.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"articles_of_organization.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}, {\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"EIN format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"84-2715093\"}}, {\"id\": \"bank_format:routing_number\", \"stage\": \"formats\", \"title\": \"ABA routing number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:routing_number\", \"evidence\": {\"value\": \"071999124\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"4471902266\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}, {\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Apex Office Supplies LLC\", \"expected\": \"Apex Office Supplies LLC\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"84-2715093\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Apex Office Supplies LLC\", \"expected\": \"Apex Office Supplies LLC\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Apex Office Supplies LLC\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Apex Office Supplies LLC\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Apex Office Supplies LLC\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Apex Office Supplies LLC\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Apex Office Supplies LLC\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"failed\", \"severity\": \"blocker\", \"reason\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\", \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {\"existing\": \"V-1017\"}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-14\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2025-11-20\"}}], \"message\": {\"to\": \"dana@apexofficesupplies.example\", \"subject\": \"Your vendor registration\", \"body\": \"Hi Dana Whitfield,\\n\\nWe couldn't accept the registration for Apex Office Supplies LLC. Please contact the procurement team at procurement@example.test if you have questions.\\n\\nProcurement team\"}, \"risk\": {\"chance\": 0.057, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"US\", \"category\": \"goods\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"6-24m\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"no\"}, \"reasons\": [], \"base_rate\": 0.069}, \"registry\": {\"tax_registry\": \"58c3becd41df24f4307180c9efcdc1a278ac4dc3da5f962bd4650d1e2795f38d\", \"sanctions\": \"8c0322363253d2fd7011c9c3d95ab7f6ef40b73ee0e35ea0470965f5c06903e9\"}, \"duration_ms\": 33}",
+   "risk_chance": 0.057,
+   "risk_band": "low",
+   "owner_user_id": null
+  }
+ ],
+ "events": [
+  {
+   "id": 1,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.199+00:00",
+   "stage": "intake",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 2,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.199+00:00",
+   "stage": "intake",
+   "state": "done",
+   "summary": "Kestrel Facility Services Ltd, United Kingdom, 4 documents",
+   "data": "{\"documents\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\"}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"companies_house.pdf\"}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\"}, {\"type\": \"insurance_certificate\", \"label\": \"Liability insurance certificate\", \"filename\": \"public_liability.pdf\"}]}"
+  },
+  {
+   "id": 3,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.200+00:00",
+   "stage": "completeness",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 4,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.200+00:00",
+   "stage": "completeness",
+   "state": "done",
+   "summary": "5 passed",
+   "data": "{\"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"companies_house.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}, {\"id\": \"doc_present:insurance_certificate\", \"stage\": \"completeness\", \"title\": \"Liability insurance certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:insurance_certificate\", \"evidence\": {\"filename\": \"public_liability.pdf\"}}]}"
+  },
+  {
+   "id": 5,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.200+00:00",
+   "stage": "documents",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 6,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.243+00:00",
+   "stage": "documents",
+   "state": "done",
+   "summary": "3 read locally; 1 read by the label reader. 4 passed",
+   "data": "{\"extractions\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\", \"document_id\": \"ef9795997d2b\", \"detected_type\": \"tax_certificate\", \"fields\": {\"tax_id\": \"GB 284 9175 18\", \"legal_name\": \"Kestrel Facility Services Ltd\", \"address\": \"3 Ancoats Works, Pollard Street, Manchester M4 7DS\", \"issue_date\": \"2017-09-01\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, tax ID check digit, tax ID equals the form, name equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"tax ID check digit\", \"tax ID equals the form\", \"name equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"companies_house.pdf\", \"document_id\": \"fd2ce8ab4773\", \"detected_type\": \"incorporation_certificate\", \"fields\": {\"legal_name\": \"KESTREL FACILITY SERVICES LIMITED\", \"registration_number\": \"10942271\", \"incorporation_date\": \"2017-08-24\", \"jurisdiction\": \"England and Wales\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, name equals the form, registration number equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"name equals the form\", \"registration number equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\", \"document_id\": \"30dc5676f037\", \"detected_type\": \"bank_letter\", \"fields\": {\"account_holder\": \"Mr Jason Patel\", \"bank_name\": \"Pennine Mutual Bank plc\", \"account_number\": \"71625093\", \"sort_code\": \"99-21-47\", \"letter_date\": \"2026-11-10\"}, \"method\": \"rules_fallback\", \"readable\": true, \"notes\": \"LLM switched off: read with the label reader instead.\", \"reader\": \"local\", \"confirmed_by\": [], \"escalated_because\": [\"the account holder read isn't exactly the form's\"], \"cached\": false, \"scan\": null}, {\"type\": \"insurance_certificate\", \"label\": \"Liability insurance certificate\", \"filename\": \"public_liability.pdf\", \"document_id\": \"da05120c2567\", \"detected_type\": \"insurance_certificate\", \"fields\": {\"insured_name\": \"Kestrel Facility Services Ltd\", \"policy_number\": \"PL-77310482\", \"insurer\": \"Northgate Mutual Insurance plc\", \"expiry_date\": \"2027-03-31\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, insured name equals the form, policy is valid.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"insured name equals the form\", \"policy is valid\"], \"escalated_because\": [], \"scan\": null}], \"checks\": [{\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"rules_fallback\"}}, {\"id\": \"doc_type:insurance_certificate\", \"stage\": \"documents\", \"title\": \"Liability insurance certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:insurance_certificate\", \"evidence\": {\"method\": \"local_text\"}}]}"
+  },
+  {
+   "id": 7,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.244+00:00",
+   "stage": "formats",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 8,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.245+00:00",
+   "stage": "formats",
+   "state": "done",
+   "summary": "5 passed",
+   "data": "{\"checks\": [{\"id\": \"company_number_format\", \"stage\": \"formats\", \"title\": \"Company number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_number_format\", \"evidence\": {\"value\": \"10942271\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"UK VAT number format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"GB284917518\"}}, {\"id\": \"bank_format:sort_code\", \"stage\": \"formats\", \"title\": \"Sort code format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:sort_code\", \"evidence\": {\"value\": \"99-21-47\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"71625093\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 9,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.245+00:00",
+   "stage": "cross_check",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 10,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.246+00:00",
+   "stage": "cross_check",
+   "state": "done",
+   "summary": "6 passed, 2 failed",
+   "data": "{\"checks\": [{\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB 284 9175 18\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"KESTREL FACILITY SERVICES LIMITED\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"The account on the form is held by 'Jason Patel', which looks like a private individual, not 'Kestrel Facility Services Ltd'. Paying a company's invoices into a personal account is a classic fraud pattern.\", \"request\": \"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\", \"group\": \"bank_holder\", \"evidence\": {\"holder\": \"Jason Patel\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"The account on the bank letter is held by 'Mr Jason Patel', which looks like a private individual, not 'Kestrel Facility Services Ltd'. Paying a company's invoices into a personal account is a classic fraud pattern.\", \"request\": \"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Mr Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\", \"group\": \"bank_holder\", \"evidence\": {\"holder\": \"Mr Jason Patel\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"name:insurance_certificate\", \"stage\": \"cross_check\", \"title\": \"Insured name matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:insurance_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}]}"
+  },
+  {
+   "id": 11,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.246+00:00",
+   "stage": "risk",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 12,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.371+00:00",
+   "stage": "risk",
+   "state": "done",
+   "summary": "8 passed. Risk score 4% (low)",
+   "data": "{\"checks\": [{\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Kestrel Facility Services Ltd\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Jason Patel\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-10\"}}, {\"id\": \"insurance_expiry\", \"stage\": \"risk\", \"title\": \"Insurance is valid\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"insurance_expiry\", \"evidence\": {\"expiry\": \"2027-03-31\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2017-08-24\"}}], \"risk\": {\"chance\": 0.037, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"GB\", \"category\": \"facilities\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}}"
+  },
+  {
+   "id": 13,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.371+00:00",
+   "stage": "decision",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 14,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.372+00:00",
+   "stage": "decision",
+   "state": "done",
+   "summary": "Waiting on vendor. The vendor needs to fix or send 1 thing.",
+   "data": "{\"status\": \"pending\", \"pending_kind\": \"vendor_action\", \"headline\": \"The vendor needs to fix or send 1 thing.\", \"counts\": {\"passed\": 28, \"blockers\": 0, \"fixable\": 1, \"review\": 0, \"warnings\": 0}, \"blockers\": [], \"requests\": [\"We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\"], \"review_items\": [], \"warnings\": []}"
+  },
+  {
+   "id": 15,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.372+00:00",
+   "stage": "notify",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 16,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.373+00:00",
+   "stage": "notify",
+   "state": "done",
+   "summary": "Email queued to jason@kestrel-fs.example: \"Action needed: 1 item to complete your vendor registration\"",
+   "data": "{\"to\": \"jason@kestrel-fs.example\", \"subject\": \"Action needed: 1 item to complete your vendor registration\", \"body\": \"Hi Jason Patel,\\n\\nThanks for registering Kestrel Facility Services Ltd. Before we can approve it we need the following:\\n\\n1. We can only pay into a bank account held in the name of Kestrel Facility Services Ltd. The account you gave is in the name of Jason Patel. Please give a business account in the company's name, with a bank letter or cancelled cheque that shows it.\\n\\nYou can upload these and correct your details here: http://localhost:8000/portal/runs/R-4409EF73\\nEverything else you sent is fine; you don't need to send it again.\\n\\nProcurement team\"}"
+  },
+  {
+   "id": 17,
+   "run_id": "R-4409EF73",
+   "at": "2026-12-02T17:46:02.375+00:00",
+   "stage": "complete",
+   "state": "done",
+   "summary": "pending",
+   "data": null
+  },
+  {
+   "id": 18,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.377+00:00",
+   "stage": "intake",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 19,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.377+00:00",
+   "stage": "intake",
+   "state": "done",
+   "summary": "Kestrel Facility Services Ltd, United Kingdom, 4 documents",
+   "data": "{\"documents\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\"}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"companies_house.pdf\"}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter_company.pdf\"}, {\"type\": \"insurance_certificate\", \"label\": \"Liability insurance certificate\", \"filename\": \"public_liability.pdf\"}]}"
+  },
+  {
+   "id": 20,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.378+00:00",
+   "stage": "completeness",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 21,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.378+00:00",
+   "stage": "completeness",
+   "state": "done",
+   "summary": "5 passed",
+   "data": "{\"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"companies_house.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter_company.pdf\"}}, {\"id\": \"doc_present:insurance_certificate\", \"stage\": \"completeness\", \"title\": \"Liability insurance certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:insurance_certificate\", \"evidence\": {\"filename\": \"public_liability.pdf\"}}]}"
+  },
+  {
+   "id": 22,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.378+00:00",
+   "stage": "documents",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 23,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.407+00:00",
+   "stage": "documents",
+   "state": "done",
+   "summary": "4 read locally. 4 passed",
+   "data": "{\"extractions\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\", \"document_id\": \"ef9795997d2b\", \"detected_type\": \"tax_certificate\", \"fields\": {\"tax_id\": \"GB 284 9175 18\", \"legal_name\": \"Kestrel Facility Services Ltd\", \"address\": \"3 Ancoats Works, Pollard Street, Manchester M4 7DS\", \"issue_date\": \"2017-09-01\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, tax ID check digit, tax ID equals the form, name equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"tax ID check digit\", \"tax ID equals the form\", \"name equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"companies_house.pdf\", \"document_id\": \"fd2ce8ab4773\", \"detected_type\": \"incorporation_certificate\", \"fields\": {\"legal_name\": \"KESTREL FACILITY SERVICES LIMITED\", \"registration_number\": \"10942271\", \"incorporation_date\": \"2017-08-24\", \"jurisdiction\": \"England and Wales\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, name equals the form, registration number equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"name equals the form\", \"registration number equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter_company.pdf\", \"document_id\": \"36022b12b499\", \"detected_type\": \"bank_letter\", \"fields\": {\"account_holder\": \"Kestrel Facility Services Ltd\", \"bank_name\": \"Mersey Commercial Bank plc\", \"account_number\": \"83310457\", \"iban\": \"GB47 MRCB 9947 8483 3104 57\", \"sort_code\": \"99-47-84\", \"letter_date\": \"2026-11-24\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, account holder equals the form, iban check digits, iban equals the form, account number equals the form, sort code check digits, sort code equals the form, letter is recent.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"account holder equals the form\", \"iban check digits\", \"iban equals the form\", \"account number equals the form\", \"sort code check digits\", \"sort code equals the form\", \"letter is recent\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"insurance_certificate\", \"label\": \"Liability insurance certificate\", \"filename\": \"public_liability.pdf\", \"document_id\": \"da05120c2567\", \"detected_type\": \"insurance_certificate\", \"fields\": {\"insured_name\": \"Kestrel Facility Services Ltd\", \"policy_number\": \"PL-77310482\", \"insurer\": \"Northgate Mutual Insurance plc\", \"expiry_date\": \"2027-03-31\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, insured name equals the form, policy is valid.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"insured name equals the form\", \"policy is valid\"], \"escalated_because\": [], \"scan\": null}], \"checks\": [{\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:insurance_certificate\", \"stage\": \"documents\", \"title\": \"Liability insurance certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:insurance_certificate\", \"evidence\": {\"method\": \"local_text\"}}]}"
+  },
+  {
+   "id": 24,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.408+00:00",
+   "stage": "formats",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 25,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.408+00:00",
+   "stage": "formats",
+   "state": "done",
+   "summary": "6 passed",
+   "data": "{\"checks\": [{\"id\": \"company_number_format\", \"stage\": \"formats\", \"title\": \"Company number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_number_format\", \"evidence\": {\"value\": \"10942271\"}}, {\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"UK VAT number format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"GB284917518\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"GB47MRCB99478483310457\"}}, {\"id\": \"bank_format:sort_code\", \"stage\": \"formats\", \"title\": \"Sort code format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:sort_code\", \"evidence\": {\"value\": \"99-47-84\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"83310457\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 26,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.409+00:00",
+   "stage": "cross_check",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 27,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.409+00:00",
+   "stage": "cross_check",
+   "state": "done",
+   "summary": "8 passed",
+   "data": "{\"checks\": [{\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB 284 9175 18\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"KESTREL FACILITY SERVICES LIMITED\", \"expected\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"name:insurance_certificate\", \"stage\": \"cross_check\", \"title\": \"Insured name matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:insurance_certificate\", \"evidence\": {\"read\": \"Kestrel Facility Services Ltd\", \"expected\": \"Kestrel Facility Services Ltd\"}}]}"
+  },
+  {
+   "id": 28,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.410+00:00",
+   "stage": "risk",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 29,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.423+00:00",
+   "stage": "risk",
+   "state": "done",
+   "summary": "8 passed. Risk score 4% (low)",
+   "data": "{\"checks\": [{\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Kestrel Facility Services Ltd\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-24\"}}, {\"id\": \"insurance_expiry\", \"stage\": \"risk\", \"title\": \"Insurance is valid\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"insurance_expiry\", \"evidence\": {\"expiry\": \"2027-03-31\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2017-08-24\"}}], \"risk\": {\"chance\": 0.037, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"GB\", \"category\": \"facilities\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}}"
+  },
+  {
+   "id": 30,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.423+00:00",
+   "stage": "decision",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 31,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.423+00:00",
+   "stage": "decision",
+   "state": "done",
+   "summary": "Approved. All 31 checks passed.",
+   "data": "{\"status\": \"approved\", \"pending_kind\": null, \"headline\": \"All 31 checks passed.\", \"counts\": {\"passed\": 31, \"blockers\": 0, \"fixable\": 0, \"review\": 0, \"warnings\": 0}, \"blockers\": [], \"requests\": [], \"review_items\": [], \"warnings\": [], \"vendor_id\": \"V-1100\"}"
+  },
+  {
+   "id": 32,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.424+00:00",
+   "stage": "notify",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 33,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.424+00:00",
+   "stage": "notify",
+   "state": "done",
+   "summary": "Email queued to jason@kestrel-fs.example: \"You're set up as a vendor (V-1100)\"",
+   "data": "{\"to\": \"jason@kestrel-fs.example\", \"subject\": \"You're set up as a vendor (V-1100)\", \"body\": \"Hi Jason Patel,\\n\\nKestrel Facility Services Ltd is now an approved vendor. Your vendor ID is V-1100; please put it on every invoice so we can match and pay it quickly.\\n\\nPayments will go to the bank account you confirmed. If it ever changes, we will verify the change by phone before paying into a new account.\\n\\nProcurement team\"}"
+  },
+  {
+   "id": 34,
+   "run_id": "R-61875A61",
+   "at": "2026-12-02T17:46:02.425+00:00",
+   "stage": "complete",
+   "state": "done",
+   "summary": "approved",
+   "data": null
+  },
+  {
+   "id": 35,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.436+00:00",
+   "stage": "intake",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 36,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.436+00:00",
+   "stage": "intake",
+   "state": "done",
+   "summary": "Alpenblick Consulting GmbH, Germany, 3 documents",
+   "data": "{\"documents\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\"}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"handelsregister.pdf\"}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\"}]}"
+  },
+  {
+   "id": 37,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.437+00:00",
+   "stage": "completeness",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 38,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.437+00:00",
+   "stage": "completeness",
+   "state": "done",
+   "summary": "4 passed",
+   "data": "{\"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"vat_certificate.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"handelsregister.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}]}"
+  },
+  {
+   "id": 39,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.437+00:00",
+   "stage": "documents",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 40,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.458+00:00",
+   "stage": "documents",
+   "state": "done",
+   "summary": "1 read by the label reader; 2 read locally. 3 passed",
+   "data": "{\"extractions\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"vat_certificate.pdf\", \"document_id\": \"033e5a0eedf0\", \"detected_type\": \"tax_certificate\", \"fields\": {\"tax_id\": \"GB331840675\", \"legal_name\": \"Alpenblick Consulting Ltd\", \"address\": \"41 Old Street, London EC1V 9HL\", \"issue_date\": \"2022-06-01\"}, \"method\": \"rules_fallback\", \"readable\": true, \"notes\": \"LLM switched off: read with the label reader instead.\", \"reader\": \"local\", \"confirmed_by\": [], \"escalated_because\": [\"the tax ID read has no valid check digit\", \"the name read isn't exactly the form's\"], \"cached\": false, \"scan\": null}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"handelsregister.pdf\", \"document_id\": \"be7b0ce47ce0\", \"detected_type\": \"incorporation_certificate\", \"fields\": {\"legal_name\": \"Alpenblick Consulting GmbH\", \"registration_number\": \"HRB 241187\", \"incorporation_date\": \"2018-02-14\", \"jurisdiction\": \"Amtsgericht München\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, name equals the form, registration number equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"name equals the form\", \"registration number equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\", \"document_id\": \"c527360adb76\", \"detected_type\": \"bank_letter\", \"fields\": {\"account_holder\": \"Alpenblick Consulting GmbH\", \"bank_name\": \"Alpenglühen Bank eG\", \"iban\": \"DE98 7009 9083 0015 5308 17\", \"swift\": \"AGLBDEMMXXX\", \"letter_date\": \"2026-11-05\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, account holder equals the form, iban check digits, iban equals the form, letter is recent.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"account holder equals the form\", \"iban check digits\", \"iban equals the form\", \"letter is recent\"], \"escalated_because\": [], \"scan\": null}], \"checks\": [{\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"rules_fallback\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}]}"
+  },
+  {
+   "id": 41,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.459+00:00",
+   "stage": "formats",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 42,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.459+00:00",
+   "stage": "formats",
+   "state": "done",
+   "summary": "2 passed, 1 failed",
+   "data": "{\"checks\": [{\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"German VAT ID (USt-IdNr.) format and check digit\", \"result\": \"failed\", \"severity\": \"fixable\", \"reason\": \"Vendor says it is registered in Germany, but 'GB331840675' is a valid UK VAT number (United Kingdom), not a German VAT ID (USt-IdNr.).\", \"request\": \"The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\", \"group\": \"tax_id_format\", \"evidence\": {\"detected_country\": \"GB\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"DE98700990830015530817\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 43,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.460+00:00",
+   "stage": "cross_check",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 44,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.460+00:00",
+   "stage": "cross_check",
+   "state": "done",
+   "summary": "6 passed, 1 review",
+   "data": "{\"checks\": [{\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"The name on the tax certificate ('Alpenblick Consulting Ltd') is close to, but not the same as, 'Alpenblick Consulting GmbH'. A reviewer should confirm it is the same legal entity.\", \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Alpenblick Consulting Ltd\", \"expected\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"GB331840675\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Alpenblick Consulting GmbH\", \"expected\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 45,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.461+00:00",
+   "stage": "risk",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 46,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.467+00:00",
+   "stage": "risk",
+   "state": "done",
+   "summary": "6 passed, 1 review. Risk score 5% (low)",
+   "data": "{\"checks\": [{\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"The registry holds this tax ID under 'Alpenblick Consulting Ltd', close to but not the same as 'Alpenblick Consulting GmbH'.\", \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Alpenblick Consulting Ltd\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Alpenblick Consulting GmbH\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-05\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2018-02-14\"}}], \"risk\": {\"chance\": 0.053, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"DE\", \"category\": \"professional_services\", \"entity\": \"company\", \"spend\": \"100-250k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"yes\"}, \"reasons\": [\"Expected spend $100,000-250,000 a year\"], \"base_rate\": 0.069}}"
+  },
+  {
+   "id": 47,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.467+00:00",
+   "stage": "decision",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 48,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.468+00:00",
+   "stage": "decision",
+   "state": "done",
+   "summary": "Waiting on vendor. The vendor needs to fix or send 1 thing.",
+   "data": "{\"status\": \"pending\", \"pending_kind\": \"vendor_action\", \"headline\": \"The vendor needs to fix or send 1 thing.\", \"counts\": {\"passed\": 21, \"blockers\": 0, \"fixable\": 1, \"review\": 2, \"warnings\": 0}, \"blockers\": [], \"requests\": [\"The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\"], \"review_items\": [{\"id\": \"name:tax_certificate\", \"title\": \"Name on tax certificate matches form\", \"reason\": \"The name on the tax certificate ('Alpenblick Consulting Ltd') is close to, but not the same as, 'Alpenblick Consulting GmbH'. A reviewer should confirm it is the same legal entity.\"}, {\"id\": \"tax_registry\", \"title\": \"Tax registry lookup\", \"reason\": \"The registry holds this tax ID under 'Alpenblick Consulting Ltd', close to but not the same as 'Alpenblick Consulting GmbH'.\"}], \"warnings\": []}"
+  },
+  {
+   "id": 49,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.468+00:00",
+   "stage": "notify",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 50,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.469+00:00",
+   "stage": "notify",
+   "state": "done",
+   "summary": "Email queued to t.brandl@alpenblick.example: \"Action needed: 1 item to complete your vendor registration\"",
+   "data": "{\"to\": \"t.brandl@alpenblick.example\", \"subject\": \"Action needed: 1 item to complete your vendor registration\", \"body\": \"Hi Tobias Brandl,\\n\\nThanks for registering Alpenblick Consulting GmbH. Before we can approve it we need the following:\\n\\n1. The tax ID you gave (GB331840675) is a United Kingdom number. As a company registered in Germany, please give your German VAT ID (USt-IdNr.), e.g. DE123456789 (DE + 9 digits). If you are actually registered in United Kingdom, please correct your country.\\n\\nYou can upload these and correct your details here: http://localhost:8000/portal/runs/R-0BAECF6D\\nEverything else you sent is fine; you don't need to send it again.\\n\\nProcurement team\"}"
+  },
+  {
+   "id": 51,
+   "run_id": "R-0BAECF6D",
+   "at": "2026-12-02T17:46:02.470+00:00",
+   "stage": "complete",
+   "state": "done",
+   "summary": "pending",
+   "data": null
+  },
+  {
+   "id": 52,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.472+00:00",
+   "stage": "intake",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 53,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.473+00:00",
+   "stage": "intake",
+   "state": "done",
+   "summary": "Nordwerk Software GmbH, Germany, 3 documents",
+   "data": "{\"documents\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"ust_bestaetigung.pdf\"}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"handelsregister_auszug.pdf\"}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bankbestaetigung_scan.pdf\"}]}"
+  },
+  {
+   "id": 54,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.474+00:00",
+   "stage": "completeness",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 55,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.474+00:00",
+   "stage": "completeness",
+   "state": "done",
+   "summary": "4 passed",
+   "data": "{\"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"ust_bestaetigung.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"handelsregister_auszug.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bankbestaetigung_scan.pdf\"}}]}"
+  },
+  {
+   "id": 56,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.475+00:00",
+   "stage": "documents",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 57,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.571+00:00",
+   "stage": "documents",
+   "state": "done",
+   "summary": "2 read locally; 1 unreadable. 2 passed, 1 review",
+   "data": "{\"extractions\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"ust_bestaetigung.pdf\", \"document_id\": \"8cba58d7d15f\", \"detected_type\": \"tax_certificate\", \"fields\": {\"tax_id\": \"DE814620937\", \"legal_name\": \"Nordwerk Software GmbH\", \"address\": \"Stresemannstraße 29, 22769 Hamburg\", \"issue_date\": \"2021-02-01\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, tax ID check digit, tax ID equals the form, name equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"tax ID check digit\", \"tax ID equals the form\", \"name equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"handelsregister_auszug.pdf\", \"document_id\": \"9de7d3646c0c\", \"detected_type\": \"incorporation_certificate\", \"fields\": {\"legal_name\": \"Nordwerk Software GmbH\", \"registration_number\": \"HRB 168422\", \"incorporation_date\": \"2021-01-12\", \"jurisdiction\": \"Amtsgericht Hamburg\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, name equals the form, registration number equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"name equals the form\", \"registration number equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bankbestaetigung_scan.pdf\", \"document_id\": \"bf1006704ae7\", \"detected_type\": \"unknown\", \"fields\": {}, \"method\": \"none\", \"readable\": false, \"notes\": \"LLM switched off: scanned document with no text layer and no OCR engine could read it.\", \"reader\": \"local\", \"confirmed_by\": [], \"escalated_because\": [\"nothing could be read locally\"], \"cached\": false, \"scan\": {\"features\": {\"sharpness\": 6.8102, \"brightness\": 0.9017, \"contrast\": 0.1694, \"ink_share\": 0.0871, \"skew\": 0.125, \"glare_share\": 0.0023}, \"unreadable_chance\": 0.032, \"problems\": [], \"ela_score\": 1.161, \"edited\": false, \"forgery_status\": \"live\"}}], \"checks\": [{\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"readable:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque could be read\", \"result\": \"review\", \"severity\": \"review\", \"reason\": \"'bankbestaetigung_scan.pdf' is a scan we could not read automatically. A reviewer must read it and type in the details.\", \"request\": null, \"group\": \"readable:bank_letter\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 58,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.572+00:00",
+   "stage": "formats",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 59,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.573+00:00",
+   "stage": "formats",
+   "state": "done",
+   "summary": "3 passed",
+   "data": "{\"checks\": [{\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"German VAT ID (USt-IdNr.) format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"DE814620937\"}}, {\"id\": \"bank_format:iban\", \"stage\": \"formats\", \"title\": \"IBAN format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:iban\", \"evidence\": {\"value\": \"DE71200990710628441907\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 60,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.573+00:00",
+   "stage": "cross_check",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 61,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.573+00:00",
+   "stage": "cross_check",
+   "state": "done",
+   "summary": "5 passed",
+   "data": "{\"checks\": [{\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Nordwerk Software GmbH\", \"expected\": \"Nordwerk Software GmbH\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"DE814620937\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Nordwerk Software GmbH\", \"expected\": \"Nordwerk Software GmbH\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Nordwerk Software GmbH\"}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 62,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.574+00:00",
+   "stage": "risk",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 63,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.582+00:00",
+   "stage": "risk",
+   "state": "done",
+   "summary": "6 passed. Risk score 3% (low)",
+   "data": "{\"checks\": [{\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Nordwerk Software GmbH\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Nordwerk Software GmbH\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Nordwerk Software GmbH\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2021-01-12\"}}], \"risk\": {\"chance\": 0.031, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"DE\", \"category\": \"software\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"2y+\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"yes\", \"website\": \"yes\"}, \"reasons\": [], \"base_rate\": 0.069}}"
+  },
+  {
+   "id": 64,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.583+00:00",
+   "stage": "decision",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 65,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.583+00:00",
+   "stage": "decision",
+   "state": "done",
+   "summary": "Waiting on review. A procurement reviewer must check 1 thing before approval.",
+   "data": "{\"status\": \"pending\", \"pending_kind\": \"internal_review\", \"headline\": \"A procurement reviewer must check 1 thing before approval.\", \"counts\": {\"passed\": 20, \"blockers\": 0, \"fixable\": 0, \"review\": 1, \"warnings\": 0}, \"blockers\": [], \"requests\": [], \"review_items\": [{\"id\": \"readable:bank_letter\", \"title\": \"Bank letter or cancelled cheque could be read\", \"reason\": \"'bankbestaetigung_scan.pdf' is a scan we could not read automatically. A reviewer must read it and type in the details.\"}], \"warnings\": []}"
+  },
+  {
+   "id": 66,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.584+00:00",
+   "stage": "notify",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 67,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.584+00:00",
+   "stage": "notify",
+   "state": "done",
+   "summary": "Email queued to finanzen@nordwerk.example: \"We're reviewing your vendor registration\"",
+   "data": "{\"to\": \"finanzen@nordwerk.example\", \"subject\": \"We're reviewing your vendor registration\", \"body\": \"Hi Lena Hoffmann,\\n\\nThanks for registering Nordwerk Software GmbH. Your details are complete; our team is checking a few of them and will get back to you within 2 working days. There's nothing you need to do right now.\\n\\nProcurement team\"}"
+  },
+  {
+   "id": 68,
+   "run_id": "R-7273AB4F",
+   "at": "2026-12-02T17:46:02.585+00:00",
+   "stage": "complete",
+   "state": "done",
+   "summary": "pending",
+   "data": null
+  },
+  {
+   "id": 69,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.588+00:00",
+   "stage": "intake",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 70,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.588+00:00",
+   "stage": "intake",
+   "state": "done",
+   "summary": "Apex Office Supplies LLC, United States, 3 documents",
+   "data": "{\"documents\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"w9.pdf\"}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"articles_of_organization.pdf\"}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\"}]}"
+  },
+  {
+   "id": 71,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.588+00:00",
+   "stage": "completeness",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 72,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.589+00:00",
+   "stage": "completeness",
+   "state": "done",
+   "summary": "4 passed",
+   "data": "{\"checks\": [{\"id\": \"required_fields\", \"stage\": \"completeness\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"doc_present:tax_certificate\", \"stage\": \"completeness\", \"title\": \"Tax registration certificate attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:tax_certificate\", \"evidence\": {\"filename\": \"w9.pdf\"}}, {\"id\": \"doc_present:incorporation_certificate\", \"stage\": \"completeness\", \"title\": \"Certificate of incorporation attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:incorporation_certificate\", \"evidence\": {\"filename\": \"articles_of_organization.pdf\"}}, {\"id\": \"doc_present:bank_letter\", \"stage\": \"completeness\", \"title\": \"Bank letter or cancelled cheque attached\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_present:bank_letter\", \"evidence\": {\"filename\": \"bank_letter.pdf\"}}]}"
+  },
+  {
+   "id": 73,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.589+00:00",
+   "stage": "documents",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 74,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.609+00:00",
+   "stage": "documents",
+   "state": "done",
+   "summary": "3 read locally. 3 passed",
+   "data": "{\"extractions\": [{\"type\": \"tax_certificate\", \"label\": \"Tax registration certificate\", \"filename\": \"w9.pdf\", \"document_id\": \"e6c26f579254\", \"detected_type\": \"tax_certificate\", \"fields\": {\"tax_id\": \"84-2715093\", \"legal_name\": \"Apex Office Supplies LLC\", \"address\": \"1180 W Fulton Market, Suite 300, Chicago, IL 60607\", \"issue_date\": \"2026-11-14\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, tax ID check digit, tax ID equals the form, name equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"tax ID check digit\", \"tax ID equals the form\", \"name equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"incorporation_certificate\", \"label\": \"Certificate of incorporation\", \"filename\": \"articles_of_organization.pdf\", \"document_id\": \"bd7e6e0410db\", \"detected_type\": \"incorporation_certificate\", \"fields\": {\"legal_name\": \"Apex Office Supplies LLC\", \"registration_number\": \"LLC-0918274\", \"incorporation_date\": \"2025-11-20\", \"jurisdiction\": \"Illinois\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, name equals the form, registration number equals the form.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"name equals the form\", \"registration number equals the form\"], \"escalated_because\": [], \"scan\": null}, {\"type\": \"bank_letter\", \"label\": \"Bank letter or cancelled cheque\", \"filename\": \"bank_letter.pdf\", \"document_id\": \"8fcbf8bd8b61\", \"detected_type\": \"bank_letter\", \"fields\": {\"account_holder\": \"Apex Office Supplies LLC\", \"bank_name\": \"Lakeshore National Bank\", \"account_number\": \"4471902266\", \"routing_number\": \"071999124\", \"letter_date\": \"2026-11-14\"}, \"method\": \"local_text\", \"readable\": true, \"notes\": \"Read from the text layer by the label reader. Used without the LLM: the title says what the document is, every required field is there, account holder equals the form, account number equals the form, routing number check digits, routing number equals the form, letter is recent.\", \"reader\": \"local\", \"cached\": false, \"confirmed_by\": [\"the title says what the document is\", \"every required field is there\", \"account holder equals the form\", \"account number equals the form\", \"routing number check digits\", \"routing number equals the form\", \"letter is recent\"], \"escalated_because\": [], \"scan\": null}], \"checks\": [{\"id\": \"doc_type:tax_certificate\", \"stage\": \"documents\", \"title\": \"Tax registration certificate is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:tax_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:incorporation_certificate\", \"stage\": \"documents\", \"title\": \"Certificate of incorporation is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:incorporation_certificate\", \"evidence\": {\"method\": \"local_text\"}}, {\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"local_text\"}}]}"
+  },
+  {
+   "id": 75,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.610+00:00",
+   "stage": "formats",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 76,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.610+00:00",
+   "stage": "formats",
+   "state": "done",
+   "summary": "4 passed",
+   "data": "{\"checks\": [{\"id\": \"tax_id_format\", \"stage\": \"formats\", \"title\": \"EIN format and check digit\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id_format\", \"evidence\": {\"value\": \"84-2715093\"}}, {\"id\": \"bank_format:routing_number\", \"stage\": \"formats\", \"title\": \"ABA routing number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:routing_number\", \"evidence\": {\"value\": \"071999124\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"formats\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"4471902266\"}}, {\"id\": \"email\", \"stage\": \"formats\", \"title\": \"Contact email\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"email\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 77,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.611+00:00",
+   "stage": "cross_check",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 78,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.611+00:00",
+   "stage": "cross_check",
+   "state": "done",
+   "summary": "7 passed",
+   "data": "{\"checks\": [{\"id\": \"name:tax_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on tax certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:tax_certificate\", \"evidence\": {\"read\": \"Apex Office Supplies LLC\", \"expected\": \"Apex Office Supplies LLC\"}}, {\"id\": \"tax_id:certificate\", \"stage\": \"cross_check\", \"title\": \"Tax ID on certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_id:certificate\", \"evidence\": {\"value\": \"84-2715093\"}}, {\"id\": \"name:incorporation_certificate\", \"stage\": \"cross_check\", \"title\": \"Name on incorporation certificate matches form\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"name:incorporation_certificate\", \"evidence\": {\"read\": \"Apex Office Supplies LLC\", \"expected\": \"Apex Office Supplies LLC\"}}, {\"id\": \"holder:form\", \"stage\": \"cross_check\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Apex Office Supplies LLC\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"cross_check\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Apex Office Supplies LLC\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"cross_check\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_country\", \"stage\": \"cross_check\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}]}"
+  },
+  {
+   "id": 79,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.612+00:00",
+   "stage": "risk",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 80,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.618+00:00",
+   "stage": "risk",
+   "state": "done",
+   "summary": "6 passed, 1 failed. Risk score 6% (low)",
+   "data": "{\"checks\": [{\"id\": \"tax_registry\", \"stage\": \"risk\", \"title\": \"Tax registry lookup\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"tax_registry\", \"evidence\": {\"registry_name\": \"Apex Office Supplies LLC\", \"status\": \"Active\"}}, {\"id\": \"sanctions:vendor\", \"stage\": \"risk\", \"title\": \"Sanctions screening (vendor)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:vendor\", \"evidence\": {\"screened\": \"Apex Office Supplies LLC\"}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"risk\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Apex Office Supplies LLC\"}}, {\"id\": \"duplicate_vendor\", \"stage\": \"risk\", \"title\": \"Not already a vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"duplicate_vendor\", \"evidence\": {}}, {\"id\": \"shared_bank_account\", \"stage\": \"risk\", \"title\": \"Bank account not used by another vendor\", \"result\": \"failed\", \"severity\": \"blocker\", \"reason\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\", \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {\"existing\": \"V-1017\"}}, {\"id\": \"bank_letter_date\", \"stage\": \"risk\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-14\"}}, {\"id\": \"company_age\", \"stage\": \"risk\", \"title\": \"Company track record\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"company_age\", \"evidence\": {\"incorporated\": \"2025-11-20\"}}], \"risk\": {\"chance\": 0.057, \"band\": \"low\", \"model\": \"logistic\", \"fallback\": false, \"facts\": {\"country\": \"US\", \"category\": \"goods\", \"entity\": \"company\", \"spend\": \"25-100k\", \"age\": \"6-24m\", \"email\": \"company\", \"bank_abroad\": \"no\", \"scanned\": \"no\", \"website\": \"no\"}, \"reasons\": [], \"base_rate\": 0.069}}"
+  },
+  {
+   "id": 81,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.619+00:00",
+   "stage": "decision",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 82,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.619+00:00",
+   "stage": "decision",
+   "state": "done",
+   "summary": "Rejected. This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.",
+   "data": "{\"status\": \"rejected\", \"pending_kind\": null, \"headline\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\", \"counts\": {\"passed\": 24, \"blockers\": 1, \"fixable\": 0, \"review\": 0, \"warnings\": 0}, \"blockers\": [{\"id\": \"shared_bank_account\", \"title\": \"Bank account not used by another vendor\", \"reason\": \"This bank account is already on file for a different vendor: V-1017 ('Summit Stationery Inc'). Two unrelated vendors paid into one account is a strong fake-vendor fraud signal. Escalate to the fraud team.\"}], \"requests\": [], \"review_items\": [], \"warnings\": []}"
+  },
+  {
+   "id": 83,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.620+00:00",
+   "stage": "notify",
+   "state": "started",
+   "summary": null,
+   "data": null
+  },
+  {
+   "id": 84,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.620+00:00",
+   "stage": "notify",
+   "state": "done",
+   "summary": "Email queued to dana@apexofficesupplies.example: \"Your vendor registration\"",
+   "data": "{\"to\": \"dana@apexofficesupplies.example\", \"subject\": \"Your vendor registration\", \"body\": \"Hi Dana Whitfield,\\n\\nWe couldn't accept the registration for Apex Office Supplies LLC. Please contact the procurement team at procurement@example.test if you have questions.\\n\\nProcurement team\"}"
+  },
+  {
+   "id": 85,
+   "run_id": "R-6EAF454F",
+   "at": "2026-12-02T17:46:02.621+00:00",
+   "stage": "complete",
+   "state": "done",
+   "summary": "rejected",
+   "data": null
+  }
+ ],
+ "documents": [
+  {
+   "id": "033e5a0eedf0",
+   "run_id": "R-0BAECF6D",
+   "declared_type": "tax_certificate",
+   "filename": "vat_certificate.pdf",
+   "sha256": "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca",
+   "path": "uploads/b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca.pdf"
+  },
+  {
+   "id": "30dc5676f037",
+   "run_id": "R-4409EF73",
+   "declared_type": "bank_letter",
+   "filename": "bank_letter.pdf",
+   "sha256": "280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684",
+   "path": "uploads/280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684.pdf"
+  },
+  {
+   "id": "36022b12b499",
+   "run_id": "R-61875A61",
+   "declared_type": "bank_letter",
+   "filename": "bank_letter_company.pdf",
+   "sha256": "76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff",
+   "path": "uploads/76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff.pdf"
+  },
+  {
+   "id": "8cba58d7d15f",
+   "run_id": "R-7273AB4F",
+   "declared_type": "tax_certificate",
+   "filename": "ust_bestaetigung.pdf",
+   "sha256": "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0",
+   "path": "uploads/b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0.pdf"
+  },
+  {
+   "id": "8fcbf8bd8b61",
+   "run_id": "R-6EAF454F",
+   "declared_type": "bank_letter",
+   "filename": "bank_letter.pdf",
+   "sha256": "2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665",
+   "path": "uploads/2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665.pdf"
+  },
+  {
+   "id": "9de7d3646c0c",
+   "run_id": "R-7273AB4F",
+   "declared_type": "incorporation_certificate",
+   "filename": "handelsregister_auszug.pdf",
+   "sha256": "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d",
+   "path": "uploads/2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d.pdf"
+  },
+  {
+   "id": "bd7e6e0410db",
+   "run_id": "R-6EAF454F",
+   "declared_type": "incorporation_certificate",
+   "filename": "articles_of_organization.pdf",
+   "sha256": "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a",
+   "path": "uploads/49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a.pdf"
+  },
+  {
+   "id": "be7b0ce47ce0",
+   "run_id": "R-0BAECF6D",
+   "declared_type": "incorporation_certificate",
+   "filename": "handelsregister.pdf",
+   "sha256": "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f",
+   "path": "uploads/6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f.pdf"
+  },
+  {
+   "id": "bf1006704ae7",
+   "run_id": "R-7273AB4F",
+   "declared_type": "bank_letter",
+   "filename": "bankbestaetigung_scan.pdf",
+   "sha256": "390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a",
+   "path": "uploads/390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a.pdf"
+  },
+  {
+   "id": "c527360adb76",
+   "run_id": "R-0BAECF6D",
+   "declared_type": "bank_letter",
+   "filename": "bank_letter.pdf",
+   "sha256": "9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601",
+   "path": "uploads/9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601.pdf"
+  },
+  {
+   "id": "da05120c2567",
+   "run_id": "R-4409EF73",
+   "declared_type": "insurance_certificate",
+   "filename": "public_liability.pdf",
+   "sha256": "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec",
+   "path": "uploads/7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec.pdf"
+  },
+  {
+   "id": "e6c26f579254",
+   "run_id": "R-6EAF454F",
+   "declared_type": "tax_certificate",
+   "filename": "w9.pdf",
+   "sha256": "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834",
+   "path": "uploads/e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834.pdf"
+  },
+  {
+   "id": "ef9795997d2b",
+   "run_id": "R-4409EF73",
+   "declared_type": "tax_certificate",
+   "filename": "vat_certificate.pdf",
+   "sha256": "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce",
+   "path": "uploads/13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce.pdf"
+  },
+  {
+   "id": "fd2ce8ab4773",
+   "run_id": "R-4409EF73",
+   "declared_type": "incorporation_certificate",
+   "filename": "companies_house.pdf",
+   "sha256": "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7",
+   "path": "uploads/ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7.pdf"
+  }
+ ],
+ "vendors": [
+  {
+   "id": "V-1100",
+   "legal_name": "Kestrel Facility Services Ltd",
+   "country": "GB",
+   "tax_id": "GB284917518",
+   "bank_key": "IBAN:GB47MRCB99478483310457",
+   "status": "active",
+   "onboarded_at": "2026-12-02T17:46:02.424+00:00",
+   "run_id": "R-61875A61",
+   "bank": null
+  }
+ ],
+ "bank_changes": [
+  {
+   "id": "BC-E3C5512A",
+   "vendor_id": "V-1100",
+   "owner_user_id": 1,
+   "bank": "{\"account_holder\": \"Kestrel Facility Services Ltd\", \"bank_name\": \"Mersey Commercial Bank plc\", \"bank_country\": \"GB\", \"account_number\": \"83310457\", \"sort_code\": \"99-47-84\"}",
+   "document_key": "uploads/76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff.pdf",
+   "checks": "[{\"id\": \"doc_type:bank_letter\", \"stage\": \"documents\", \"title\": \"Bank letter or cancelled cheque is the right document\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"doc_type:bank_letter\", \"evidence\": {\"method\": \"rules_fallback\"}}, {\"id\": \"required_fields\", \"stage\": \"bank_change\", \"title\": \"All required fields filled in\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"required_fields\", \"evidence\": {}}, {\"id\": \"bank_format:sort_code\", \"stage\": \"bank_change\", \"title\": \"Sort code format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:sort_code\", \"evidence\": {\"value\": \"99-47-84\"}}, {\"id\": \"bank_format:account_number\", \"stage\": \"bank_change\", \"title\": \"Account number format\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_format:account_number\", \"evidence\": {\"value\": \"83310457\"}}, {\"id\": \"holder:form\", \"stage\": \"bank_change\", \"title\": \"Account holder on the form is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:form\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"holder:bank_letter\", \"stage\": \"bank_change\", \"title\": \"Account holder on the bank letter is the vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"holder:bank_letter\", \"evidence\": {\"holder\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"bank_letter_details\", \"stage\": \"bank_change\", \"title\": \"Bank details on the form match the bank letter\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_details\", \"evidence\": {}}, {\"id\": \"bank_letter_date\", \"stage\": \"bank_change\", \"title\": \"Bank letter is recent\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_letter_date\", \"evidence\": {\"date\": \"2026-11-24\"}}, {\"id\": \"bank_country\", \"stage\": \"bank_change\", \"title\": \"Bank account is in the vendor's country\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"bank_country\", \"evidence\": {}}, {\"id\": \"sanctions:account_holder\", \"stage\": \"bank_change\", \"title\": \"Sanctions screening (account holder)\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"sanctions:account_holder\", \"evidence\": {\"screened\": \"Kestrel Facility Services Ltd\"}}, {\"id\": \"shared_bank_account\", \"stage\": \"bank_change\", \"title\": \"Bank account not used by another vendor\", \"result\": \"passed\", \"severity\": \"info\", \"reason\": null, \"request\": null, \"group\": \"shared_bank_account\", \"evidence\": {}}]",
+   "status": "awaiting_first",
+   "first_by": null,
+   "first_at": null,
+   "called_vendor": null,
+   "second_by": null,
+   "second_at": null,
+   "rejected_by": null,
+   "note": null,
+   "reject_note": null,
+   "created_at": "2026-12-02T17:46:02.434+00:00"
+  }
+ ],
+ "drafts": [
+  {
+   "user_id": 3,
+   "data": "{\"company\": {\"legal_name\": \"Nordwerk Software GmbH\", \"trade_name\": null, \"entity_type\": null, \"country\": \"GB\", \"registration_number\": null, \"lei\": null, \"address\": {\"line1\": null, \"city\": null, \"state\": null, \"postal_code\": null, \"country\": null}, \"website\": null}, \"tax\": {\"tax_id\": null, \"pan\": null}, \"bank\": {\"account_holder\": \"Nordwerk Software GmbH\", \"bank_name\": null, \"bank_country\": \"GB\", \"account_number\": \"12345678\", \"iban\": null, \"ifsc\": null, \"routing_number\": null, \"sort_code\": \"20-00-00\", \"swift\": null}, \"contact\": {\"name\": null, \"email\": null, \"phone\": null}, \"category\": null, \"annual_spend_usd\": null}",
+   "updated_at": "2026-12-02T17:46:02.623+00:00"
+  }
+ ],
+ "snapshots": {
+  "tax_registry": "tax_id,legal_name,trade_name,status,status_date,country,state\n27AAPCB4821K1ZC,BRIGHTLINE LOGISTICS PRIVATE LIMITED,Brightline Logistics,Active,2019-04-11,IN,Maharashtra\nDE814620937,Nordwerk Software GmbH,,Active,2021-02-01,DE,Hamburg\nGB284917518,Kestrel Facility Services Ltd,,Active,2017-09-01,GB,Greater Manchester\nGB331840675,Alpenblick Consulting Ltd,,Active,2022-06-01,GB,London\nDE293577185,Alpenblick Consulting GmbH,,Active,2018-03-01,DE,Bayern\n27AAMCS7716Q1ZE,SAHYADRI CASTINGS PRIVATE LIMITED,Sahyadri Castings,Active,2016-07-19,IN,Maharashtra\n84-2715093,Apex Office Supplies LLC,,Active,2025-12-01,US,Illinois\n33BQKPI5512M1ZQ,MEERA IYER,Lotus Print Works,Active,2020-01-15,IN,Tamil Nadu\nGB447182049,Copperfield Print & Packaging Ltd,,Active,2015-05-01,GB,West Midlands\n29AAKCK3390R1ZK,KAVERI FRESH FOODS PRIVATE LIMITED,Kaveri Fresh,Active,2021-08-09,IN,Karnataka\n27AABCO2951A1ZV,ORION TOOLING PRIVATE LIMITED,Orion Tooling,Active,2018-01-10,IN,Maharashtra\n29AACCB2681B1ZY,BLUEWAVE ANALYTICS PRIVATE LIMITED,Bluewave Analytics,Active,2019-02-11,IN,Karnataka\n93-9236009,Greenfield Packaging Inc,Greenfield Packaging,Active,2020-03-12,US,Texas\nGB104252715,Meridian Freight Ltd,Meridian Freight,Active,2021-04-13,GB,London\nDE248628072,Cobalt Systems GmbH,Cobalt Systems,Active,2022-05-14,DE,Berlin\n27AAGCH8367F1Z9,HARBOR POINT FOODS PRIVATE LIMITED,Harbor Point Foods,Active,2023-06-15,IN,Maharashtra\n29AAHCS6148G1Z0,SILVERLINE TEXTILES PRIVATE LIMITED,Silverline Textiles,Active,2024-07-16,IN,Karnataka\n27-6983360,Northstar Security Inc,Northstar Security,Active,2018-08-17,US,Texas\nGB671087332,Copperleaf Media Ltd,Copperleaf Media,Active,2019-09-18,GB,London\nDE822178246,Riverstone Paper GmbH,Riverstone Paper,Active,2020-01-10,DE,Berlin\n27AABCV3308A1ZV,VANTAGE PRINTING PRIVATE LIMITED,Vantage Printing,Active,2021-02-11,IN,Maharashtra\n29AACCQ6956B1Z9,QUARTZ ELECTRICALS PRIVATE LIMITED,Quartz Electricals,Active,2022-03-12,IN,Karnataka\n93-9362688,Evergreen Facilities Inc,Evergreen Facilities,Active,2023-04-13,US,Texas\nGB767982166,Pinnacle Couriers Ltd,Pinnacle Couriers,Cancelled,2024-05-14,GB,London\nDE663669023,Saffron Hospitality GmbH,Saffron Hospitality,Active,2018-06-15,DE,Berlin\n27AAGCI4678F1ZA,IRONBRIDGE ENGINEERING PRIVATE LIMITED,Ironbridge Engineering,Active,2019-07-16,IN,Maharashtra\n29AAHCC9572G1Z6,CLEARVIEW GLASS PRIVATE LIMITED,Clearview Glass,Active,2020-08-17,IN,Karnataka\n93-8885968,Tidewater Chemicals Inc,Tidewater Chemicals,Active,2021-09-18,US,Texas\nGB866377085,Brightpath Training Ltd,Brightpath Training,Active,2022-01-10,GB,London\nDE832335236,Granite IT Services GmbH,Granite IT Services,Active,2023-02-11,DE,Berlin\n",
+  "sanctions": "name,list,country,listed_on\nVolkov Maritime Trading LLC,Demo Consolidated Sanctions,AE,2024-03-11\nCrescent Ridge Holdings Ltd,Demo Consolidated Sanctions,CY,2023-08-02\nBaltic Amber Logistics OU,Demo Consolidated Sanctions,EE,2025-01-20\nGolden Delta Commodities FZE,Demo Export Denied Parties,AE,2022-11-30\nNexa Dual-Use Components Co,Demo Export Denied Parties,HK,2025-06-14\nViktor Semyonov,Demo Consolidated Sanctions,RU,2022-04-08\n"
+ }
+}
