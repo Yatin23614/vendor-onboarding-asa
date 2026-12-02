@@ -46,7 +46,7 @@ Adopt the **Liquid Glass structure, not a glass coat of paint**. There are two l
  └────────────────────────────────────────────────────────────┘
    ░░ soft gradient field (gives the glass something to bend) ░░
  ┌ glass rail ┐ ┌──────────── solid content panel ────────────┐
- │ ● Receive  │ │ Kestrel Facility Services        Pending    │
+ │ ● Receive  │ │ Konkan Facility Services         Pending    │
  │ ● Complete │ │ ─────────────────────────────────────────── │
  │ ◉ Read docs│ │  ✓ Tax ID format        passed              │
  │ ○ Formats  │ │  ✕ Bank account holder  vendor must fix     │

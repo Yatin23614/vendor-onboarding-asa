@@ -85,11 +85,9 @@ Both networks are plain Python with no new package. They are trained on small ma
 
 ## Outside checks, drafts and bank changes
 
-**Four outside checks (free, official).** After the documents are read, the app can ask four public services whether an ID is real: EU VIES (VAT numbers), Companies House (UK company numbers), GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has two new optional fields: a UK company number (UK vendors only) and an LEI. Admins see the latest answer of each service in the **Outside checks** table on the Models page.
+**Two outside checks (free, official).** After the documents are read, the app can ask two public services whether an ID is real: GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has one optional field for it: an LEI. Admins see the latest answer of each service in the **Outside checks** table on the Models page.
 
 `VO_VERIFIERS` is `live` (call the real services), `fake` (made-up answers, for demos and tests) or `off`. If you do not set it (or leave it empty), the app chooses: `off` when `VO_LLM=off`, `fake` in demo mode (`VO_DEMO_USERS=1`), and `live` otherwise. A value you set always wins. Docker Compose leaves it empty, so a local demo (`VO_DEMO_USERS=1`) uses `fake`, and a real site (demo mode off, the Compose default) uses `live`. **The built-in samples are never sent to outside services**, in any mode: their IDs are made up, so a real service would not know them. Each outside row of a sample run is skipped with "Sample data — not checked against outside services.", and the nine sample decisions are the same with the checks off, fake or live. Real vendor submissions in `live` mode are checked; a "not found" or "couldn't check" answer sends that run to a person. Tests never call a real service; a separate group does, only if you ask: `cd backend && VO_LIVE_TESTS=1 VO_VERIFIERS=live ../.venv/bin/python -m pytest -m live -q`.
-
-**The Companies House key.** Companies House needs a key. The key is never in the code or in a file in this repo. It is a **network secret** on the environment: the network proxy adds it to each request. It must be saved as an HTTP Basic credential for `api.company-information.service.gov.uk`, with the key as the user name and an empty password. If Companies House shows "couldn't check", re-save the key as HTTP Basic (key as user name, empty password). Until then each UK company number check says "couldn't check", so the run goes to a person and nothing breaks.
 
 **Drafts.** A vendor's half-filled form is saved on the server 2 seconds after they stop typing, so they can leave and come back. A draft holds form values only (no files, at most 32 KB), nothing is kept in the browser, and it is deleted when they send the form, or after 30 days.
 
@@ -175,15 +173,15 @@ Outside Docker: `cd backend && ../.venv/bin/python -m scripts.send_reminders`. A
  Vendor form + PDFs
         │
  1 Receive submission ─ store files, start the audit trail
- 2 Check completeness ─ required fields and documents for this country, business type and risk
+ 2 Check completeness ─ required fields and documents for the business type and risk
  3 Read documents ───── local readers first (text layer + label reader, or OCR for scans);
                          a reading is used only if check digits and the form back it up.
                          Otherwise the LLM reads it (text, or the image of a scan).
                          Scans are also checked as images: readable? edited after scanning?
- 4 Validate formats ─── tax ID and bank codes, with real check digits (GSTIN, PAN, EIN,
-                         UK VAT, German VAT, IBAN, IFSC, ABA routing, sort code)
+ 4 Validate formats ─── GSTIN, PAN, IFSC, account number and LEI, with real check
+                         digits; a PAN, CIN or Udyam number in the GSTIN box is named
  5 Cross-check ──────── form vs certificates vs bank letter: names, tax IDs, account numbers,
-                         PAN inside the GSTIN, GST state vs address, bank country
+                         PAN inside the GSTIN, GST state vs address
  6 Registry and risk ── tax registry status and owner, sanctions list, duplicate vendor,
                          bank account already used by another vendor, document dates;
                          risk score (ranks the review queue, never decides)
@@ -236,22 +234,22 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 
 | Scenario | What looks fine | What the process catches | Result |
 |---|---|---|---|
-| **Kestrel Facility Services** (UK) | Every document is genuine | The account to be paid belongs to "Jason Patel", a person, not the company: the classic invoice-redirection pattern | Pending: asks for a company account. Approved after resubmission |
-| **Alpenblick Consulting** (Germany) | The tax ID is a valid VAT number with a correct check digit | It's a *UK* VAT number (of a UK sister company) and the certificate says "Ltd", not "GmbH" | Pending: explains it's a UK number and asks for the German one. Approved after resubmission |
-| **Sahyadri Components** (India) | GSTIN valid, check digit right, certificate shows the vendor's own name | The PAN inside the GSTIN isn't the vendor's PAN, and the tax registry says the GSTIN belongs to "Sahyadri Castings". The certificate was edited | Rejected |
-| **Apex Office Supplies** (US) | All documents consistent | The bank account already belongs to an existing vendor, Summit Stationery (V-1017): a fake-vendor signal | Rejected, vendor not told why |
+| **Konkan Facility Services** | Every document is genuine | The account to be paid belongs to "Rajesh Patil", a person, not the company: the classic invoice-redirection pattern | Pending: asks for a company account. Approved after resubmission |
+| **Yamuna Advisory** | The number in the GSTIN box is a valid PAN with the right shape | It's the company's *PAN*, not its GSTIN; the GST certificate shows the real GSTIN | Pending: explains it's the PAN and where to find the GSTIN. Approved after resubmission |
+| **Sahyadri Components** | GSTIN valid, check digit right, certificate shows the vendor's own name | The PAN inside the GSTIN isn't the vendor's PAN, and the tax registry says the GSTIN belongs to "Sahyadri Castings". The certificate was edited | Rejected |
+| **Vindhya Office Supplies** | All documents consistent | The bank account already belongs to an existing vendor, Summit Stationery (V-1017): a fake-vendor signal | Rejected, vendor not told why |
 
 Two more that the learned image checks handle:
 
 | Scenario | What looks fine | What the process catches | Result |
 |---|---|---|---|
-| **Copperfield Print & Packaging** (UK) | Everything: form, bank letter and registry all agree | The scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis finds the pasted-in number and outlines it for the reviewer | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
-| **Kaveri Fresh Foods** (India) | A cheque was attached | It's a dark, blurry phone photo. The LLM "read" an invented company and IBAN from it; the scan-quality model sets those aside and asks for a clearer copy | Pending: asks for a clear copy. Approved after resubmission |
+| **Coromandel Print & Packaging** | Everything: form, bank letter and registry all agree | The scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis finds the pasted-in number and outlines it for the reviewer | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
+| **Kaveri Fresh Foods** | A cheque was attached | It's a dark, blurry phone photo. The LLM "read" an invented company and IBAN from it; the scan-quality model sets those aside and asks for a clearer copy | Pending: asks for a clear copy. Approved after resubmission |
 
 Also prepared:
 
 - **Lotus Print Works**, a sole proprietor: the "bank proof" is actually an invoice. Paying into the owner's own name is allowed for a sole proprietor, so that passes. Approved after resubmission.
-- **Nordwerk Software**: the bank letter is a tilted, grainy scan with no text. Read from the image by the LLM, or by Tesseract OCR if the LLM is off.
+- **Nilgiri Software Solutions**: the bank letter is a tilted, grainy scan with no text. Read from the image by the LLM, or by Tesseract OCR if the LLM is off.
 - **Brightline Logistics**: the clean happy path, including the "Pvt. Ltd." vs "PRIVATE LIMITED" spelling and the insurance that logistics vendors must have.
 
 ## The learned parts
@@ -262,12 +260,12 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 |---|---|---|
 | **Local reading first** (rules: check digits, form, title, scan quality) | Decides whether a local reading can be used or the LLM must read the document | 9 of 9 scenarios identical to LLM-first; 90% of documents read without the LLM |
 | **Scan quality** (logistic regression on sharpness, brightness, contrast, ink, tilt, glare) | Chance a scan is unreadable. If it is, anything read from the image is set aside and the vendor is asked for a clearer copy | 100% right on held-out documents (synthetic spoilage, so an easy test) |
-| **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 95% of edits, 0% genuine scans flagged |
-| **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Read the tilted German scan at 94% confidence |
+| **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 90% of edits, 0% genuine scans flagged |
+| **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Reads the tilted Nilgiri bank letter scan |
 | **Names across scripts** (transliteration + Jaro-Winkler) | "मीरा अय्यर" vs "Meera Iyer": sends possible matches to a reviewer, never passes them alone | F1 0.96 on 89 labelled pairs |
-| **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.69 on later months; its riskiest tenth has 3.7x the average problem rate |
+| **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.71 on later months; its riskiest tenth has 2.6x the average problem rate |
 | **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 90.0% right and macro-F1 0.898 on 80 questions written separately |
-| **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.403 (bar 0.85) |
+| **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.892 (bar 0.85), but it trails a plain logistic regression on the GSTIN step (0.928), so it stays in shadow |
 | **Follow-up timing** (90th percentile) | When to chase a vendor (9 days) or a review (2 days) | Learned from 968 replies and 352 reviews |
 
 Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
@@ -275,23 +273,23 @@ Plus the pieces that keep models honest: shadow runs (the challenger scores ever
 Two things testing taught me:
 
 - **The LLM invents values from unreadable images.** From the blurred cheque, Gemini returned a company name and an IBAN that aren't there. That's why the scan-quality model can veto what was read from an image.
-- **A small AUC win isn't a win.** LightGBM scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (a bank account abroad). It now goes live only if it wins in 90% of bootstrap resamples. It won 83%, so the simpler model is live and LightGBM stays in shadow.
+- **A small AUC win isn't a win.** LightGBM once scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (then a bank account abroad, which India-only input no longer has). It now goes live only if it wins in 90% of bootstrap resamples. Today it scores 0.61 vs 0.71 and wins none, so the simpler model is live and LightGBM stays in shadow.
 
 The risk history (3,000 past onboardings) is synthetic, with a known pattern planted in it; a test checks the model finds the strongest one. The forgery check is tested on synthetic edits only, not real forgeries. In Udyam Digital, the page-wide version of this check couldn't separate edited photos from genuine ones; comparing blocks of the same page is what made it work here.
 
 ## Assumptions
 
-- Vendors register in one of four countries: India, United States, United Kingdom, Germany. Each has its own tax ID and bank code rules.
+- Vendors are registered in India only (ADR-0009): GSTIN, PAN, an Indian bank account and IFSC. Older UK, German and US records from before that change still open; a run waiting for a reviewer can still be decided, but none can be corrected or get a bank change.
 - Insurance is required for logistics and on-site (facilities) vendors, or above $250,000 a year.
 - A bank letter must be under 12 months old.
 - A company younger than 6 months with more than $100,000 a year of expected spend goes to review.
-- The tax registry, sanctions list and vendor master are CSV stand-ins for the real systems (GST portal, VIES, OFAC and others, the ERP).
+- The tax registry, sanctions list and vendor master are CSV stand-ins for the real systems (GST portal, OFAC and others, the ERP).
 - "Sending" an email means putting it in an outbox table; the content is final, delivery is out of scope.
 - Reviewers are trusted users; there is no login in this prototype.
 
 ## What I'd build next
 
-- A real GST portal look-up (VIES, Companies House, GLEIF and IFSC are in), IRS TIN matching and a real sanctions feed.
+- A real GST portal look-up (GLEIF and IFSC are in) and a real sanctions feed.
 - An upload page for a renewed insurance certificate (today the vendor emails it).
 - Penny-drop bank verification: send a small payment and check the name the bank returns.
 - A vendor-facing upload page behind the link in the email.
@@ -319,7 +317,7 @@ backend/
     analytics.py  Parquet export and DuckDB history
     confirm.py    when a local reading can be trusted without the LLM
     portal.py     the vendor portal API (own submissions only);  doccheck.py  the live document check (advice only)
-    verify/       the four outside checks (VIES, Companies House, GLEIF, IFSC): facts only
+    verify/       the two outside checks (GLEIF, IFSC): facts only
     drafts.py     saved drafts;  bank_changes.py  two-person bank changes;  reminders.py  expiry reminders
     pet/          Pip: router, spotter, BM25 help search, answer and guards
     main.py       the API, and serves the built frontend
