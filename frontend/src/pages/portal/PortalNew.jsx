@@ -252,7 +252,7 @@ export default function PortalNew() {
                 ...(k === 'legal_name' && prefill && form.legal_name === prefill
                   ? { hint: 'Filled in from your account. Change it if your legal name is different.' } : {}) })} />}
             {step === 'tax' && <TaxFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
-            {step === 'bank' && <BankFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
+            {step === 'bank' && <BankFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} lookupIfsc={api.portalIfsc} />}
             {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
             {step === 'documents' && (
               <>

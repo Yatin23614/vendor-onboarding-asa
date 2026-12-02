@@ -157,3 +157,31 @@ def test_pips_hint_is_announced_once_on_phones_while_the_chat_is_open():
     pet = (SRC / "pet" / "Pet.jsx").read_text()
     assert '!open && <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>' in pet
     assert '{narrow && say && <li className="pet-say">{say}</li>}' in pet
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_interface_account_length_table_and_hint_match_the_server(monkeypatch):
+    """formats.js has the same BANK_ACCOUNT_LENGTHS as ids.py, and with the same table its hint appears exactly
+    when checks makes the account-length review row (a hint, never a block)."""
+    from app import checks, ids
+
+    script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{BANK_ACCOUNT_LENGTHS}}) => "
+              "console.log(JSON.stringify(BANK_ACCOUNT_LENGTHS)))")
+    table = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                                      timeout=30, check=True).stdout)
+    assert {k: sorted(v) for k, v in table.items()} == {k: sorted(v) for k, v in ids.BANK_ACCOUNT_LENGTHS.items()}
+
+    test_table = {"SFHB": [14], "DKHB": [11, 15]}
+    monkeypatch.setattr(ids, "BANK_ACCOUNT_LENGTHS", {k: frozenset(v) for k, v in test_table.items()})
+    cases = [(i, a) for i in ("SFHB0000456", "sfhb0000456", "DKHB0004271", "ASCB0002214", "SFHB000045", "")
+             for a in ("50200099887766", "502000998877", "912020045518273", "12345678901", "12345678", "abc", "")]
+    rows = []
+    for ifsc, account in cases:
+        c = checks.Checks("formats")
+        checks._check_bank_formats(c, {"bank": {"ifsc": ifsc, "account_number": account}})
+        rows.append(any(r["id"] == "bank_format:account_length" and r["result"] == "review" for r in c.items))
+    script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{accountLengthHint}}) => console.log(JSON.stringify("
+              f"{json.dumps(cases)}.map(([i, a]) => !!accountLengthHint(i, a, {json.dumps(test_table)})))))")
+    out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                                    timeout=30, check=True).stdout)
+    assert out == rows and any(rows)

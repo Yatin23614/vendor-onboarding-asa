@@ -9,6 +9,9 @@ const clean = (raw) => (raw || '').toString().replace(/[\s\-./]/g, '').toUpperCa
 const PAN_HOLDER = 'CPFHATBLJG'
 const GST_STATE_CODES = new Set([...Array.from({ length: 38 }, (_, i) => String(i + 1).padStart(2, '0')), '97', '99'])
 const ACCOUNT_DIGITS = [9, 18] // Indian bank account numbers (ids.ACCOUNT_DIGITS)
+// Exact account-number lengths by the first four letters of the IFSC (ids.BANK_ACCOUNT_LENGTHS, kept in step by
+// tests/test_frontend_rules.py). Empty until each entry has a public source; see ids.py.
+export const BANK_ACCOUNT_LENGTHS = {}
 
 // A long number written in base-36 digits, mod 97, without BigInt rounding trouble.
 function mod97(text) {
@@ -106,6 +109,17 @@ export function formatProblem(key, value) {
   if (key === 'email') return raw.includes('@') ? null : 'Please give a valid contact email.'
   if (key === 'phone') return phoneOk(raw) ? null : 'Please check the phone number. It should have 7 to 15 digits (spaces and + - ( ) . are fine).'
   return null
+}
+
+// A gentle hint, never a block: a well-formed account number whose length its bank doesn't use (the server sends
+// it to a reviewer, it never asks the vendor). Null when the bank isn't in the table.
+export function accountLengthHint(ifsc, account, table = BANK_ACCOUNT_LENGTHS) {
+  const code = clean(ifsc)
+  const digits = clean(account)
+  if (VALIDATORS.ifsc(code) || VALIDATORS.account_number(digits)) return null
+  const lengths = table[code.slice(0, 4)]
+  if (!lengths || lengths.includes(digits.length)) return null
+  return `Account numbers at this bank usually have ${lengths.join(' or ')} digits. Please check it; you can still send it.`
 }
 
 // The keys of a step whose format is checked.

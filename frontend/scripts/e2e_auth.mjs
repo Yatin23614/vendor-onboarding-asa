@@ -111,6 +111,8 @@ check('made a run to look at', !!runId)
     externalRow?.result === 'skipped' && externalRow?.reason === 'Sample data — not checked against outside services.', JSON.stringify(externalRow))
   allow(403, /^\/api\/verifiers$/)
   check('the verifiers route is closed to a viewer', (await context.request.get(`${BASE}/api/verifiers`)).status() === 403)
+  check('the IFSC lookup is closed to a viewer', (await context.request.get(`${BASE}/api/ifsc/SFHB0000456`)).status() === 403
+    && (await context.request.get(`${BASE}/api/portal/ifsc/SFHB0000456`)).status() === 403)
 
   const nav = page.getByRole('navigation', { name: 'Main' }).first()
   check('viewer has no New submission', (await page.getByRole('link', { name: 'New submission' }).count()) === 0)
@@ -170,6 +172,20 @@ check('made a run to look at', !!runId)
   await page.goto(`${BASE}/new`)
   await page.getByRole('heading', { name: 'New submission' }).waitFor()
   check('reviewer opens /new', true)
+  // IFSC auto-fill on the staff form (ADR-0010; VO_VERIFIERS=fake names the sample banks)
+  {
+    const own = page.locator('details.own')
+    if (!(await own.evaluate((d) => d.open))) await own.locator('summary').click()
+    await page.getByLabel(L('IFSC code')).fill('SFHB0000456')
+    await page.locator('#ifsc-status', { hasText: 'Bank found' }).waitFor({ timeout: 5000 })
+    const auto = page.getByLabel('Bank name (from the IFSC code)')
+    check('the staff form fills the bank name from the IFSC', (await auto.inputValue()) === 'Saffron Harbour Bank'
+      && (await auto.getAttribute('readonly')) !== null && (await auto.getAttribute('name')) === 'bank_name')
+    await page.getByLabel(L('IFSC code')).fill('SFHB0001000')
+    await page.locator('#ifsc-status', { hasText: "We couldn't find this IFSC code" }).waitFor({ timeout: 5000 })
+    check('a code the directory lacks gives back a typed bank name', (await page.getByLabel(L('Bank name')).count()) === 1)
+    check('the vendor route is closed to staff', (await context.request.get(`${BASE}/api/portal/ifsc/SFHB0000456`)).status() === 403)
+  }
   await context.close()
 }
 {
@@ -560,6 +576,40 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('Back keeps what was typed', (await page.getByLabel(L('GSTIN')).inputValue()) === happy.tax.tax_id)
   await page.getByRole('button', { name: 'Next' }).click()
   await fillStep(happy, 'bank')
+  // IFSC auto-fill (ADR-0010): the bank and branch come from the code; unknown or not found lets them type it
+  {
+    const status = page.locator('#ifsc-status')
+    await status.filter({ hasText: 'Bank found: Saffron Harbour Bank' }).waitFor({ timeout: 5000 })
+    const auto = page.getByLabel('Bank name (from the IFSC code)')
+    check('the bank name is filled from the IFSC, read-only', (await auto.inputValue()) === happy.bank.bank_name
+      && (await auto.getAttribute('readonly')) !== null)
+    check('the IFSC box points at the live line', ((await page.getByLabel(L('IFSC code')).getAttribute('aria-describedby')) || '').includes('ifsc-status')
+      && (await status.getAttribute('aria-live')) === 'polite')
+    check('the bank name has no star', (await page.getByLabel('Bank name (from the IFSC code)').getAttribute('aria-required')) === null)
+    for (const [w, scheme] of [[380, 'light'], [380, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      await page.emulateMedia({ colorScheme: scheme })
+      if (w === 380) check(`no horizontal scroll at 380px on the bank step (${scheme})`, (await overflow(page)) <= 0, String(await overflow(page)))
+      if (process.env.STEP2_SHOTS) await page.screenshot({ path: `${process.env.STEP2_SHOTS}/bank-step-found-${w}-${scheme}.png`, fullPage: true })
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.getByLabel(L('IFSC code')).fill('DOWN0000001')
+    await status.filter({ hasText: "couldn't check this IFSC code just now" }).waitFor({ timeout: 5000 })
+    const typed = page.getByLabel(L('Bank name'))
+    check('an unknown lookup brings back the bank name box, emptied', (await typed.count()) === 1 && (await typed.inputValue()) === '')
+    await typed.fill('Saffron Harbour Bank Ltd')
+    for (const w of [380, 1280]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      if (process.env.STEP2_SHOTS) await page.screenshot({ path: `${process.env.STEP2_SHOTS}/bank-step-unknown-${w}-light.png`, fullPage: true })
+    }
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.getByLabel(L('IFSC code')).fill('SFHB0001000')
+    await status.filter({ hasText: "We couldn't find this IFSC code. Check it and try again." }).waitFor({ timeout: 5000 })
+    check('a typed bank name is kept when the code is not found', (await typed.inputValue()) === 'Saffron Harbour Bank Ltd')
+    await page.getByLabel(L('IFSC code')).fill(happy.bank.ifsc)
+    await status.filter({ hasText: 'Bank found' }).waitFor({ timeout: 5000 })
+  }
   await page.getByRole('button', { name: 'Next' }).click()
   await fillStep(happy, 'contact')
   await page.getByRole('button', { name: 'Next' }).click()
@@ -771,6 +821,8 @@ async function clearOfPip(page, selectors, which = 'all') {
     await page.getByLabel(L('Bank name')).fill(NEW_BANK.bank_name)
     await page.getByLabel(L('Account number')).fill(NEW_BANK.account_number)
     await page.getByLabel(L('IFSC code')).fill(NEW_BANK.ifsc)
+    await page.locator('#ifsc-status', { hasText: 'Bank found: Saffron Harbour Bank' }).waitFor({ timeout: 5000 })
+    check('the bank change form fills the bank from the IFSC', (await page.getByLabel('Bank name (from the IFSC code)').inputValue()) === NEW_BANK.bank_name)
     await page.getByLabel(L('Bank letter (PDF)')).setInputFiles(letterPdf)
     await page.getByRole('button', { name: 'Send the request' }).click()
     await page.getByRole('heading', { name: 'Your request' }).waitFor()
