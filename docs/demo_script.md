@@ -27,17 +27,17 @@ New submission, Run on Brightline. While it runs, walk down the stages.
 - Cross-check: "The form says 'Pvt. Ltd.', the certificate says 'PRIVATE LIMITED'. Same company, so it passes. Rules, not the LLM, made that call."
 - Verdict: Approved, vendor ID created, welcome email.
 
-## 1:20 Edge case: Kestrel, personal bank account (70 s)
+## 1:20 Edge case: Konkan, personal bank account (70 s)
 
-Run Kestrel. Open Read documents: the bank letter says **Asked the LLM** because the holder didn't match the form. "Before any check fails on something a local reader saw, the LLM reads it again, so a misread can't block a vendor." Then: "Every document is genuine. But the account belongs to Jason Patel, a person. That's how invoice-redirection fraud works." Open the email: one clear request, even though two checks found it. Click **Send the vendor's corrections**: attempt 2, only the bank letter changed, approved. Point at the attempt history.
+Run Konkan Facility Services. Open Read documents: the bank letter says **Asked the LLM** because the holder didn't match the form. "Before any check fails on something a local reader saw, the LLM reads it again, so a misread can't block a vendor." Then: "Every document is genuine. But the account belongs to Rajesh Patil, a person. That's how invoice-redirection fraud works." Open the email: one clear request, even though two checks found it. Click **Send the vendor's corrections**: attempt 2, only the bank letter changed, approved. Point at the attempt history.
 
 ## 2:30 Edge case: Sahyadri, borrowed GSTIN (60 s)
 
 Run Sahyadri. "This one looks perfect. Valid GSTIN, right check digit, the certificate has their name." Open Cross-check: the PAN inside the GSTIN is someone else's. Open Registry: the GSTIN belongs to Sahyadri Castings. Rejected. Open the email: "We don't tell them which check caught them."
 
-## 3:30 Edge case: Apex, shared bank account (30 s)
+## 3:30 Edge case: Vindhya, shared bank account (30 s)
 
-Run Apex. "Brand-new LLC, consistent documents, but its bank account already belongs to an existing vendor. Rejected and escalated."
+Run Vindhya Office Supplies. "Consistent documents, but its bank account already belongs to an existing vendor. Rejected and escalated."
 
 ## 4:00 Dashboard and judgement (45 s)
 
@@ -45,13 +45,13 @@ Back to the dashboard: status mix, history, most common problems. "Things the ve
 
 ## Backup runs for the live interview
 
-- Copperfield: everything matches because the bank letter was edited to match. Open Read documents: the pasted account number is outlined. "The models never decide; this one asks a person to call the bank."
+- Coromandel: everything matches because the bank letter was edited to match. Open Read documents: the pasted account number is outlined. "The models never decide; this one asks a person to call the bank."
 - Kaveri: the blurry cheque photo. Open Read documents: the values the LLM invented are struck through. "The LLM made up a company and an IBAN; the scan-quality model refused to trust them."
 - Dashboard, Riskiest: the risk score orders the queue; open the Models page to show each model's card, shadow challenger and drift. The first card is **Local reading first**: 9 of 9 scenarios identical, 36 of 40 documents read without the LLM, and why the LLM was asked for the other four.
 
-- Alpenblick: German company with a UK VAT number (valid format, wrong country). Then send corrections.
+- Yamuna Advisory: the PAN typed in the GSTIN box. The format row names it as a PAN and says where the GSTIN is. Then send corrections.
 - Lotus Print Works: an invoice uploaded as bank proof.
-- Nordwerk: a tilted scanned bank letter, read locally by Tesseract OCR. The card shows the OCR confidence that let it skip the LLM.
+- Nilgiri: a tilted scanned bank letter, read locally by Tesseract OCR. The card shows the OCR confidence that let it skip the LLM.
 - Run Brightline a second time: caught as a duplicate of the vendor just approved.
 - Fill in the form yourself with fields left blank: it lists what's missing.
 
@@ -63,13 +63,13 @@ Show this after the staff story, in a private window so the staff session stays 
 2. Start **Add your company** and fill in Company, then Tax. Leave a tax ID with a typo. Point at **Pip**: it warns before sending. "Pip only advises. The rules decide after sending."
 3. Ask Pip a question, for example "What is a GSTIN?" The answer is short and names its help section as a source chip. Then ask "Why did my check fail?" and show the refusal: Pip never explains how checks work.
 4. Finish the form, upload the documents, and **Send**. Open the status page: "Received", then "Being checked", then an answer in plain words.
-5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (90.0% on 80 separate questions), and open the Models page as staff to show its card, and the problem spotter's **shadow** card with its honest bad score.
+5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (90.0% on 80 separate questions), and open the Models page as staff to show its card, and the problem spotter's **shadow** card: good scores, but a plain logistic regression still beats it on the GSTIN step, so it is not used.
 
 ## Outside checks, drafts and bank changes (about 90 s, optional)
 
 Start the server with `VO_VERIFIERS=fake` so the answers are the same every time.
 
-1. Open a run and show the **Outside checks** rows: "These ask free official services, like VIES and GLEIF, if an ID is real. A service only reports a fact. If it can't answer, the row says 'couldn't check' and a person looks. It never rejects anyone." Then open the Models page as admin and show the **Outside checks** table.
+1. Open a run and show the **Outside checks** rows: "These ask free official services, GLEIF for an LEI and the IFSC directory for a bank branch, if an ID is real. A service only reports a fact. If it can't answer, the row says 'couldn't check' and a person looks. It never rejects anyone." Then open the Models page as admin and show the **Outside checks** table.
 2. As the vendor, start **Add your company**, type a few fields, wait 2 seconds and reload. The form comes back. "Saved on the server, no files, deleted when you send or after 30 days."
 3. As the vendor, open **Change bank details** and send a new account with a bank letter.
 4. As a reviewer, open the request: the account shows only its last 4 characters. Tick **I called the vendor**, approve. "The old bank is still in use."

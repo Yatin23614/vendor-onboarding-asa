@@ -42,7 +42,7 @@ document ─► 1 text layer + label reader  (text PDFs, ~ms, free)     │
 
 | Field kind | Confirmed when |
 |---|---|
-| Tax ID, IBAN, IFSC, routing, sort code | Passes its check digit **and** equals the form value |
+| Tax ID (GSTIN), IFSC | Passes its check digit or format **and** equals the form value (IBAN, routing and sort code were removed by ADR-0009) |
 | Company / holder name | `names.compare` says "same" with the form (exact after normalising, not "almost") |
 | Account number, dates | Equals the form value / parses as a valid date |
 | Document type | Title keywords give one clear type, matching what was declared |

@@ -1,6 +1,6 @@
 # ADR-0007: Real-data checks, drafts, two-person bank changes and expiry reminders
 
-**Status:** Accepted (built 2026-12-01)
+**Status:** Accepted (built 2026-12-01). Changed by [ADR-0009](0009-india-only.md): EU VIES and Companies House were removed with the other countries; GLEIF and the IFSC directory remain, and no key is needed.
 **Date:** 2026-12-01
 **Deciders:** Yatin (owner)
 
