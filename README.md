@@ -77,7 +77,7 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 
 **How Pip works, in plain words.**
 
-- **Question router (a small neural network, live).** It reads a question, in English, Hindi in Latin letters, or a mix, and guesses which help page it is about. Off-topic chat, other companies, "why did my check fail" and tricks are filed under "other" and refused. On 80 questions written separately it is right 90.0% of the time (macro-F1 0.898).
+- **Question router (a small neural network, live).** It reads a question, in English, Hindi in Latin letters, or a mix, and guesses which help page it is about. Off-topic chat, other companies, "why did my check fail" and tricks are filed under "other" and refused. On 80 questions kept apart from training it is right 85.0% of the time (macro-F1 0.847), just at its bar of 85%. Since ADR-0009 its data has no questions about foreign tax IDs or bank codes; 10 India tax and bank questions replaced the foreign ones in the test set.
 - **Problem spotter (a small neural network, shadow).** It guesses from one step of the form whether that step will need a correction. It did not clear its bar on forms from sample vendors it had never seen (its worst step scored AUC 0.403, below a simple baseline), so it is **not used**. Pip warns from simple form rules only. I kept its card, with the bad score, on the Models page instead of lowering the bar.
 - **Help search (RAG).** Pip answers only from the app's own help pages (`backend/help/*.md`), split at each `## ` heading. A search method called BM25 finds the best three passages. If none is good enough, Pip says "I don't know that one yet. Ask the procurement team." and the LLM is never called. Otherwise the LLM (Gemini) rewrites the passages as a short answer in plain text, at most 80 words, and the answer names its source. A check before the call refuses off-topic questions, and a check after it blocks banned words. Without the LLM, Pip shows the best passage and its source.
 
@@ -266,9 +266,9 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 | **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Reads the tilted Nilgiri bank letter scan |
 | **Names across scripts** (transliteration + Jaro-Winkler) | "मीरा अय्यर" vs "Meera Iyer": sends possible matches to a reviewer, never passes them alone | F1 0.96 on 89 labelled pairs |
 | **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.71 on later months; its riskiest tenth has 2.6x the average problem rate |
-| **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 90.0% right and macro-F1 0.898 on 80 questions written separately |
+| **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 85.0% right and macro-F1 0.847 on 80 questions kept apart (bar: 85% and 0.80) |
 | **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.892 (bar 0.85), but it trails a plain logistic regression on the GSTIN step (0.928), so it stays in shadow |
-| **Follow-up timing** (90th percentile) | When to chase a vendor (9 days) or a review (2 days) | Learned from 968 replies and 352 reviews |
+| **Follow-up timing** (90th percentile) | When to chase a vendor (8 days) or a review (2 days) | Learned from 959 replies and 336 reviews |
 
 Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
 

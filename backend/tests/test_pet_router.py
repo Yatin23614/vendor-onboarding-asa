@@ -15,13 +15,13 @@ def test_router_card_meets_bar_or_is_shadow():
     passes = m["held_out_accuracy"] >= BAR_ACCURACY and m["macro_f1"] >= BAR_MACRO_F1
     assert card.status == ("live" if passes else "shadow")
     if card.status == "shadow":
-        assert router.route("my IBAN keeps failing") is None
+        assert router.route("my IFSC keeps failing") is None
 
 
 def test_route_examples():
     if cards.live(router.CARD) is None:
         pytest.skip("router card is shadow, route() returns None")
-    assert router.route("my IBAN keeps failing")[0] == "bank-details"
+    assert router.route("my IFSC keeps failing")[0] == "bank-details"
     assert router.route("how long until I hear back")[0] == "after-you-send"
 
 
