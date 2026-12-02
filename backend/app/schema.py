@@ -7,7 +7,7 @@ should answer "here is what's missing", not fail with a validation error.
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 Country = Literal["IN", "US", "GB", "DE"]
 EntityType = Literal["company", "llp", "partnership", "sole_proprietor"]
@@ -76,6 +76,23 @@ class Contact(BaseModel):
         return tidy_phone(value)  # before the length check, so it counts the tidied number
 
 
+MAX_REVIEW_NOTE = 300
+
+
+class DocumentReview(BaseModel):
+    """The vendor's "please have a person look at this document" (ADR-0008). Strict: `true` only, no strings,
+    no extra keys. It adds a review row to the run; it never skips a check."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+    review_requested: StrictBool = False
+    note: str | None = Field(default=None, max_length=MAX_REVIEW_NOTE)
+
+    @field_validator("note", mode="after")
+    @classmethod
+    def _tidy_note(cls, value):
+        value = " ".join(value.split()) if isinstance(value, str) else value
+        return value or None
+
+
 class Submission(BaseModel):
     company: Company = Field(default_factory=Company)
     tax: Tax = Field(default_factory=Tax)
@@ -83,5 +100,7 @@ class Submission(BaseModel):
     contact: Contact = Field(default_factory=Contact)
     category: Category | None = None
     annual_spend_usd: float | None = None
+    # Documents the vendor asked a person to look at, by declared type (only slots with a file count).
+    document_reviews: dict[DocType, DocumentReview] = Field(default_factory=dict)
     # Filled by the server: declared document type -> stored document id.
     documents: dict[str, str] = Field(default_factory=dict)
