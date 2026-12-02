@@ -20,7 +20,10 @@ log = logging.getLogger(__name__)
 ROLES = ("viewer", "reviewer", "admin")  # the staff ladder
 VENDOR = "vendor"  # a separate kind of account, outside the ladder
 ALL_ROLES = ROLES + (VENDOR,)
+# Sign-up limits per address and hour: SIGNUP_LIMIT accounts made (it stops account farming), and a generous
+# SIGNUP_ATTEMPT_LIMIT on every try, failed ones included (it stops hammering). Typos alone never use up the first.
 SIGNUP_LIMIT = 5
+SIGNUP_ATTEMPT_LIMIT = 30
 SIGNUP_WINDOW = datetime.timedelta(hours=1)
 MIN_PASSWORD_LENGTH = 12
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 16384, 8, 1
@@ -63,7 +66,16 @@ class LastAdmin(AuthError):
 
 
 class TooManySignups(AuthError):
-    """Too many sign-up attempts from this address."""
+    """Too many sign-ups (or attempts) from this address. `retry_after` is in seconds."""
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _wait_words(seconds: int) -> str:
+    minutes = max(1, -(-seconds // 60))
+    return "about a minute" if minutes == 1 else f"about {minutes} minutes"
 
 
 class LockedOut(AuthError):
@@ -170,17 +182,25 @@ def signup(name: str, company_name: str, email: str, password: str, ip: str | No
            user_agent: str | None) -> tuple[str, dict]:
     """A vendor makes their own account and is signed in. Returns (cookie token, user).
 
-    Every attempt from an address counts toward SIGNUP_LIMIT per hour, whether it works or not.
-    The attempt is recorded in its own step, so a refused sign-up still counts. Refused (429) ones are not recorded."""
+    Per address and hour: at most SIGNUP_LIMIT accounts made (signups_made), and at most SIGNUP_ATTEMPT_LIMIT
+    attempts of any outcome (signup_attempts). The attempt is recorded in its own step, so a refused sign-up still
+    counts toward the second limit. Refused (429) ones are not recorded. The refusal says when to try again."""
     now = _now()
+    since = _stamp(now - SIGNUP_WINDOW)
     with db.transaction() as c:
         if isinstance(c, db.PgConnection):
             c.raw.execute("SELECT pg_advisory_xact_lock(7705)")
-        c.execute("DELETE FROM signup_attempts WHERE at < ?", (_stamp(now - datetime.timedelta(days=1)),))
-        recent = c.execute("SELECT COUNT(*) FROM signup_attempts WHERE ip IS NOT DISTINCT FROM ? AND at > ?",
-                           (ip, _stamp(now - SIGNUP_WINDOW))).fetchone()[0]
-        if recent >= SIGNUP_LIMIT:
-            raise TooManySignups("Too many sign-ups from here. Try again later.")
+        old = _stamp(now - datetime.timedelta(days=1))
+        c.execute("DELETE FROM signup_attempts WHERE at < ?", (old,))
+        c.execute("DELETE FROM signups_made WHERE at < ?", (old,))
+        for table, limit in (("signups_made", SIGNUP_LIMIT), ("signup_attempts", SIGNUP_ATTEMPT_LIMIT)):
+            rows = c.execute(f"SELECT at FROM {table} WHERE ip IS NOT DISTINCT FROM ? AND at > ? ORDER BY at",
+                             (ip, since)).fetchall()
+            if len(rows) >= limit:
+                # The window frees a place when the oldest counted row in it is an hour old.
+                free_at = datetime.datetime.fromisoformat(rows[len(rows) - limit][0]) + SIGNUP_WINDOW
+                wait = max(60, int((free_at - now).total_seconds()))
+                raise TooManySignups(f"Too many sign-ups from here. Try again in {_wait_words(wait)}.", wait)
         c.execute("INSERT INTO signup_attempts (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
     if _has_control_chars(name, company_name, email):
         raise AuthError("Names and email addresses can't contain control characters")
@@ -194,6 +214,7 @@ def signup(name: str, company_name: str, email: str, password: str, ip: str | No
         raise AuthError("An account with this email already exists")  # same words as a real duplicate
     user = create_user(email, name, VENDOR, password, actor=normalise_email(email), company_name=company_name,
                        signup=True)
+    db.conn().execute("INSERT INTO signups_made (ip, at) VALUES (?, ?)", (ip, _stamp(now)))
     return _open_session(user, ip, user_agent), _safe(user)
 
 

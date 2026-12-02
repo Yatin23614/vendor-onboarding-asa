@@ -204,7 +204,12 @@ CREATE TABLE IF NOT EXISTS signup_attempts (
     ip TEXT,                           -- request.client.host, every attempt counts (auth.signup)
     at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS signups_made (
+    ip TEXT,                           -- one row per account a vendor made (auth.signup), for its own limit
+    at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS signup_attempts_ip ON signup_attempts(ip, at);
+CREATE INDEX IF NOT EXISTS signups_made_ip ON signups_made(ip, at);
 CREATE INDEX IF NOT EXISTS login_events_email ON login_events(email, id);
 CREATE INDEX IF NOT EXISTS login_events_ip ON login_events(ip, at);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);

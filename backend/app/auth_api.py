@@ -65,7 +65,7 @@ def signup(body: SignupBody, request: Request, response: Response) -> dict:
         token, user = auth.signup(body.name, body.company_name, body.email, body.password, ip,
                                   request.headers.get("user-agent"))
     except auth.TooManySignups as error:
-        raise HTTPException(429, str(error)) from error
+        raise HTTPException(429, str(error), headers={"Retry-After": str(error.retry_after)}) from error
     except auth.AuthError as error:
         if str(error) == "An account with this email already exists":
             raise HTTPException(409, "An account with this email already exists. Sign in instead.") from error

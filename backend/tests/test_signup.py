@@ -47,17 +47,30 @@ def test_signup_duplicate_email(api):
 def test_signup_limit_per_ip(api, frozen_clock):
     for i in range(5):
         assert api.post("/api/auth/signup", json=_body(email=f"v{i}@example.test")).status_code == 201
+    frozen_clock.advance(minutes=20)
     response = api.post("/api/auth/signup", json=_body(email="v5@example.test"))
     assert response.status_code == 429
-    assert response.json()["detail"] == "Too many sign-ups from here. Try again later."
-    frozen_clock.advance(minutes=61)
+    # The oldest of the five is 20 minutes old, so a place frees up in 40 minutes.
+    assert response.json()["detail"] == "Too many sign-ups from here. Try again in about 40 minutes."
+    assert response.headers["Retry-After"] == "2400"
+    frozen_clock.advance(minutes=41)
     assert api.post("/api/auth/signup", json=_body(email="v5@example.test")).status_code == 201
 
 
-def test_signup_limit_counts_failures_too(api, frozen_clock):
-    for _ in range(5):
+def test_failed_signups_do_not_use_up_the_account_limit(api, frozen_clock):
+    """Walkthrough 8: typos on a shared office network must not block real vendors."""
+    for _ in range(10):
         assert api.post("/api/auth/signup", json=_body(password="short")).status_code == 422
-    assert api.post("/api/auth/signup", json=_body()).status_code == 429
+    assert api.post("/api/auth/signup", json=_body()).status_code == 201
+
+
+def test_signup_attempt_limit_counts_failures_too(api, frozen_clock):
+    for _ in range(auth.SIGNUP_ATTEMPT_LIMIT):
+        assert api.post("/api/auth/signup", json=_body(password="short")).status_code == 422
+    response = api.post("/api/auth/signup", json=_body())
+    assert response.status_code == 429
+    assert response.json()["detail"] == "Too many sign-ups from here. Try again in about 60 minutes."
+    assert auth.find_user("vera@example.test") is None
 
 
 def test_signup_can_be_turned_off(api, monkeypatch):
@@ -157,10 +170,11 @@ def test_signup_bad_email(api, email):
 
 
 def test_refused_signup_writes_no_attempt_row_and_failed_one_no_audit(api, frozen_clock):
-    for _ in range(5):
+    for _ in range(auth.SIGNUP_ATTEMPT_LIMIT):
         assert api.post("/api/auth/signup", json=_body(password="short")).status_code == 422
     assert api.post("/api/auth/signup", json=_body()).status_code == 429
-    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == 5
+    assert db.conn().execute("SELECT COUNT(*) FROM signup_attempts").fetchone()[0] == auth.SIGNUP_ATTEMPT_LIMIT
+    assert db.conn().execute("SELECT COUNT(*) FROM signups_made").fetchone()[0] == 0
     assert db.conn().execute("SELECT COUNT(*) FROM audit WHERE action = 'user_signed_up'").fetchone()[0] == 0
 
 
@@ -242,7 +256,7 @@ def test_the_image_trusts_forwarded_headers_only_from_the_configured_proxy():
     assert '--proxy-headers --forwarded-allow-ips \\"$FORWARDED_ALLOW_IPS\\"' in dockerfile
     readme = (root / "README.md").read_text()
     assert "FORWARDED_ALLOW_IPS" in readme and "Content-Length" in readme
-    assert "5 tries per IP address" in readme
+    assert "5 new accounts and 30 tries per IP address" in readme
 
 
 def test_a_huge_json_body_is_refused_before_it_is_read(api):
