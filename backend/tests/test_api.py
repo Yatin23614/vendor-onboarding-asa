@@ -44,7 +44,7 @@ def test_events_stream_ends_with_complete():
 
 def test_reviewer_can_settle_internal_review(monkeypatch):
     monkeypatch.setenv("OCR_ENGINE", "off")  # the scan then can't be read, so it waits for a person
-    run_id = client.post("/api/runs/sample/02_happy_germany_scanned").json()["run_id"]
+    run_id = client.post("/api/runs/sample/02_happy_india_scanned").json()["run_id"]
     assert wait(run_id)["pending_kind"] == "internal_review"
     response = client.post(f"/api/runs/{run_id}/review",
                            json={"action": "approve", "note": "Read scan by hand; matches."})
@@ -65,13 +65,13 @@ def test_resubmission_links_attempts():
 
 
 def test_form_upload_with_corrected_fields():
-    first = client.post("/api/runs/sample/04_edge_wrong_country_tax_id").json()["run_id"]
+    first = client.post("/api/runs/sample/04_edge_wrong_type_tax_id").json()["run_id"]
     wait(first)
     from app import samples
-    pdf = (samples.SAMPLES / "04_edge_wrong_country_tax_id" / "ust_bestaetigung.pdf").read_bytes()
+    pdf = (samples.SAMPLES / "04_edge_wrong_type_tax_id" / "gst_certificate.pdf").read_bytes()
     response = client.post(f"/api/runs/{first}/resubmit",
-                           data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})},
-                           files={"tax_certificate": ("ust.pdf", pdf, "application/pdf")})
+                           data={"submission": json.dumps({"tax": {"tax_id": "07AAECY4410M1Z5"}})},
+                           files={"tax_certificate": ("gst.pdf", pdf, "application/pdf")})
     assert wait(response.json()["run_id"])["status"] == "approved"
 
 

@@ -1,38 +1,38 @@
 {
   "company": {
-    "legal_name": "Kestrel Facility Services Ltd",
+    "legal_name": "Konkan Facility Services Private Limited",
     "entity_type": "company",
-    "country": "GB",
-    "registration_number": "10942271",
+    "country": "IN",
+    "registration_number": "U74999MH2017PTC298114",
     "address": {
-      "line1": "3 Ancoats Works, Pollard Street",
-      "city": "Manchester",
-      "state": "Greater Manchester",
-      "postal_code": "M4 7DS",
-      "country": "GB"
+      "line1": "Office 7, Ashar IT Park, Wagle Estate",
+      "city": "Thane",
+      "state": "Maharashtra",
+      "postal_code": "400604",
+      "country": "IN"
     },
-    "website": "kestrel-fs.example"
+    "website": "konkan-fs.example"
   },
   "tax": {
-    "tax_id": "GB 284 9175 18"
+    "tax_id": "27AABCK7319D1ZP",
+    "pan": "AABCK7319D"
   },
   "bank": {
-    "account_holder": "Jason Patel",
-    "bank_name": "Pennine Mutual Bank",
-    "bank_country": "GB",
-    "account_number": "71625093",
-    "sort_code": "99-21-47"
+    "account_holder": "Rajesh Patil",
+    "bank_name": "Western Ghats Co-operative Bank",
+    "account_number": "20381145560931",
+    "ifsc": "WGCB0001187"
   },
   "contact": {
-    "name": "Jason Patel",
-    "email": "jason@kestrel-fs.example",
-    "phone": "+44 161 496 0821"
+    "name": "Rajesh Patil",
+    "email": "rajesh@konkan-fs.example",
+    "phone": "+91 98190 44821"
   },
   "category": "facilities",
   "annual_spend_usd": 95000,
   "documents": {
-    "tax_certificate": "vat_certificate.pdf",
-    "incorporation_certificate": "companies_house.pdf",
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
     "bank_letter": "bank_letter.pdf",
     "insurance_certificate": "public_liability.pdf"
   }

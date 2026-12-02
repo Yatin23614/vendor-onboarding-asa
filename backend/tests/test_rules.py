@@ -13,7 +13,7 @@ BASE = {
                 "address": {"line1": "Unit 14", "city": "Thane", "state": "Maharashtra", "postal_code": "421302"}},
     "tax": {"tax_id": "27AAPCB4821K1ZC", "pan": "AAPCB4821K"},
     "bank": {"account_holder": "Brightline Logistics Private Limited", "account_number": "50200041873365",
-             "ifsc": "SFHB0000123", "bank_country": "IN"},
+             "ifsc": "SFHB0000123"},
     "contact": {"name": "Priya", "email": "accounts@brightline.example"},
     "category": "goods",
 }
@@ -95,10 +95,12 @@ def test_sole_proprietor_may_be_paid_into_own_name():
     assert by_id(checks.check_cross(ctx(sub)))["holder:form"]["result"] == "failed"
 
 
-def test_foreign_bank_account_goes_to_review():
+def test_there_is_no_bank_country_rule_any_more():
+    """Every vendor and every account is Indian (ADR-0009): the IFSC names an Indian branch, so the old "bank
+    account abroad" row is gone, whatever a stray bank_country says."""
     sub = copy.deepcopy(BASE)
     sub["bank"]["bank_country"] = "AE"
-    assert by_id(checks.check_cross(ctx(sub)))["bank_country"]["result"] == "review"
+    assert "bank_country" not in by_id(checks.check_cross(ctx(sub)))
 
 
 def test_sanctions_match_rejects_and_vendor_is_not_told_why():

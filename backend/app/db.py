@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS extraction_cache (
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS verifications (
-    service TEXT NOT NULL,             -- vies | companies_house | gleif | ifsc
+    service TEXT NOT NULL,             -- gleif | ifsc (rows from before ADR-0009 may say vies or companies_house)
     key TEXT NOT NULL,                 -- the business identifier we asked about (nothing else is sent or kept)
     outcome TEXT NOT NULL,             -- confirmed | not_found (unknown is never stored)
     name TEXT,

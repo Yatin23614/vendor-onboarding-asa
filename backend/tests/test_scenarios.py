@@ -77,17 +77,18 @@ needs_ocr = pytest.mark.skipif(scan.ocr_engine() is None, reason="no OCR engine 
 
 @needs_ocr
 def test_scanned_letter_without_llm_is_read_by_ocr():
-    run_id, result = run("02_happy_germany_scanned")
+    run_id, result = run("02_happy_india_scanned")
     assert result["decision"]["status"] == "approved", failing(result)
     docs = db.conn().execute("SELECT data FROM events WHERE run_id = ? AND stage = 'documents' AND state = 'done'",
                              (run_id,)).fetchone()
     letter = next(e for e in json.loads(docs[0])["extractions"] if e["type"] == "bank_letter")
-    assert letter["method"].startswith("ocr_") and letter["fields"]["iban"].replace(" ", "").startswith("DE")
+    assert letter["method"].startswith("ocr_")
+    assert letter["fields"]["ifsc"] == "DKHB0004271" and letter["fields"]["account_number"] == "912020045518273"
 
 
 def test_scanned_letter_with_no_llm_and_no_ocr_goes_to_a_person_not_a_guess(monkeypatch):
     monkeypatch.setenv("OCR_ENGINE", "off")
-    _, result = run("02_happy_germany_scanned")
+    _, result = run("02_happy_india_scanned")
     assert result["decision"]["pending_kind"] == "internal_review"
     assert set(failing(result)) == {"readable:bank_letter"}
     assert "nothing you need to do" in result["message"]["body"]
@@ -118,21 +119,24 @@ def test_personal_bank_account_asks_for_company_account_then_approves():
     assert result["decision"]["pending_kind"] == "vendor_action"
     assert set(failing(result)) == {"holder:form", "holder:bank_letter"}
     assert len(result["decision"]["requests"]) == 1  # both checks ask for the same thing: ask once
-    assert "held in the name of Kestrel Facility Services Ltd" in result["message"]["body"]
+    assert "held in the name of Konkan Facility Services Private Limited" in result["message"]["body"]
 
     _, second = resubmit("03_edge_personal_bank_account", run_id)
     assert second["decision"]["status"] == "approved", failing(second)
 
 
-def test_uk_vat_number_for_german_company_is_explained_then_approves():
-    run_id, result = run("04_edge_wrong_country_tax_id")
+def test_pan_typed_as_the_gstin_is_explained_then_approves():
+    run_id, result = run("04_edge_wrong_type_tax_id")
     bad = failing(result)
     assert result["decision"]["pending_kind"] == "vendor_action"
-    assert bad["tax_id_format"]["evidence"]["detected_country"] == "GB"
-    assert "United Kingdom number" in bad["tax_id_format"]["request"]
-    assert bad["name:tax_certificate"]["result"] == "review"  # 'Ltd' certificate for a 'GmbH'
+    assert set(bad) == {"tax_id_format", "tax_id:certificate"}  # both ask the vendor; nothing goes to a person
+    assert bad["tax_id_format"]["evidence"]["detected_kind"] == "pan"
+    assert "is your PAN, not your GSTIN" in bad["tax_id_format"]["request"]
+    assert bad["tax_id:certificate"]["evidence"]["document"] == "07AAECY4410M1Z5"  # the certificate shows the GSTIN
+    skipped = {c["id"]: c for c in result["checks"] if c["result"] == "skipped"}
+    assert "tax_registry" in skipped  # not a GSTIN, so it isn't looked up
 
-    _, second = resubmit("04_edge_wrong_country_tax_id", run_id)
+    _, second = resubmit("04_edge_wrong_type_tax_id", run_id)
     assert second["decision"]["status"] == "approved", failing(second)
 
 

@@ -1,4 +1,4 @@
-"""The outside checks (VIES, Companies House, GLEIF, IFSC) as rows in the risk stage, and the form's new IDs.
+"""The outside checks (GLEIF for the optional LEI, the IFSC directory) as rows in the risk stage, and the form's new IDs.
 
 A verifier only reports facts. These rows are passed, review or skipped: never a blocker or a fixable,
 and never text for the vendor.
@@ -14,7 +14,10 @@ from app.main import _submission
 from app.verify import Verdict
 
 
-def ctx(legal="Nordwerk Software GmbH", country="DE"):
+LEGAL = "Nilgiri Software Solutions Private Limited"
+
+
+def ctx(legal=LEGAL, country="IN"):
     return rules.Ctx(sub={"company": {"legal_name": legal, "country": country}}, docs={}, conn=None)
 
 
@@ -26,46 +29,41 @@ def one(verdict, **kw):
 
 def test_confirmed_with_the_same_name_passes(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict("vies", "DE814620937", "confirmed", name="Nordwerk Software GmbH"))
-    assert (row["id"], row["stage"], row["result"], row["severity"]) == ("external:vies", "risk", "passed", "info")
+    row = one(Verdict("gleif", "5493001KJTIIGC8Y1R12", "confirmed", name=LEGAL.upper(), status="ISSUED"))
+    assert (row["id"], row["stage"], row["result"], row["severity"]) == ("external:gleif", "risk", "passed", "info")
 
 
 def test_confirmed_with_another_name_goes_to_review(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict("companies_house", "00000006", "confirmed", name="Example Trading Limited", status="active"),
-              legal="Nordwerk Software GmbH", country="GB")
+    row = one(Verdict("gleif", "5493001KJTIIGC8Y1R12", "confirmed", name="Example Holdings plc", status="ISSUED"))
     assert row["result"] == "review"
-    assert row["reason"] == "Companies House holds 00000006 under 'Example Trading Limited', not 'Nordwerk Software GmbH'."
+    assert row["reason"] == f"GLEIF holds 5493001KJTIIGC8Y1R12 under 'Example Holdings plc', not '{LEGAL}'."
 
 
-def test_vies_may_hide_the_name(monkeypatch):
+def test_a_service_that_shares_no_name_still_passes(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict("vies", "DE814620937", "confirmed", name=None))
+    row = one(Verdict("gleif", "5493001KJTIIGC8Y1R12", "confirmed", name=None, status="ISSUED"))
     assert row["result"] == "passed"
     assert "not shared" in json.dumps(row["evidence"]) + (row["reason"] or "")
 
 
-@pytest.mark.parametrize("service,key,status", [("companies_house", "00000006", "dissolved"),
-                                                ("gleif", "5493001KJTIIGC8Y1R12", "LAPSED")])
-def test_a_status_that_is_not_active_goes_to_review(monkeypatch, service, key, status):
+def test_a_status_that_is_not_active_goes_to_review(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict(service, key, "confirmed", name="Nordwerk Software GmbH", status=status))
+    row = one(Verdict("gleif", "5493001KJTIIGC8Y1R12", "confirmed", name=LEGAL, status="LAPSED"))
     assert row["result"] == "review"
-    label = {"companies_house": "Companies House", "gleif": "GLEIF"}[service]
-    assert row["reason"] == f"{label} lists {key} as {status}."
+    assert row["reason"] == "GLEIF lists 5493001KJTIIGC8Y1R12 as LAPSED."
 
 
-@pytest.mark.parametrize("service,status", [("companies_house", "active"), ("gleif", "ISSUED")])
-def test_active_statuses_pass(monkeypatch, service, status):
+def test_an_issued_lei_passes(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict(service, "K1", "confirmed", name="Nordwerk Software GmbH", status=status))
+    row = one(Verdict("gleif", "K1", "confirmed", name=LEGAL, status="ISSUED"))
     assert row["result"] == "passed"
 
 
 def test_not_found_goes_to_review(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict("vies", "DE814620937", "not_found"))
-    assert (row["result"], row["reason"]) == ("review", "EU VIES has no record of DE814620937.")
+    row = one(Verdict("ifsc", "DKHB0004271", "not_found"))
+    assert (row["result"], row["reason"]) == ("review", "IFSC directory has no record of DKHB0004271.")
 
 
 def test_unknown_goes_to_review_with_the_could_not_reach_text(monkeypatch):
@@ -77,22 +75,22 @@ def test_unknown_goes_to_review_with_the_could_not_reach_text(monkeypatch):
 
 def test_ifsc_is_not_compared_with_the_legal_name(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    row = one(Verdict("ifsc", "HDFC0CAGSBK", "confirmed", name="HDFC Bank – Example Branch"), country="IN")
+    row = one(Verdict("ifsc", "HDFC0CAGSBK", "confirmed", name="HDFC Bank – Example Branch"))
     assert row["result"] == "passed"
     assert row["evidence"]["bank"] == "HDFC Bank" and row["evidence"]["branch"] == "Example Branch"
-    assert row["reason"] is None or "Nordwerk" not in row["reason"]
+    assert row["reason"] is None or "Nilgiri" not in row["reason"]
 
 
 def test_mode_off_gives_no_rows(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "off")
-    assert rules.check_external(ctx(), [Verdict("vies", "DE814620937", "not_found")]) == []
+    assert rules.check_external(ctx(), [Verdict("ifsc", "DKHB0004271", "not_found")]) == []
 
 
 def test_no_row_is_ever_a_blocker_or_fixable(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
     for outcome in ("confirmed", "not_found", "unknown"):
         for status in (None, "dissolved", "active"):
-            for name in (None, "Other Name Ltd", "Nordwerk Software GmbH"):
+            for name in (None, "Other Name Ltd", LEGAL):
                 for service in verify.SERVICES:
                     row = one(Verdict(service, "K1", outcome, name=name, status=status))
                     assert row["result"] in ("passed", "review", "skipped")
@@ -107,13 +105,6 @@ def lei_with(prefix: str) -> str:
     return body[:18] + f"{98 - number % 97:02d}"
 
 
-def test_company_number_format():
-    assert ids.validate_uk_company_number(" sc123456 ") == ("SC123456", None)
-    assert ids.validate_uk_company_number("00000006")[1] is None
-    for bad in ("1234567", "123456789", "S1234567", "SC12345X"):
-        assert ids.validate_uk_company_number(bad)[1] == "pattern"
-
-
 def test_lei_format_and_check_digits():
     assert ids.validate_lei("5493001KJTIIGC8Y1R12")[1] is None
     assert ids.validate_lei("5493001KJTIIGC8Y1R13")[1] == "checksum"
@@ -122,14 +113,8 @@ def test_lei_format_and_check_digits():
 
 
 def formats(company):
-    sub = {"company": {"country": "GB", "legal_name": "X Ltd", **company}, "tax": {}, "bank": {}, "contact": {}}
+    sub = {"company": {"country": "IN", "legal_name": "X Pvt Ltd", **company}, "tax": {}, "bank": {}, "contact": {}}
     return {c["id"]: c for c in rules.check_formats(rules.Ctx(sub=sub, docs={}, conn=None))}
-
-
-def test_a_malformed_company_number_is_fixable_with_a_plain_request():
-    row = formats({"registration_number": "12345"})["company_number_format"]
-    assert (row["result"], row["severity"]) == ("failed", "fixable")
-    assert row["request"] == "Please check your company number; it should be 8 characters."
 
 
 def test_a_malformed_lei_is_fixable():
@@ -161,16 +146,16 @@ def test_a_64_character_value_still_reaches_the_fixable_row(field):
 
 
 def test_good_and_missing_optional_ids():
-    rows = formats({"registration_number": "00000006", "lei": "5493001KJTIIGC8Y1R12"})
-    assert rows["company_number_format"]["result"] == "passed" and rows["lei_format"]["result"] == "passed"
+    rows = formats({"registration_number": "U72200KA2020PTC138451", "lei": "5493001KJTIIGC8Y1R12"})
+    assert rows["lei_format"]["result"] == "passed"
     rows = formats({})
-    assert "company_number_format" not in rows and "lei_format" not in rows
+    assert "lei_format" not in rows
 
 
-def test_the_company_number_is_only_checked_for_the_uk():
-    sub = {"company": {"country": "DE", "legal_name": "X GmbH", "registration_number": "HRB 168422"},
-           "tax": {}, "bank": {}, "contact": {}}
-    ids_seen = {c["id"] for c in rules.check_formats(rules.Ctx(sub=sub, docs={}, conn=None))}
+def test_the_registration_number_has_no_format_row():
+    """The UK company-number rule went with the UK (ADR-0009); a CIN on the form is compared with the
+    certificate of incorporation when one is read, never format-checked on its own."""
+    ids_seen = set(formats({"registration_number": "anything at all"}))
     assert "company_number_format" not in ids_seen
 
 
@@ -181,15 +166,11 @@ def test_fetch_verdicts_looks_up_only_well_formed_keys(monkeypatch):
     seen = []
     real = verify.lookup
     monkeypatch.setattr(verify, "lookup", lambda s, k, **kw: (seen.append((s, k)), real(s, k, **kw))[1])
-    sub = {"company": {"country": "GB", "registration_number": "00000006", "lei": "5493001KJTIIGC8Y1R12"},
-           "tax": {"tax_id": "GB 284 9175 18"}, "bank": {}}
-    assert [v.service for v in pipeline.fetch_verdicts(sub)] == ["companies_house", "gleif"]
-    sub = {"company": {"country": "GB", "registration_number": "123", "lei": "bad"}, "tax": {}, "bank": {}}
-    assert pipeline.fetch_verdicts(sub) == []
-    sub = {"company": {"country": "DE"}, "tax": {"tax_id": "DE814620937"}, "bank": {}}
-    assert [(v.service, v.key) for v in pipeline.fetch_verdicts(sub)] == [("vies", "DE814620937")]
-    sub = {"company": {"country": "DE"}, "tax": {"tax_id": "DE814620938"}, "bank": {}}
-    assert pipeline.fetch_verdicts(sub) == []  # check digit wrong: nothing is sent
+    sub = {"company": {"country": "IN", "registration_number": "U72200KA2020PTC138451", "lei": "5493001KJTIIGC8Y1R12"},
+           "tax": {"tax_id": "29AAJCN6402L1Z3", "pan": "AAJCN6402L"}, "bank": {}}
+    assert [v.service for v in pipeline.fetch_verdicts(sub)] == ["gleif"]  # tax IDs and the CIN are never sent
+    sub = {"company": {"country": "IN", "lei": "5493001KJTIIGC8Y1R13"}, "tax": {}, "bank": {"ifsc": "HDFC1CAGSBK"}}
+    assert pipeline.fetch_verdicts(sub) == []  # check digit or format wrong: nothing is sent
     sub = {"company": {"country": "IN"}, "tax": {}, "bank": {"ifsc": "hdfc0cagsbk"}}
     assert [(v.service, v.key) for v in pipeline.fetch_verdicts(sub)] == [("ifsc", "HDFC0CAGSBK")]
     assert all(k == k.upper() for _, k in seen)
@@ -197,7 +178,7 @@ def test_fetch_verdicts_looks_up_only_well_formed_keys(monkeypatch):
 
 def test_fetch_verdicts_is_empty_when_off(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "off")
-    sub = {"company": {"country": "DE"}, "tax": {"tax_id": "DE814620937"}, "bank": {}}
+    sub = {"company": {"country": "IN", "lei": "5493001KJTIIGC8Y1R12"}, "tax": {}, "bank": {"ifsc": "HDFC0CAGSBK"}}
     assert pipeline.fetch_verdicts(sub) == []
 
 
@@ -230,23 +211,23 @@ def test_a_sample_run_is_never_sent_out_even_in_fake_mode(monkeypatch):
         raise AssertionError("a sample run called a verifier")
 
     monkeypatch.setattr(verify, "lookup", boom)
-    result = run_sample("02_happy_germany_scanned", source="sample:{name}")
+    result = run_sample("02_happy_india_scanned", source="sample:{name}")
     rows = external(result)
     assert rows and all(r["result"] == "skipped" for r in rows.values())
-    assert rows["external:vies"]["reason"] == rules.SAMPLE_EXTERNAL_REASON
+    assert rows["external:ifsc"]["reason"] == rules.SAMPLE_EXTERNAL_REASON
     assert result["decision"]["status"] == "approved"
 
 
 def test_a_run_in_fake_mode_has_an_external_row(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    result = run_sample("02_happy_germany_scanned")
-    assert external(result)["external:vies"]["result"] == "passed"
+    result = run_sample("02_happy_india_scanned")
+    assert external(result)["external:ifsc"]["result"] == "passed"
     assert result["decision"]["status"] == "approved"
 
 
 def test_service_down_mid_run_goes_to_review(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    result = run_sample("02_happy_germany_scanned", {"company.lei": lei_with("DOWN")})
+    result = run_sample("02_happy_india_scanned", {"company.lei": lei_with("DOWN")})
     assert external(result)["external:gleif"]["result"] == "review"
     assert result["decision"]["status"] == "pending"
     assert result["decision"]["pending_kind"] == "internal_review"
@@ -259,20 +240,22 @@ def test_a_service_that_raises_still_finishes_the_run(monkeypatch):
         raise RuntimeError("down")
 
     monkeypatch.setattr(verify, "lookup", boom)
-    result = run_sample("02_happy_germany_scanned")
+    result = run_sample("02_happy_india_scanned")
     assert result["decision"]["status"] == "pending" and result["decision"]["pending_kind"] == "internal_review"
 
 
-def test_a_not_found_company_number_is_a_review_not_a_rejection(monkeypatch):
+def test_an_ifsc_the_directory_does_not_know_is_a_review_not_a_rejection(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    result = run_sample("03_edge_personal_bank_account", {"company.registration_number": "00000000"})
-    assert external(result)["external:companies_house"]["result"] == "review"
+    result = run_sample("02_happy_india_scanned", {"company.lei": lei_with("NF")})
+    assert external(result)["external:gleif"]["result"] == "review"
+    result = run_sample("03_edge_personal_bank_account", {"bank.ifsc": "NFWG0001187"})
+    assert external(result)["external:ifsc"]["result"] == "review"
     assert result["decision"]["status"] != "rejected"
 
 
 def test_the_vendor_message_never_carries_external_text(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    result = run_sample("02_happy_germany_scanned", {"company.lei": lei_with("NF")})
+    result = run_sample("02_happy_india_scanned", {"company.lei": lei_with("NF")})
     row = external(result)["external:gleif"]
     assert row["result"] == "review"
     message = json.dumps(result["message"])

@@ -9,11 +9,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
-Country = Literal["IN", "US", "GB", "DE"]
+# India only (ADR-0009): the form takes a GSTIN and a PAN. Rows stored before that may name another country; they
+# are read as stored (never through these models), so they still open.
+Country = Literal["IN"]
 EntityType = Literal["company", "llp", "partnership", "sole_proprietor"]
 Category = Literal["software", "professional_services", "goods", "logistics", "facilities"]
 DocType = Literal["tax_certificate", "incorporation_certificate", "bank_letter", "insurance_certificate"]
 
+# Names for showing a run's country, including the countries of rows stored before ADR-0009.
 COUNTRY_NAMES = {"IN": "India", "US": "United States", "GB": "United Kingdom", "DE": "Germany"}
 DOC_LABELS = {
     "tax_certificate": "Tax registration certificate",
@@ -35,28 +38,29 @@ class Company(BaseModel):
     legal_name: str | None = None
     trade_name: str | None = None
     entity_type: EntityType | None = None
-    country: Country | None = None
+    country: Country = "IN"
     registration_number: str | None = Field(default=None, max_length=64)
     lei: str | None = Field(default=None, max_length=64)  # optional Legal Entity Identifier (20 characters)
     address: Address = Field(default_factory=Address)
     website: str | None = None
 
+    @field_validator("country", mode="before")
+    @classmethod
+    def _india(cls, value):
+        return "IN" if value is None or value == "" else value  # empty means India; any other country is a 422
+
 
 class Tax(BaseModel):
     tax_id: str | None = None
-    pan: str | None = None  # India only: the PAN is also embedded inside the GSTIN
+    pan: str | None = None  # the PAN is also embedded inside the GSTIN
 
 
 class Bank(BaseModel):
+    """An Indian bank account: the account number and the branch's IFSC code."""
     account_holder: str | None = None
     bank_name: str | None = None
-    bank_country: str | None = None
     account_number: str | None = None
-    iban: str | None = None
     ifsc: str | None = None
-    routing_number: str | None = None
-    sort_code: str | None = None
-    swift: str | None = None
 
 
 def tidy_phone(value):

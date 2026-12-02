@@ -39,11 +39,6 @@ def _format_cases():
 
     gstin = "27AAPCB1234F1Z"
     gstin += ids.gstin_check_char(gstin)
-    iban = "DE" + ids.iban_check_digits("DE", "370400440532013000") + "370400440532013000"
-    routing = "01100001"
-    routing += ids.routing_check_digit(routing)
-    de_vat = "12345678"
-    de_vat = "DE" + de_vat + str(ids.de_vat_check_digit(de_vat))
     lei = "5493001KJTIIGC8Y1R"
     lei += f"{98 - int(''.join(str(ids.ALPHABET.index(c)) for c in lei + '00')) % 97:02d}"
     # Devanagari digits: Python's \d and isdigit() accept them, JavaScript's \d does not; both must refuse (M4).
@@ -52,54 +47,43 @@ def _format_cases():
         "gstin": [gstin, gstin.lower(), gstin[:-1] + ("A" if gstin[-1] != "A" else "B"), "99AAPCB1234F1Z5",
                   "40AAPCB1234F1Z5", "27AAAQB1234F1Z5", f"{gstin[:2]} {gstin[2:]}", *bad],
         "pan": ["AAPCB1234F", "aapcb1234f", "AAPXB1234F", "AAPC1234F", *bad],
-        "ein": ["12-3456789", "07-3456789", "123456789", "12345678", *bad],
-        "gb_vat": ["GB 123 4567 89", "GB123456789", "GB999999973", "GB12345678", "123456789", *bad],
-        "de_vat": [de_vat, "DE123456789", "DE023456789", "DE12345678", *bad],
-        "iban": [iban, iban.lower(), iban[:-1] + "1", "DE8937040044053201300", "GB82WEST12345698765432",
-                 "XX12ABCDEFGH", *bad],
         "ifsc": ["SFHB0001234", "sfhb0001234", "SFHB1001234", "SFHB000123", *bad],
-        "routing_number": [routing, "011000015", "12345678", *bad],
-        "sort_code": ["20-00-00", "200000", "20000", *bad],
-        "account_number": ["123456789", "1234", "12345678", "1234567890123456789", "12345a789", *bad],
-        "registration_number": ["00000006", "SC123456", "sc123456", "1234567", " 00000006 ", *bad],
+        "account_number": ["123456789", "1234", "12345678", "123456789012345678", "1234567890123456789",
+                           "12345a789", "5020 0041 8733", *bad],
         "lei": [lei, lei[:-1] + "0", "ABC", *bad],
     }
 
 
-def _python_problem(name, value, country):
+OTHER_IDS = ["AAPCB1234F", "aapcb 1234f", "U63030MH2019PTC324519", "UDYAM-MH-27-0012345", "UDYAM-MH-27-001234",
+             "GB284917518", "DE814620937", "12-3456789", "27AAPCB4821K1ZC", ""]
+
+
+def _python_problem(name, value):
     from app import ids
 
-    fn = {"gstin": ids.validate_gstin, "pan": ids.validate_pan, "ein": ids.validate_ein,
-          "gb_vat": ids.validate_gb_vat, "de_vat": ids.validate_de_vat, "iban": ids.validate_iban,
-          "ifsc": ids.validate_ifsc, "routing_number": ids.validate_routing, "sort_code": ids.validate_sort_code,
-          "registration_number": ids.validate_uk_company_number, "lei": ids.validate_lei}.get(name)
-    if name == "account_number":
-        return ids.validate_account_number(value, country)[1]
-    return fn(value)[1]
+    return {"gstin": ids.validate_gstin, "pan": ids.validate_pan, "ifsc": ids.validate_ifsc,
+            "account_number": ids.validate_account_number, "lei": ids.validate_lei}[name](value)[1]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_the_interface_format_rules_match_the_server():
     cases = _format_cases()
-    countries = ["IN", "US", "GB"]
-    script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{VALIDATORS, detectTaxCountry}}) => {{"
+    script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{VALIDATORS, detectOtherId}}) => {{"
               f"const cases = {json.dumps(cases)}; const out = {{}};"
-              f"for (const [k, vs] of Object.entries(cases)) out[k] = vs.map((v) => k === 'account_number'"
-              f" ? {json.dumps(countries)}.map((c) => VALIDATORS[k](v, c)) : VALIDATORS[k](v));"
-              f"out.detect = Object.values(cases).flat().map(detectTaxCountry);"
+              f"for (const [k, vs] of Object.entries(cases)) out[k] = vs.map((v) => VALIDATORS[k](v));"
+              f"out.other = {json.dumps(OTHER_IDS)}.map(detectOtherId);"
+              f"out.names = Object.keys(VALIDATORS).sort();"
               f"console.log(JSON.stringify(out)) }})")
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
                                     timeout=30, check=True).stdout)
     from app import ids
 
     for name, values in cases.items():
-        if name == "account_number":
-            expected = [[_python_problem(name, v, c) for c in countries] for v in values]
-        else:
-            expected = [_python_problem(name, v, None) for v in values]
+        expected = [_python_problem(name, v) for v in values]
         assert out[name] == expected, name
-        assert any(p is None for p in (expected if name != "account_number" else [e[0] for e in expected])), name
-    assert out["detect"] == [ids.detect_tax_country(v) for vs in cases.values() for v in vs]
+        assert any(p is None for p in expected), name
+    assert out["other"] == [ids.detect_other_id(v) for v in OTHER_IDS]
+    assert out["names"] == sorted(cases)  # India only (ADR-0009): no IBAN, sort code, routing or foreign VAT rule
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -113,7 +97,8 @@ def test_the_interface_flags_exactly_what_the_server_asks_to_fix():
               "ifsc": ("bank", "ifsc", "bank_format:ifsc"), "account_number": ("bank", "account_number", "bank_format:account_number"),
               "email": ("contact", "email", "email"), "phone": ("contact", "phone", "phone")}
     values = ["BADTAX", "123", "abc", "xx", "not-an-email", "abc-phone", "a@b.example", "+91 98200 11223",
-              "AAPCB1234F", "SFHB0001234", "123456789", "12-3456789"] + _format_cases()["gstin"][:3]
+              "AAPCB1234F", "SFHB0001234", "123456789", "12-3456789", "U63030MH2019PTC324519",
+              "12345678", "1234567890123456789"] + _format_cases()["gstin"][:3]
     rows = []
     for key, (group, field, check_id) in fields.items():
         for value in values:
@@ -121,9 +106,8 @@ def test_the_interface_flags_exactly_what_the_server_asks_to_fix():
             sub.setdefault(group, {})[field] = value
             got = [c for c in checks.check_formats(ctx(sub)) if c["id"] == check_id and c["result"] == "failed"]
             rows.append([key, value, bool(got)])
-    country = BASE["company"]["country"]
     script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{formatProblem}}) => "
-              f"console.log(JSON.stringify({json.dumps(rows)}.map(([k, v]) => !!formatProblem(k, v, '{country}')))))")
+              f"console.log(JSON.stringify({json.dumps(rows)}.map(([k, v]) => !!formatProblem(k, v)))))")
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
                                     timeout=30, check=True).stdout)
     assert out == [r[2] for r in rows], [r for r, o in zip(rows, out) if o != r[2]]

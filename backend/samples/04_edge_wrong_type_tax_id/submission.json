@@ -1,0 +1,38 @@
+{
+  "company": {
+    "legal_name": "Yamuna Advisory Private Limited",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U74140DL2018PTC331207",
+    "address": {
+      "line1": "B-14, Defence Colony",
+      "city": "New Delhi",
+      "state": "Delhi",
+      "postal_code": "110024",
+      "country": "IN"
+    },
+    "website": "yamuna-advisory.example"
+  },
+  "tax": {
+    "tax_id": "AAECY4410M",
+    "pan": "AAECY4410M"
+  },
+  "bank": {
+    "account_holder": "Yamuna Advisory Private Limited",
+    "bank_name": "Indraprastha Merchant Bank",
+    "account_number": "601200448731",
+    "ifsc": "IPMB0000916"
+  },
+  "contact": {
+    "name": "Tarun Bhatia",
+    "email": "t.bhatia@yamuna-advisory.example",
+    "phone": "+91 11 4605 7710"
+  },
+  "category": "professional_services",
+  "annual_spend_usd": 120000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_letter.pdf"
+  }
+}

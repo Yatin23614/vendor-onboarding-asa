@@ -597,7 +597,7 @@ def test_only_failed_fixable_rows_point_at_fields():
         {"id": "bank_letter_details", "result": "review", "severity": "review"},
         {"id": "holder:bank_letter", "result": "review", "severity": "review"},
         {"id": "shared_bank_account", "result": "failed", "severity": "blocker"},
-        {"id": "bank_format:iban", "result": "passed", "severity": "info"},
+        {"id": "bank_format:ifsc", "result": "passed", "severity": "info"},
         {"id": "insurance_expiry", "result": "warning", "severity": "warning"},
         {"id": "email", "result": "failed", "severity": "fixable"},
     ]}
@@ -662,4 +662,4 @@ def test_a_personal_bank_account_points_at_the_account_holder(as_role):
     detail = vendor.get(f"/api/portal/runs/{run_id}").json()
     assert detail["status_word"] == "We need something from you"
     assert "bank.account_holder" in detail["asked_fields"]
-    assert detail["country"] == "GB"
+    assert detail["country"] == "IN"

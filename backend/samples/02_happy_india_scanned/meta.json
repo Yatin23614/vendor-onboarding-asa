@@ -1,0 +1,7 @@
+{
+  "order": 2,
+  "title": "Nilgiri Software Solutions (India, scanned letter)",
+  "kind": "happy",
+  "expected": "approved",
+  "description": "Software vendor whose bank letter is a tilted, grainy scan with no text layer. Local OCR reads it; the rules still check every field it returns. If neither OCR nor the LLM can read it, the scan goes to a reviewer instead of being guessed."
+}

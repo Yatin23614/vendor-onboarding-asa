@@ -47,7 +47,7 @@ def legacy():
     for draft in FIXTURE["drafts"]:
         _insert(c, "drafts", {**draft, "user_id": new_id[draft["user_id"]]})
     for source, text in FIXTURE["snapshots"].items():
-        data = text.encode("utf-8")
+        data = text.encode("utf-8")  # exactly the bytes the run saw (csv writes \r\n line ends)
         key = files.put(data, f"registry/{source}", "csv")
         c.execute("INSERT INTO registry_snapshots (id, source, file_key, rows, first_seen) VALUES (?, ?, ?, ?, ?) "
                   "ON CONFLICT (id) DO NOTHING", (files.sha256(data), source, key, text.count("\n") - 1, db.now()))
@@ -152,3 +152,83 @@ def test_staff_can_still_decide_an_old_run_waiting_on_a_person(legacy, staff):
     assert decided.json()["status"] == "approved"
     vendor = db.conn().execute("SELECT country, bank_key FROM vendors WHERE run_id = ?", (IDS["de_review"],)).fetchone()
     assert vendor["country"] == "DE" and vendor["bank_key"].startswith("IBAN:DE")
+
+
+# ------------------------------------------------------------------ new input is India-only
+
+@pytest.mark.real_auth
+def test_an_old_run_cannot_be_corrected_and_the_vendor_is_told_whom_to_contact(legacy):
+    vendor = vendor_client("legacy-de@example.test")
+    sent = vendor.post(f"/api/portal/runs/{IDS['de_pending']}/resubmit",
+                       data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})})
+    assert sent.status_code == 409, sent.text
+    assert "outside India" in sent.json()["detail"] and "contact" in sent.json()["detail"]
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"])  # nothing made
+
+
+def test_staff_cannot_correct_an_old_run_either(legacy, staff):
+    sent = staff.post(f"/api/runs/{IDS['de_pending']}/resubmit",
+                      data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})})
+    assert sent.status_code == 409 and "outside India" in sent.json()["detail"]
+
+
+@pytest.mark.real_auth
+def test_an_old_vendor_cannot_ask_for_a_bank_change(legacy):
+    from scripts.make_samples import cheque_letter
+
+    vendor = vendor_client("legacy-uk@example.test")
+    db.conn().execute("UPDATE bank_changes SET status = 'rejected' WHERE id = ?", (IDS["uk_change"],))  # none open
+    bank = {"account_holder": "Kestrel Facility Services Ltd", "account_number": "50200099887766",
+            "ifsc": "SFHB0000456"}
+    pdf = cheque_letter("Saffron Harbour Bank", "KESTREL FACILITY SERVICES LTD", bank["account_number"], bank["ifsc"],
+                        "2026-11-01", "Thane West Branch")
+    sent = vendor.post("/api/portal/bank-changes", data={"bank": json.dumps(bank)},
+                       files={"bank_letter": ("letter.pdf", pdf, "application/pdf")})
+    assert sent.status_code == 409, sent.text
+    assert "registered in India" in sent.json()["detail"]
+    assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("country", ["GB", "DE", "US", "FR", "in"])
+def test_a_new_submission_from_another_country_is_refused(staff, country):
+    sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {"legal_name": "Example Ltd",
+                                                                                 "country": country}})})
+    assert sent.status_code == 422, sent.text
+    assert sent.json()["detail"][0]["loc"][-1] == "country"
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
+def test_a_submission_without_a_country_is_indian(staff):
+    sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {"legal_name": "Example Pvt Ltd",
+                                                                                 "country": None}})})
+    assert sent.status_code == 200, sent.text
+    row = db.conn().execute("SELECT country, submission FROM runs WHERE id = ?", (sent.json()["run_id"],)).fetchone()
+    assert row["country"] == "IN" and json.loads(row["submission"])["company"]["country"] == "IN"
+
+
+@pytest.mark.real_auth
+def test_a_draft_from_another_country_is_refused_and_the_old_one_kept(legacy):
+    vendor = vendor_client("legacy-draft@example.test")
+    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"country": "GB"}}})
+    assert saved.status_code == 422
+    assert vendor.get("/api/portal/draft").json()["data"]["company"]["country"] == "GB"  # untouched
+    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"legal_name": "Nordwerk Software Pvt Ltd"},
+                                                           "bank": {"sort_code": "20-00-00", "ifsc": "SFHB0000123"}}})
+    assert saved.status_code == 200, saved.text
+    data = vendor.get("/api/portal/draft").json()["data"]
+    assert data["company"]["country"] == "IN" and "sort_code" not in data["bank"]  # old bank fields are dropped
+
+
+@pytest.mark.parametrize("tax_id, country, result", [
+    ("GB284917518", "GB", "review"),    # well formed, not in today's registry: as recorded before ADR-0009
+    ("GB284917519", "GB", "skipped"),   # wrong check digits: never looked up
+    ("DE814620937", "DE", "review"), ("DE814620938", "DE", "skipped"),
+    ("84-2715093", "US", "review"), ("07-2715093", "US", "skipped"),
+])
+def test_the_registry_rule_still_reads_an_old_runs_tax_id_as_it_did(tax_id, country, result):
+    from app import checks
+
+    ctx = checks.Ctx(sub={"company": {"legal_name": "Old Vendor Ltd", "country": country}, "tax": {"tax_id": tax_id}},
+                     docs={}, conn=db.conn())
+    rows = {r["id"]: r for r in checks.check_registry(ctx)}
+    assert rows["tax_registry"]["result"] == result

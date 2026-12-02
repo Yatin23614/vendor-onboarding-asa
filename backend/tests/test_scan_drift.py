@@ -45,7 +45,7 @@ def test_too_few_scans_to_judge():
 
 
 def test_a_scanned_document_in_a_run_is_counted_on_the_models_page():
-    data, files = samples.load("02_happy_germany_scanned")
+    data, files = samples.load("02_happy_india_scanned")
     pipeline.create_run(_submission(data), files, source="t", background=False)
     card = next(m for m in TestClient(app).get("/api/models").json() if m["name"] == scan.QUALITY_CARD)
     assert card["drift"]["rows"] == 1 and card["drift"]["unit"] == "scans"

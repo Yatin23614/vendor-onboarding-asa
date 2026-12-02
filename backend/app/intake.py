@@ -7,7 +7,7 @@ from fastapi import HTTPException, Request
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
-from app import pipeline, upload_guard
+from app import pipeline, site, upload_guard
 from app.schema import DOC_LABELS, Submission
 
 MAX_FILE_BYTES = upload_guard.MAX_FILE_BYTES
@@ -64,6 +64,11 @@ async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes
     return data, files
 
 
+def outside_india() -> str:
+    return (f"This submission is for a vendor registered outside India. It can't be corrected here any more; "
+            f"please contact {site.procurement_contact()}.")
+
+
 def safe_errors(errors: list[dict]) -> list[dict]:
     """Validation errors without what the person sent: each keeps only loc, msg and type. (Pydantic's own
     list carries `input`, which would echo bank details or a password back into responses, logs and proxies.)"""
@@ -95,6 +100,9 @@ async def correction(request: Request, parent: dict, *, actor: str) -> str:
     """A correction to `parent`: the new run keeps the parent's owner (create_run copies it)."""
     patch, files = await read_files(request)
     base = dict(parent["submission"])
+    if ((base.get("company") or {}).get("country") or "IN") != "IN":
+        # Stored before the app became India-only (ADR-0009): it opens, but it can't be corrected online.
+        raise HTTPException(409, outside_india())
     # A review request belongs to a file: a slot with a new file drops the old request unless the patch asks again.
     reviews = base.get("document_reviews")
     if isinstance(reviews, dict):

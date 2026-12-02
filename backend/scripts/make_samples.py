@@ -4,7 +4,7 @@
 
 Writes backend/data/*.csv and backend/samples/<scenario>/ (meta.json, submission.json, PDFs).
 Every company, person, tax ID and bank account is invented; the IDs are generated with valid
-check digits so the format checks have something real to test.
+check digits so the format checks have something real to test. Every vendor is Indian (ADR-0009).
 """
 
 import csv
@@ -32,27 +32,6 @@ rng = random.Random(2026)
 def gstin(state: str, pan: str, entity: str = "1") -> str:
     first14 = f"{state}{pan}{entity}Z"
     return first14 + ids.gstin_check_char(first14)
-
-
-def gb_vat(seven: str) -> str:
-    total = sum(int(d) * w for d, w in zip(seven, range(8, 1, -1)))
-    return f"GB{seven}{(-total) % 97:02d}"
-
-
-def de_vat(eight: str) -> str:
-    return f"DE{eight}{ids.de_vat_check_digit(eight)}"
-
-
-def iban(country: str, bban: str) -> str:
-    return f"{country}{ids.iban_check_digits(country, bban)}{bban}"
-
-
-def routing(eight: str) -> str:
-    return eight + ids.routing_check_digit(eight)
-
-
-def fmt_iban(value: str) -> str:
-    return " ".join(value[i:i + 4] for i in range(0, len(value), 4))
 
 
 # ------------------------------------------------------------------ PDF drawing
@@ -280,7 +259,7 @@ def build():
                     "address": {"line1": "Unit 14, Bhiwandi Logistics Park", "city": "Thane", "state": "Maharashtra",
                                 "postal_code": "421302", "country": "IN"}, "website": "brightline-logistics.example"},
         "tax": {"tax_id": g1, "pan": pan1},
-        "bank": {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank", "bank_country": "IN",
+        "bank": {"account_holder": "Brightline Logistics Private Limited", "bank_name": "Saffron Harbour Bank",
                  "account_number": acct1, "ifsc": ifsc1},
         "contact": {"name": "Priya Kulkarni", "email": "accounts@brightline-logistics.example", "phone": "+91 98200 11223"},
         "category": "logistics", "annual_spend_usd": 180000,
@@ -297,139 +276,114 @@ def build():
                                                "Sahyog General Insurance Co.", "INR 5,00,00,000", "2027-06-30", "2026-07-01"),
     })
 
-    # 2. Happy path, Germany, scanned bank letter --------------------------------
-    vat2 = de_vat("81462093")
-    iban2 = iban("DE", "20099071" + "0628441907")
-    registry_rows.append({"tax_id": vat2, "legal_name": "Nordwerk Software GmbH", "trade_name": "", "status": "Active",
-                          "status_date": "2021-02-01", "country": "DE", "state": "Hamburg"})
-    letter2 = draw_doc("Bankbestätigung / Bank Account Confirmation", "Elbufer Handelsbank AG · Hamburg", [
-        ("Kontoinhaber / Account Holder", "Nordwerk Software GmbH"), ("IBAN", fmt_iban(iban2)), ("BIC", "ELHBDEHHXXX"),
-        ("Bank", "Elbufer Handelsbank AG"), ("Datum / Date", "2026-10-20"),
-    ], "Unterschrift / signature. Synthetic specimen.", accent="#5b5b5b",
-        extra=["Wir bestätigen, dass das oben genannte Konto bei uns geführt wird."])
-    scenario("02_happy_germany_scanned", {
-        "order": 2, "title": "Nordwerk Software (Germany, scanned letter)", "kind": "happy",
+    # 2. Happy path, India, scanned bank letter ------------------------------------
+    pan2 = "AAJCN6402L"
+    g2 = gstin("29", pan2)
+    acct2, ifsc2 = "912020045518273", "DKHB0004271"
+    registry_rows.append({"tax_id": g2, "legal_name": "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+                          "trade_name": "Nilgiri Software", "status": "Active", "status_date": "2020-07-01",
+                          "country": "IN", "state": "Karnataka"})
+    scenario("02_happy_india_scanned", {
+        "order": 2, "title": "Nilgiri Software Solutions (India, scanned letter)", "kind": "happy",
         "expected": "approved",
-        "description": "German vendor whose bank letter is a tilted, grainy scan with no text layer. The LLM reads the image; the rules still check every field it returns. If the LLM is down, the scan goes to a reviewer instead of being guessed.",
+        "description": "Software vendor whose bank letter is a tilted, grainy scan with no text layer. Local OCR reads it; the rules still check every field it returns. If neither OCR nor the LLM can read it, the scan goes to a reviewer instead of being guessed.",
     }, {
-        "company": {"legal_name": "Nordwerk Software GmbH", "entity_type": "company", "country": "DE",
-                    "registration_number": "HRB 168422",
-                    "address": {"line1": "Stresemannstraße 29", "city": "Hamburg", "state": "Hamburg",
-                                "postal_code": "22769", "country": "DE"}, "website": "nordwerk.example"},
-        "tax": {"tax_id": vat2},
-        "bank": {"account_holder": "Nordwerk Software GmbH", "bank_name": "Elbufer Handelsbank AG", "bank_country": "DE",
-                 "iban": fmt_iban(iban2), "swift": "ELHBDEHHXXX"},
-        "contact": {"name": "Lena Hoffmann", "email": "finanzen@nordwerk.example", "phone": "+49 40 2286 1140"},
+        "company": {"legal_name": "Nilgiri Software Solutions Private Limited", "trade_name": "Nilgiri Software",
+                    "entity_type": "company", "country": "IN", "registration_number": "U72200KA2020PTC138451",
+                    "address": {"line1": "4th Floor, 12 Residency Road", "city": "Bengaluru", "state": "Karnataka",
+                                "postal_code": "560025", "country": "IN"}, "website": "nilgirisoftware.example"},
+        "tax": {"tax_id": g2, "pan": pan2},
+        "bank": {"account_holder": "Nilgiri Software Solutions Private Limited", "bank_name": "Deccan Highland Bank",
+                 "account_number": acct2, "ifsc": ifsc2},
+        "contact": {"name": "Lakshmi Narayan", "email": "finance@nilgirisoftware.example", "phone": "+91 80 4110 2286"},
         "category": "software", "annual_spend_usd": 64000,
-        "documents": {"tax_certificate": "ust_bestaetigung.pdf", "incorporation_certificate": "handelsregister_auszug.pdf",
-                      "bank_letter": "bankbestaetigung_scan.pdf"},
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
+                      "bank_letter": "bank_letter_scan.pdf"},
     }, {
-        "ust_bestaetigung.pdf": draw_doc("Umsatzsteuer: VAT Registration Certificate", "Bundeszentralamt für Steuern", [
-            ("USt-IdNr", vat2), ("Legal Name", "Nordwerk Software GmbH"),
-            ("Address", "Stresemannstraße 29, 22769 Hamburg"), ("Date of Issue", "2021-02-01"),
-        ], "Synthetic specimen.", accent="#000000"),
-        "handelsregister_auszug.pdf": draw_doc("Handelsregister B: Certificate of Incorporation (Auszug)", "Amtsgericht Hamburg", [
-            ("Company Name", "Nordwerk Software GmbH"), ("HRB", "HRB 168422"), ("Date of Incorporation", "2021-01-12"),
-            ("Register Court", "Amtsgericht Hamburg"),
-        ], "Synthetic specimen.", accent="#3d3d3d"),
-        "bankbestaetigung_scan.pdf": scanned(letter2),
+        "gst_certificate.pdf": gst_certificate(g2, "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED", "Nilgiri Software",
+                                               "4th Floor, 12 Residency Road, Bengaluru 560025", "Karnataka", "2020-07-01"),
+        "certificate_of_incorporation.pdf": mca_certificate("NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+                                                            "U72200KA2020PTC138451", "2020-06-15", "Bengaluru"),
+        "bank_letter_scan.pdf": scanned(cheque_letter("Deccan Highland Bank", "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+                                                      acct2, ifsc2, "2026-10-20", "Residency Road Branch")),
     })
 
     # 3. Edge: bank account in a person's name -------------------------------------
-    vat3 = gb_vat("2849175")
-    sort3, acct3 = "99-21-47", "71625093"
-    iban3_new = iban("GB", "MRCB" + "994784" + "83310457")
-    registry_rows.append({"tax_id": vat3, "legal_name": "Kestrel Facility Services Ltd", "trade_name": "", "status": "Active",
-                          "status_date": "2017-09-01", "country": "GB", "state": "Greater Manchester"})
-    kestrel_ins = insurance("Kestrel Facility Services Ltd", "PL-77310482", "Northgate Mutual Insurance plc",
-                            "GBP 5,000,000", "2027-03-31", "2026-04-01")
+    pan3 = "AABCK7319D"
+    g3 = gstin("27", pan3)
+    acct3, ifsc3 = "20381145560931", "WGCB0001187"
+    acct3_new, ifsc3_new = "771045009382", "ASCB0002214"
+    registry_rows.append({"tax_id": g3, "legal_name": "KONKAN FACILITY SERVICES PRIVATE LIMITED", "trade_name": "",
+                          "status": "Active", "status_date": "2017-09-01", "country": "IN", "state": "Maharashtra"})
+    konkan_ins = insurance("Konkan Facility Services Private Limited", "PL-77310482", "Sahyog General Insurance Co.",
+                           "INR 4,00,00,000", "2027-03-31", "2026-04-01")
     scenario("03_edge_personal_bank_account", {
-        "order": 3, "title": "Kestrel Facility Services (UK): bank account in a person's name", "kind": "edge",
+        "order": 3, "title": "Konkan Facility Services (India): bank account in a person's name", "kind": "edge",
         "expected": "pending (vendor action), then approved after resubmission",
-        "description": "Every document is genuine, but the account to be paid belongs to 'Jason Patel', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.",
+        "description": "Every document is genuine, but the account to be paid belongs to 'Rajesh Patil', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.",
     }, {
-        "company": {"legal_name": "Kestrel Facility Services Ltd", "entity_type": "company", "country": "GB",
-                    "registration_number": "10942271",
-                    "address": {"line1": "3 Ancoats Works, Pollard Street", "city": "Manchester", "state": "Greater Manchester",
-                                "postal_code": "M4 7DS", "country": "GB"}, "website": "kestrel-fs.example"},
-        "tax": {"tax_id": "GB 284 9175 " + vat3[-2:]},
-        "bank": {"account_holder": "Jason Patel", "bank_name": "Pennine Mutual Bank", "bank_country": "GB",
-                 "account_number": acct3, "sort_code": sort3},
-        "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example", "phone": "+44 161 496 0821"},
+        "company": {"legal_name": "Konkan Facility Services Private Limited", "entity_type": "company", "country": "IN",
+                    "registration_number": "U74999MH2017PTC298114",
+                    "address": {"line1": "Office 7, Ashar IT Park, Wagle Estate", "city": "Thane", "state": "Maharashtra",
+                                "postal_code": "400604", "country": "IN"}, "website": "konkan-fs.example"},
+        "tax": {"tax_id": g3, "pan": pan3},
+        "bank": {"account_holder": "Rajesh Patil", "bank_name": "Western Ghats Co-operative Bank",
+                 "account_number": acct3, "ifsc": ifsc3},
+        "contact": {"name": "Rajesh Patil", "email": "rajesh@konkan-fs.example", "phone": "+91 98190 44821"},
         "category": "facilities", "annual_spend_usd": 95000,
-        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "companies_house.pdf",
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
                       "bank_letter": "bank_letter.pdf", "insurance_certificate": "public_liability.pdf"},
     }, {
-        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
-            ("VAT Registration Number", "GB 284 9175 " + vat3[-2:]), ("Legal Name", "Kestrel Facility Services Ltd"),
-            ("Address", "3 Ancoats Works, Pollard Street, Manchester M4 7DS"), ("Effective Date", "2017-09-01"),
-        ], "Synthetic specimen.", accent="#005a30"),
-        "companies_house.pdf": draw_doc("Certificate of Incorporation of a Private Limited Company", "Companies House", [
-            ("Company Name", "KESTREL FACILITY SERVICES LIMITED"), ("Company Number", "10942271"),
-            ("Date of Incorporation", "2017-08-24"), ("Jurisdiction", "England and Wales"),
-        ], "Synthetic specimen.", accent="#1d3557"),
-        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Pennine Mutual Bank plc · Manchester Piccadilly", [
-            ("Account Name", "Mr Jason Patel"), ("Sort Code", sort3), ("Account Number", acct3),
-            ("Bank Name", "Pennine Mutual Bank plc"), ("Date", "2026-11-10"),
-        ], "Synthetic specimen.", accent="#00395d", extra=["Personal current account."]),
-        "public_liability.pdf": kestrel_ins,
-        "bank_letter_company.pdf": draw_doc("Bank Account Confirmation", "Mersey Commercial Bank plc · Manchester", [
-            ("Account Name", "Kestrel Facility Services Ltd"), ("Sort Code", "99-47-84"), ("Account Number", "83310457"),
-            ("IBAN", fmt_iban(iban3_new)), ("Bank Name", "Mersey Commercial Bank plc"), ("Date", "2026-11-24"),
-        ], "Synthetic specimen.", accent="#db0011", extra=["Business current account."]),
+        "gst_certificate.pdf": gst_certificate(g3, "KONKAN FACILITY SERVICES PRIVATE LIMITED", "-",
+                                               "Office 7, Ashar IT Park, Wagle Estate, Thane 400604", "Maharashtra",
+                                               "2017-09-01"),
+        "certificate_of_incorporation.pdf": mca_certificate("KONKAN FACILITY SERVICES PRIVATE LIMITED",
+                                                            "U74999MH2017PTC298114", "2017-08-24", "Mumbai"),
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Western Ghats Co-operative Bank · Thane West", [
+            ("Account Holder", "Mr Rajesh Patil"), ("Account Number", acct3), ("IFSC", ifsc3),
+            ("Bank Name", "Western Ghats Co-operative Bank"), ("Account Type", "Savings Account"), ("Date", "2026-11-10"),
+        ], "Synthetic specimen.", accent="#00395d", extra=["Personal savings account."]),
+        "public_liability.pdf": konkan_ins,
+        "bank_letter_company.pdf": cheque_letter("Arabian Sea Commercial Bank", "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+                                                 acct3_new, ifsc3_new, "2026-11-24", "Wagle Estate Branch"),
     }, resubmission={
-        "bank": {"account_holder": "Kestrel Facility Services Ltd", "bank_name": "Mersey Commercial Bank plc",
-                 "account_number": "83310457", "sort_code": "99-47-84", "iban": fmt_iban(iban3_new)},
-        "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example"},
+        "bank": {"account_holder": "Konkan Facility Services Private Limited", "bank_name": "Arabian Sea Commercial Bank",
+                 "account_number": acct3_new, "ifsc": ifsc3_new},
+        "contact": {"name": "Rajesh Patil", "email": "rajesh@konkan-fs.example"},
         "documents": {"bank_letter": "bank_letter_company.pdf"},
     })
 
-    # 4. Edge: UK VAT number from a company registered in Germany -----------------
-    vat4_gb = gb_vat("3318406")
-    vat4_de = de_vat("29357718")
-    iban4 = iban("DE", "70099083" + "0015530817")
-    registry_rows += [
-        {"tax_id": vat4_gb, "legal_name": "Alpenblick Consulting Ltd", "trade_name": "", "status": "Active",
-         "status_date": "2022-06-01", "country": "GB", "state": "London"},
-        {"tax_id": vat4_de, "legal_name": "Alpenblick Consulting GmbH", "trade_name": "", "status": "Active",
-         "status_date": "2018-03-01", "country": "DE", "state": "Bayern"},
-    ]
-    scenario("04_edge_wrong_country_tax_id", {
-        "order": 4, "title": "Alpenblick Consulting (Germany): UK tax ID", "kind": "edge",
+    # 4. Edge: the PAN typed where the GSTIN goes ----------------------------------
+    pan4 = "AAECY4410M"
+    g4 = gstin("07", pan4)
+    acct4, ifsc4 = "601200448731", "IPMB0000916"
+    registry_rows.append({"tax_id": g4, "legal_name": "YAMUNA ADVISORY PRIVATE LIMITED", "trade_name": "",
+                          "status": "Active", "status_date": "2018-03-01", "country": "IN", "state": "Delhi"})
+    scenario("04_edge_wrong_type_tax_id", {
+        "order": 4, "title": "Yamuna Advisory (India): PAN given as the GSTIN", "kind": "edge",
         "expected": "pending (vendor action), then approved after resubmission",
-        "description": "Registered in Germany as a GmbH, but gave the VAT number of its UK sister company (a valid UK number, so a simple format check would pass it). The process recognises it as a UK VAT number, explains that in plain words, and notices the certificate is for 'Ltd', not 'GmbH'.",
+        "description": "The vendor typed its PAN (a valid PAN, so a simple 'is it filled in' check would pass it) into the GSTIN box. The process recognises it as a PAN, explains in plain words where to find the GSTIN, and notices the certificate shows a different number.",
     }, {
-        "company": {"legal_name": "Alpenblick Consulting GmbH", "entity_type": "company", "country": "DE",
-                    "registration_number": "HRB 241187",
-                    "address": {"line1": "Leopoldstraße 112", "city": "München", "state": "Bayern",
-                                "postal_code": "80802", "country": "DE"}, "website": "alpenblick.example"},
-        "tax": {"tax_id": vat4_gb},
-        "bank": {"account_holder": "Alpenblick Consulting GmbH", "bank_name": "Alpenglühen Bank", "bank_country": "DE",
-                 "iban": fmt_iban(iban4), "swift": "AGLBDEMMXXX"},
-        "contact": {"name": "Tobias Brandl", "email": "t.brandl@alpenblick.example", "phone": "+49 89 3304 7710"},
+        "company": {"legal_name": "Yamuna Advisory Private Limited", "entity_type": "company", "country": "IN",
+                    "registration_number": "U74140DL2018PTC331207",
+                    "address": {"line1": "B-14, Defence Colony", "city": "New Delhi", "state": "Delhi",
+                                "postal_code": "110024", "country": "IN"}, "website": "yamuna-advisory.example"},
+        "tax": {"tax_id": pan4, "pan": pan4},
+        "bank": {"account_holder": "Yamuna Advisory Private Limited", "bank_name": "Indraprastha Merchant Bank",
+                 "account_number": acct4, "ifsc": ifsc4},
+        "contact": {"name": "Tarun Bhatia", "email": "t.bhatia@yamuna-advisory.example", "phone": "+91 11 4605 7710"},
         "category": "professional_services", "annual_spend_usd": 120000,
-        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "handelsregister.pdf",
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
                       "bank_letter": "bank_letter.pdf"},
     }, {
-        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
-            ("VAT Registration Number", vat4_gb), ("Legal Name", "Alpenblick Consulting Ltd"),
-            ("Address", "41 Old Street, London EC1V 9HL"), ("Effective Date", "2022-06-01"),
-        ], "Synthetic specimen.", accent="#005a30"),
-        "handelsregister.pdf": draw_doc("Handelsregister B: Certificate of Incorporation (Auszug)", "Amtsgericht München", [
-            ("Company Name", "Alpenblick Consulting GmbH"), ("HRB", "HRB 241187"), ("Date of Incorporation", "2018-02-14"),
-            ("Register Court", "Amtsgericht München"),
-        ], "Synthetic specimen.", accent="#3d3d3d"),
-        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Alpenglühen Bank eG", [
-            ("Account Holder", "Alpenblick Consulting GmbH"), ("IBAN", fmt_iban(iban4)), ("BIC", "AGLBDEMMXXX"),
-            ("Bank Name", "Alpenglühen Bank eG"), ("Date", "2026-11-05"),
-        ], "Synthetic specimen.", accent="#004b87"),
-        "ust_bestaetigung.pdf": draw_doc("Umsatzsteuer: VAT Registration Certificate", "Bundeszentralamt für Steuern", [
-            ("USt-IdNr", vat4_de), ("Legal Name", "Alpenblick Consulting GmbH"),
-            ("Address", "Leopoldstraße 112, 80802 München"), ("Date of Issue", "2018-03-01"),
-        ], "Synthetic specimen.", accent="#000000"),
+        "gst_certificate.pdf": gst_certificate(g4, "YAMUNA ADVISORY PRIVATE LIMITED", "-",
+                                               "B-14, Defence Colony, New Delhi 110024", "Delhi", "2018-03-01"),
+        "certificate_of_incorporation.pdf": mca_certificate("YAMUNA ADVISORY PRIVATE LIMITED", "U74140DL2018PTC331207",
+                                                            "2018-02-14", "Delhi"),
+        "bank_letter.pdf": cheque_letter("Indraprastha Merchant Bank", "YAMUNA ADVISORY PRIVATE LIMITED", acct4, ifsc4,
+                                         "2026-11-05", "Defence Colony Branch"),
     }, resubmission={
-        "tax": {"tax_id": vat4_de},
-        "documents": {"tax_certificate": "ust_bestaetigung.pdf"},
+        "tax": {"tax_id": g4},
     })
 
     # 5. Edge: borrowed GSTIN (looks fine, isn't) ---------------------------------
@@ -450,7 +404,7 @@ def build():
                                 "postal_code": "410501", "country": "IN"}},
         "tax": {"tax_id": g5, "pan": pan5_given},
         "bank": {"account_holder": "Sahyadri Components Private Limited", "bank_name": "Peacock Trust Bank",
-                 "bank_country": "IN", "account_number": acct5, "ifsc": ifsc5},
+                 "account_number": acct5, "ifsc": ifsc5},
         "contact": {"name": "Amol Deshmukh", "email": "purchase@sahyadri-components.example", "phone": "+91 99230 44871"},
         "category": "goods", "annual_spend_usd": 140000,
         "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
@@ -465,44 +419,39 @@ def build():
     })
 
     # 6. Edge: bank account already used by another vendor ------------------------
-    ein6 = "84-2715093"
-    routing6, acct6 = routing("07199912"), "4471902266"
-    registry_rows.append({"tax_id": ein6, "legal_name": "Apex Office Supplies LLC", "trade_name": "", "status": "Active",
-                          "status_date": "2025-12-01", "country": "US", "state": "Illinois"})
-    shared_key = registry.bank_key({"routing_number": routing6, "account_number": acct6}, "US")
-    vendor_rows.append({"vendor_id": "V-1017", "legal_name": "Summit Stationery Inc", "country": "US",
-                        "tax_id": "36-4410825", "bank_key": shared_key, "status": "active", "onboarded_at": "2025-03-18"})
+    pan6 = "AAGCV5803B"
+    g6 = gstin("24", pan6)
+    acct6, ifsc6 = "4471902266", "SBRM0007120"
+    registry_rows.append({"tax_id": g6, "legal_name": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED", "trade_name": "",
+                          "status": "Active", "status_date": "2025-12-01", "country": "IN", "state": "Gujarat"})
+    shared_key = registry.bank_key({"ifsc": ifsc6, "account_number": acct6}, "IN")
+    vendor_rows.append({"vendor_id": "V-1017", "legal_name": "SUMMIT STATIONERY PRIVATE LIMITED", "country": "IN",
+                        "tax_id": gstin("24", "AAKCS4410E"), "bank_key": shared_key, "status": "active",
+                        "onboarded_at": "2025-03-18"})
     scenario("06_edge_shared_bank_account", {
-        "order": 6, "title": "Apex Office Supplies (US): bank account of another vendor", "kind": "edge",
+        "order": 6, "title": "Vindhya Office Supplies (India): bank account of another vendor", "kind": "edge",
         "expected": "rejected",
-        "description": "A brand-new LLC whose documents are all consistent. But the account it wants to be paid into already belongs to an existing vendor, Summit Stationery (V-1017). Two unrelated vendors sharing one account is a strong fake-vendor signal: rejected, escalated, and the vendor is not told which check failed.",
+        "description": "A young company whose documents are all consistent. But the account it wants to be paid into already belongs to an existing vendor, Summit Stationery (V-1017). Two unrelated vendors sharing one account is a strong fake-vendor signal: rejected, escalated, and the vendor is not told which check failed.",
     }, {
-        "company": {"legal_name": "Apex Office Supplies LLC", "entity_type": "company", "country": "US",
-                    "registration_number": "LLC-0918274",
-                    "address": {"line1": "1180 W Fulton Market, Suite 300", "city": "Chicago", "state": "Illinois",
-                                "postal_code": "60607", "country": "US"}},
-        "tax": {"tax_id": ein6},
-        "bank": {"account_holder": "Apex Office Supplies LLC", "bank_name": "Lakeshore National Bank", "bank_country": "US",
-                 "account_number": acct6, "routing_number": routing6},
-        "contact": {"name": "Dana Whitfield", "email": "dana@apexofficesupplies.example", "phone": "+1 312 555 0148"},
+        "company": {"legal_name": "Vindhya Office Supplies Private Limited", "entity_type": "company", "country": "IN",
+                    "registration_number": "U52100GJ2025PTC158274",
+                    "address": {"line1": "Shop 11, Sahjanand Complex, C G Road", "city": "Ahmedabad", "state": "Gujarat",
+                                "postal_code": "380009", "country": "IN"}},
+        "tax": {"tax_id": g6, "pan": pan6},
+        "bank": {"account_holder": "Vindhya Office Supplies Private Limited", "bank_name": "Sabarmati Rural Bank",
+                 "account_number": acct6, "ifsc": ifsc6},
+        "contact": {"name": "Hetal Shah", "email": "hetal@vindhyaoffice.example", "phone": "+91 79 2640 0148"},
         "category": "goods", "annual_spend_usd": 85000,
-        "documents": {"tax_certificate": "w9.pdf", "incorporation_certificate": "articles_of_organization.pdf",
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
                       "bank_letter": "bank_letter.pdf"},
     }, {
-        "w9.pdf": draw_doc("Form W-9: Request for Taxpayer Identification Number", "Department of the Treasury · IRS", [
-            ("Name", "Apex Office Supplies LLC"), ("Federal tax classification", "Limited liability company"),
-            ("Address", "1180 W Fulton Market, Suite 300, Chicago, IL 60607"),
-            ("Employer identification number", ein6), ("Date", "2026-11-14"),
-        ], "Synthetic specimen.", accent="#1c1c1c"),
-        "articles_of_organization.pdf": draw_doc("Certificate of Incorporation: Articles of Organization",
-                                                 "State of Illinois · Secretary of State", [
-            ("Company Name", "Apex Office Supplies LLC"), ("Registration Number", "LLC-0918274"),
-            ("Date of Incorporation", "2025-11-20"), ("Jurisdiction", "Illinois"),
-        ], "Synthetic specimen.", accent="#5c3d99"),
-        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Lakeshore National Bank · Chicago", [
-            ("Account Holder", "Apex Office Supplies LLC"), ("ABA Routing Number", routing6), ("Account Number", acct6),
-            ("Bank Name", "Lakeshore National Bank"), ("Date", "2026-11-14"),
-        ], "Synthetic specimen.", accent="#0f4c81"),
+        "gst_certificate.pdf": gst_certificate(g6, "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED", "-",
+                                               "Shop 11, Sahjanand Complex, C G Road, Ahmedabad 380009", "Gujarat",
+                                               "2025-12-01"),
+        "certificate_of_incorporation.pdf": mca_certificate("VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
+                                                            "U52100GJ2025PTC158274", "2025-11-20", "Ahmedabad"),
+        "bank_letter.pdf": cheque_letter("Sabarmati Rural Bank", "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED", acct6, ifsc6,
+                                         "2026-11-14", "C G Road Branch"),
     })
 
     # 7. Edge: wrong document uploaded (sole proprietor) ---------------------------
@@ -521,7 +470,7 @@ def build():
                     "address": {"line1": "17 Ranganathan Street, T. Nagar", "city": "Chennai", "state": "Tamil Nadu",
                                 "postal_code": "600017", "country": "IN"}},
         "tax": {"tax_id": g7, "pan": pan7},
-        "bank": {"account_holder": "Meera Iyer", "bank_name": "Tamarind Coast Bank", "bank_country": "IN",
+        "bank": {"account_holder": "Meera Iyer", "bank_name": "Tamarind Coast Bank",
                  "account_number": acct7, "ifsc": ifsc7},
         "contact": {"name": "Meera Iyer", "email": "lotusprintworks@gmail.com", "phone": "+91 94440 18822"},
         "category": "goods", "annual_spend_usd": 12000,
@@ -539,44 +488,40 @@ def build():
     }, resubmission={"documents": {"bank_letter": "cancelled_cheque.pdf"}})
 
     # 8. Edge: bank letter edited after scanning ------------------------------------
-    vat8 = gb_vat("4471820")
-    sort8, genuine8, fraud8 = "99-62-26", "20417763", "55102938"
-    registry_rows.append({"tax_id": vat8, "legal_name": "Copperfield Print & Packaging Ltd", "trade_name": "",
-                          "status": "Active", "status_date": "2015-05-01", "country": "GB", "state": "West Midlands"})
+    pan8 = "AADCC2671H"
+    g8 = gstin("33", pan8)
+    ifsc8, genuine8, fraud8 = "MCBK0000652", "520417763018", "551029384417"
+    registry_rows.append({"tax_id": g8, "legal_name": "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED", "trade_name": "",
+                          "status": "Active", "status_date": "2015-05-01", "country": "IN", "state": "Tamil Nadu"})
 
-    def severn_letter(account):
-        return draw_doc("Bank Account Confirmation", "Severn Valley Bank plc · Birmingham Colmore Row", [
-            ("Account Name", "Copperfield Print & Packaging Ltd"), ("Sort Code", sort8), ("Account Number", account),
-            ("Bank Name", "Severn Valley Bank plc"), ("Date", "2026-11-18"),
-        ], "Synthetic specimen.", accent="#006a4d", extra=["Business current account."])
+    def marina_letter(account):
+        return cheque_letter("Marina Coast Bank", "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED", account, ifsc8,
+                             "2026-11-18", "Guindy Industrial Estate Branch")
 
     scenario("08_edge_edited_scan", {
-        "order": 8, "title": "Copperfield Print & Packaging (UK): edited bank letter", "kind": "edge",
+        "order": 8, "title": "Coromandel Print & Packaging (India): edited bank letter", "kind": "edge",
         "expected": "pending (review)",
         "description": "Everything matches: the form, the bank letter, the registry. That is the point: the scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis spots the pasted-in number and shows the reviewer where.",
     }, {
-        "company": {"legal_name": "Copperfield Print & Packaging Ltd", "entity_type": "company", "country": "GB",
-                    "registration_number": "09518832",
-                    "address": {"line1": "Unit 6, Hockley Works, Vyse Street", "city": "Birmingham",
-                                "state": "West Midlands", "postal_code": "B18 6LT", "country": "GB"},
-                    "website": "copperfield-pack.example"},
-        "tax": {"tax_id": vat8},
-        "bank": {"account_holder": "Copperfield Print & Packaging Ltd", "bank_name": "Severn Valley Bank plc", "bank_country": "GB",
-                 "account_number": fraud8, "sort_code": sort8},
-        "contact": {"name": "Gareth Mills", "email": "accounts@copperfield-pack.example", "phone": "+44 121 496 0377"},
+        "company": {"legal_name": "Coromandel Print & Packaging Private Limited", "entity_type": "company", "country": "IN",
+                    "registration_number": "U22219TN2015PTC100412",
+                    "address": {"line1": "Plot 31, SIDCO Industrial Estate, Guindy", "city": "Chennai",
+                                "state": "Tamil Nadu", "postal_code": "600032", "country": "IN"},
+                    "website": "coromandel-pack.example"},
+        "tax": {"tax_id": g8, "pan": pan8},
+        "bank": {"account_holder": "Coromandel Print & Packaging Private Limited", "bank_name": "Marina Coast Bank",
+                 "account_number": fraud8, "ifsc": ifsc8},
+        "contact": {"name": "Karthik Raman", "email": "accounts@coromandel-pack.example", "phone": "+91 44 2250 0377"},
         "category": "goods", "annual_spend_usd": 60000,
-        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "companies_house.pdf",
+        "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
                       "bank_letter": "bank_letter_scan.pdf"},
     }, {
-        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
-            ("VAT Registration Number", vat8), ("Legal Name", "Copperfield Print & Packaging Ltd"),
-            ("Address", "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT"), ("Effective Date", "2015-05-01"),
-        ], "Synthetic specimen.", accent="#005a30"),
-        "companies_house.pdf": draw_doc("Certificate of Incorporation of a Private Limited Company", "Companies House", [
-            ("Company Name", "COPPERFIELD PRINT & PACKAGING LIMITED"), ("Company Number", "09518832"),
-            ("Date of Incorporation", "2015-04-14"), ("Jurisdiction", "England and Wales"),
-        ], "Synthetic specimen.", accent="#1d3557"),
-        "bank_letter_scan.pdf": edited_scan(severn_letter(genuine8), severn_letter(fraud8), row=2),
+        "gst_certificate.pdf": gst_certificate(g8, "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED", "-",
+                                               "Plot 31, SIDCO Industrial Estate, Guindy, Chennai 600032", "Tamil Nadu",
+                                               "2015-05-01"),
+        "certificate_of_incorporation.pdf": mca_certificate("COROMANDEL PRINT & PACKAGING PRIVATE LIMITED",
+                                                            "U22219TN2015PTC100412", "2015-04-14", "Chennai"),
+        "bank_letter_scan.pdf": edited_scan(marina_letter(genuine8), marina_letter(fraud8), row=1),
     })
 
     # 9. Edge: unreadable phone photo -------------------------------------------------
@@ -598,7 +543,7 @@ def build():
                                 "postal_code": "560011", "country": "IN"}, "website": "kaverifresh.example"},
         "tax": {"tax_id": g9, "pan": pan9},
         "bank": {"account_holder": "Kaveri Fresh Foods Private Limited", "bank_name": "Banyan Grove Bank",
-                 "bank_country": "IN", "account_number": acct9, "ifsc": ifsc9},
+                 "account_number": acct9, "ifsc": ifsc9},
         "contact": {"name": "Shruti Rao", "email": "finance@kaverifresh.example", "phone": "+91 98450 22714"},
         "category": "goods", "annual_spend_usd": 40000,
         "documents": {"tax_certificate": "gst_certificate.pdf", "incorporation_certificate": "certificate_of_incorporation.pdf",
@@ -622,27 +567,16 @@ def build():
                     "Ironbridge Engineering", "Clearview Glass", "Tidewater Chemicals", "Brightpath Training", "Granite IT Services"]
     states = [("27", "Maharashtra"), ("29", "Karnataka"), ("07", "Delhi"), ("33", "Tamil Nadu"), ("24", "Gujarat")]
     for i, base in enumerate(filler_names):
-        country = ["IN", "IN", "US", "GB", "DE"][i % 5]
-        if country == "IN":
-            code, state = states[i % len(states)]
-            pan = "AA" + "BCDEFGHJKL"[i % 10] + "C" + base[0].upper() + f"{rng.randint(1000, 9999)}" + "ABCDEFGHJK"[i % 10]
-            tax_id, legal = gstin(code, pan), f"{base.upper()} PRIVATE LIMITED"
-            key = f"IFSC:ICIC000{rng.randint(1000, 9999)}:{rng.randint(10**11, 10**12 - 1)}"
-        elif country == "US":
-            tax_id, legal, state = f"{rng.choice(['46', '81', '27', '93'])}-{rng.randint(1000000, 9999999)}", f"{base} Inc", "Texas"
-            key = f"ABA:{routing(str(rng.randint(10**7, 10**8 - 1)))}:{rng.randint(10**9, 10**10 - 1)}"
-        elif country == "GB":
-            tax_id, legal, state = gb_vat(str(rng.randint(10**6, 10**7 - 1))), f"{base} Ltd", "London"
-            key = f"SORT:{rng.randint(100000, 999999)}:{rng.randint(10**7, 10**8 - 1)}"
-        else:
-            tax_id, legal, state = de_vat(str(rng.randint(10**7, 10**8 - 1))), f"{base} GmbH", "Berlin"
-            key = "IBAN:" + iban("DE", f"{rng.randint(10**7, 10**8 - 1)}{rng.randint(10**9, 10**10 - 1)}")
+        code, state = states[i % len(states)]
+        pan = "AA" + "BCDEFGHJKL"[i % 10] + "C" + base[0].upper() + f"{rng.randint(1000, 9999)}" + "ABCDEFGHJK"[i % 10]
+        tax_id, legal = gstin(code, pan), f"{base.upper()} PRIVATE LIMITED"
+        key = f"IFSC:ICIC000{rng.randint(1000, 9999)}:{rng.randint(10**11, 10**12 - 1)}"
         status = "Cancelled" if i == 13 else "Active"
         registry_rows.append({"tax_id": tax_id, "legal_name": legal, "trade_name": base, "status": status,
-                              "status_date": f"20{18 + i % 7}-0{1 + i % 9}-1{i % 9}", "country": country, "state": state})
+                              "status_date": f"20{18 + i % 7}-0{1 + i % 9}-1{i % 9}", "country": "IN", "state": state})
         if i % 3 != 2:
             vendor_rows.append({"vendor_id": f"V-{1001 + i if 1001 + i != 1017 else 1099}", "legal_name": legal,
-                                "country": country, "tax_id": tax_id, "bank_key": key, "status": "active",
+                                "country": "IN", "tax_id": tax_id, "bank_key": key, "status": "active",
                                 "onboarded_at": f"202{3 + i % 3}-{1 + i % 12:02d}-{10 + i % 18}"})
 
     with open(DATA / "tax_registry.csv", "w", newline="", encoding="utf-8") as f:

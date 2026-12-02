@@ -76,16 +76,15 @@ def asks(result: dict | None) -> list[str]:
 CORRECTION_FIELDS = (
     "company.legal_name", "company.trade_name", "company.entity_type", "company.address.line1",
     "company.address.city", "company.address.state", "company.address.postal_code", "tax.tax_id", "tax.pan",
-    "bank.account_holder", "bank.bank_name", "bank.account_number", "bank.iban", "bank.sort_code",
-    "bank.routing_number", "bank.ifsc", "bank.swift", "contact.name", "contact.email", "contact.phone", "category",
+    "bank.account_holder", "bank.bank_name", "bank.account_number", "bank.ifsc", "contact.name", "contact.email", "contact.phone", "category",
     "annual_spend_usd")
 
 # A fixable check and the form fields and documents its ask is about. Keys ending in ":" match by prefix, and the
-# rest of the id is the document type (doc_present:bank_letter) or the bank field (bank_format:iban).
+# rest of the id is the document type (doc_present:bank_letter) or the bank field (bank_format:ifsc).
 _ASKED = {
     "tax_id_format": (["tax.tax_id"], []), "pan_format": (["tax.pan"], []),
     "phone": (["contact.phone"], []), "email": (["contact.email"], []),
-    "company_number_format": (["company.company_number"], []), "lei_format": (["company.lei"], []),
+    "lei_format": (["company.lei"], []),
     "name:tax_certificate": (["company.legal_name"], ["tax_certificate"]),
     "name:incorporation_certificate": (["company.legal_name"], ["incorporation_certificate"]),
     "name:insurance_certificate": ([], ["insurance_certificate"]),
@@ -101,7 +100,7 @@ def asked_about(result: dict | None) -> dict:
     """{"fields": [...], "documents": [...]}: the correction-form fields and documents the asks are about, so the
     form can point at them (walkthrough 13). Built from the same rows as `asks` (failed and fixable) and nothing
     else, so it never hints at a review, blocker or outside check. Fields the correction form doesn't have
-    (company number, LEI, country) are left out; the ask's own words still name them."""
+    (the LEI) are left out; the ask's own words still name them."""
     fields, documents = [], []
     for check in (result or {}).get("checks") or []:
         if check.get("result") != "failed" or check.get("severity") != "fixable":
@@ -198,9 +197,10 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
         found = db.conn().execute("SELECT result, submission FROM runs WHERE id = ?", (run_id,)).fetchone()
         result = db.loads(found["result"]) if found["result"] else None
         needed, about = asks(result), asked_about(result)
-        # The vendor's own country, so the correction form can give the same format hints as the first form.
+        # The vendor's own country: "IN", or another for a run stored before the app became India-only
+        # (ADR-0009). Such a run can't be corrected here, and the page says so instead of showing the form.
         submitted = db.loads(found["submission"]) or {}
-        country = (submitted.get("company") or {}).get("country")
+        country = (submitted.get("company") or {}).get("country") or "IN"
         # The vendor's own "please have a person look" requests, so the correction form can withdraw them.
         asked_review = sorted(k for k, v in (submitted.get("document_reviews") or {}).items()
                               if isinstance(v, dict) and v.get("review_requested") is True and k in DOC_LABELS)
@@ -281,7 +281,8 @@ async def request_bank_change(request: Request, user: dict = Depends(auth.requir
 
 @router.get("/bank-record")
 def bank_record(user: dict = Depends(auth.require_vendor)):
-    """Whether this account has an approved vendor record, and the country the bank fields follow. It names no
+    """Whether this account has an approved vendor record, and its country ("IN"; another only for a record made
+    before ADR-0009, whose bank can't be changed here). It names no
     bank detail. Always 200, so the portal's home page makes no failing request for a vendor with no approved
     record (it then hides "Change bank details")."""
     vendor = bank_changes.approved_vendor(user["id"])

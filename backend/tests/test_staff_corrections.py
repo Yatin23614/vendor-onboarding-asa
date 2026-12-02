@@ -129,7 +129,7 @@ def test_changed_sections_ignores_empty_values():
 def _staff_sent_review_run(monkeypatch, actor: str = "reviewer@example.test") -> str:
     """A real (not sample) run sent by a staff member through the staff form that waits on internal review."""
     monkeypatch.setenv("OCR_ENGINE", "off")  # the scan can't be read, so it waits for a person
-    data, files = samples.load("02_happy_germany_scanned")
+    data, files = samples.load("02_happy_india_scanned")
     run_id = pipeline.create_run(_submission(data), files, source="form", actor=actor, background=False)
     assert db.conn().execute("SELECT pending_kind FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "internal_review"
     return run_id
@@ -161,7 +161,7 @@ def test_the_sender_stays_refused_after_a_vendor_correction(as_role, monkeypatch
     row = dict(db.conn().execute("SELECT * FROM runs WHERE id = ?", (first,)).fetchone())
     row["submission"] = json.loads(row["submission"])
     db.conn().execute("UPDATE runs SET status = 'pending', pending_kind = 'vendor_action' WHERE id = ?", (first,))
-    _, files = samples.load("02_happy_germany_scanned")
+    _, files = samples.load("02_happy_india_scanned")
     second = pipeline.create_run(_submission(row["submission"]), files, source="resubmission", parent=row,
                                  background=False, actor="vendor")
     assert pipeline.staff_submitter(second) == "reviewer@example.test"

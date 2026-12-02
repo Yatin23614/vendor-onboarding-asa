@@ -71,74 +71,17 @@ def test_off_mode_makes_no_calls(monkeypatch):
         raise AssertionError("a call was made")
 
     serve(monkeypatch, boom)
-    assert verify.lookup("vies", "DE123456789").outcome == "unknown"
+    assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
 
 
-# ---------------------------------------------------------------- VIES
-
-def test_vies_valid_is_confirmed_with_name(monkeypatch):
-    serve(monkeypatch, reply(body={"valid": True, "name": "Beispiel GmbH", "address": "x"}))
-    v = verify.lookup("vies", "DE123456789")
-    assert (v.outcome, v.name) == ("confirmed", "Beispiel GmbH")
-
-
-def test_vies_dashes_mean_no_name(monkeypatch):
-    serve(monkeypatch, reply(body={"valid": True, "name": "---"}))
-    v = verify.lookup("vies", "DE123456789")
-    assert (v.outcome, v.name) == ("confirmed", None)
+def test_only_gleif_and_the_ifsc_directory_are_asked():
+    """India-only (ADR-0009): the EU VAT and UK company services are gone."""
+    assert set(verify.SERVICES) == {"gleif", "ifsc"}
+    with pytest.raises(ValueError):
+        verify.lookup("vies", "DE123456789")
 
 
-def test_vies_invalid_is_not_found(monkeypatch):
-    serve(monkeypatch, reply(body={"valid": False}))
-    assert verify.lookup("vies", "DE123456789").outcome == "not_found"
-
-
-@pytest.mark.parametrize("code", ["MS_UNAVAILABLE", "MS_MAX_CONCURRENT_REQ", "SERVICE_UNAVAILABLE", "TIMEOUT",
-                                  "GLOBAL_MAX_CONCURRENT_REQ"])
-@pytest.mark.parametrize("status", [200, 500])
-def test_vies_member_state_errors_are_unknown(monkeypatch, code, status):
-    serve(monkeypatch, reply(status, {"errorWrappers": [{"error": code, "message": "x"}]}))
-    assert verify.lookup("vies", "DE123456789").outcome == "unknown"
-
-
-def test_vies_user_error_and_action_failed_are_unknown(monkeypatch):
-    serve(monkeypatch, reply(body={"userError": "MS_UNAVAILABLE"}))
-    assert verify.lookup("vies", "DE123456789").outcome == "unknown"
-    serve(monkeypatch, reply(body={"actionSucceed": False, "valid": False}))
-    assert verify.lookup("vies", "DE123456781").outcome == "unknown"
-
-
-def test_vies_splits_country_and_number(monkeypatch):
-    seen = serve(monkeypatch, reply(body={"valid": True}))
-    verify.lookup("vies", "DE123456789")
-    assert seen[0].method == "POST" and seen[0].url.path.endswith("/check-vat-number")
-    assert json.loads(seen[0].content) == {"countryCode": "DE", "vatNumber": "123456789"}
-
-
-# ---------------------------------------------------------------- Companies House
-
-def test_companies_house_mapping(monkeypatch):
-    serve(monkeypatch, reply(body={"company_name": "EXAMPLE LTD", "company_status": "active"}))
-    v = verify.lookup("companies_house", "00000006")
-    assert (v.outcome, v.name, v.status) == ("confirmed", "EXAMPLE LTD", "active")
-    serve(monkeypatch, reply(404))
-    assert verify.lookup("companies_house", "00000007").outcome == "not_found"
-
-
-@pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 503])
-def test_companies_house_trouble_is_unknown(monkeypatch, status):
-    serve(monkeypatch, reply(status))
-    assert verify.lookup("companies_house", "00000006").outcome == "unknown"
-
-
-def test_companies_house_sends_no_auth_header(monkeypatch):
-    seen = serve(monkeypatch, reply(body={"company_name": "X", "company_status": "active"}))
-    verify.lookup("companies_house", "00000006")
-    assert "authorization" not in seen[0].headers
-    assert seen[0].url.path == "/company/00000006"
-
-
-# ---------------------------------------------------------------- GLEIF
+# ---------------------------------------------------------------- GLEIF and the IFSC directory
 
 def test_gleif_mapping(monkeypatch):
     body = {"data": {"attributes": {"entity": {"legalName": {"name": "Example AG"}},
@@ -181,8 +124,7 @@ def test_timeout_connection_error_and_bad_json_are_unknown(monkeypatch):
     assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
 
     serve(monkeypatch, lambda r: httpx.Response(200, text="<html>not json</html>"))
-    for service, key in [("ifsc", "HDFC0CAGSBK"), ("gleif", "5493001KJTIIGC8Y1R12"),
-                         ("companies_house", "00000006"), ("vies", "DE123456789")]:
+    for service, key in [("ifsc", "HDFC0CAGSBK"), ("gleif", "5493001KJTIIGC8Y1R12")]:
         assert verify.lookup(service, key).outcome == "unknown"
     serve(monkeypatch, reply(body=["not", "an", "object"]))
     assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
@@ -211,8 +153,8 @@ def test_a_missing_record_is_not_retried(monkeypatch):
 
 def test_unknown_is_never_cached(monkeypatch):
     seen = serve(monkeypatch, reply(401))
-    verify.lookup("companies_house", "00000006")
-    verify.lookup("companies_house", "00000006")
+    verify.lookup("gleif", "5493001KJTIIGC8Y1R12")
+    verify.lookup("gleif", "5493001KJTIIGC8Y1R12")
     assert len(seen) == 2
     assert db.conn().execute("SELECT COUNT(*) AS n FROM verifications").fetchone()["n"] == 0
 
@@ -242,12 +184,8 @@ def test_not_found_is_cached_too(monkeypatch):
 
 def test_only_the_identifier_is_sent(monkeypatch):
     seen = serve(monkeypatch, reply(body={"valid": True}))
-    verify.lookup("vies", "DE123456789")
-    assert json.loads(seen[0].content) == {"countryCode": "DE", "vatNumber": "123456789"}
-    assert not seen[0].url.query
     for service, key, path in [("gleif", "5493001KJTIIGC8Y1R12", "/api/v1/lei-records/5493001KJTIIGC8Y1R12"),
-                               ("ifsc", "HDFC0CAGSBK", "/HDFC0CAGSBK"),
-                               ("companies_house", "00000006", "/company/00000006")]:
+                               ("ifsc", "HDFC0CAGSBK", "/HDFC0CAGSBK")]:
         seen.clear()
         verify.lookup(service, key)
         assert seen[0].url.path == path and not seen[0].url.query and not seen[0].content
@@ -256,15 +194,15 @@ def test_only_the_identifier_is_sent(monkeypatch):
 
 def test_a_malformed_key_is_never_sent(monkeypatch):
     seen = serve(monkeypatch, reply(body={"valid": True}))
-    for service, key in [("ifsc", "../../etc/passwd"), ("gleif", "short"), ("vies", "1"), ("companies_house", "a/b")]:
+    for service, key in [("ifsc", "../../etc/passwd"), ("gleif", "short"), ("ifsc", "HDFC0/CAGSB"), ("gleif", "a/b")]:
         assert verify.lookup(service, key).outcome == "unknown"
     assert seen == []
 
 
 def test_fake_mode(monkeypatch):
     monkeypatch.setenv("VO_VERIFIERS", "fake")
-    assert verify.lookup("vies", "NF123456789").outcome == "not_found"
-    assert verify.lookup("vies", "DE123456000").outcome == "not_found"
+    assert verify.lookup("ifsc", "NFXX0123456").outcome == "not_found"
+    assert verify.lookup("gleif", "5493001KJTIIGC8Y1000").outcome == "not_found"
     assert verify.lookup("ifsc", "DOWN0000001").outcome == "unknown"
     ok = verify.lookup("ifsc", "HDFC0CAGSBK")
     assert (ok.outcome, ok.name) == ("confirmed", "HDFC Bank – Example Branch")
@@ -308,8 +246,7 @@ def test_a_slot_is_released_after_a_failure(monkeypatch):
         assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
 
 
-@pytest.mark.parametrize("service,key", [("companies_house", "00000006"),
-                                         ("gleif", "5493001KJTIIGC8Y1R12")])
+@pytest.mark.parametrize("service,key", [("ifsc", "HDFC0CAGSBK"), ("gleif", "5493001KJTIIGC8Y1R12")])
 def test_timeout_and_429_make_exactly_two_calls(monkeypatch, service, key):
     def timeout(request):
         raise httpx.ReadTimeout("slow")
@@ -318,18 +255,6 @@ def test_timeout_and_429_make_exactly_two_calls(monkeypatch, service, key):
     assert verify.lookup(service, key).outcome == "unknown" and len(seen) == 2
     seen = serve(monkeypatch, reply(429))
     assert verify.lookup(service, key).outcome == "unknown" and len(seen) == 2
-
-
-def test_vies_empty_body_is_unknown(monkeypatch):
-    serve(monkeypatch, reply(body={}))
-    assert verify.lookup("vies", "DE123456789").outcome == "unknown"
-
-
-def test_vies_valid_and_invalid_user_errors_are_not_failures(monkeypatch):
-    serve(monkeypatch, reply(body={"userError": "VALID", "valid": True, "name": "A GmbH"}))
-    assert verify.lookup("vies", "DE123456789").outcome == "confirmed"
-    serve(monkeypatch, reply(body={"userError": "INVALID", "valid": False}))
-    assert verify.lookup("vies", "DE123456781").outcome == "not_found"
 
 
 def test_gleif_without_a_legal_name_is_unknown(monkeypatch):
@@ -343,7 +268,4 @@ def test_gleif_without_a_legal_name_is_unknown(monkeypatch):
 @pytest.mark.live
 @pytest.mark.skipif(os.environ.get("VO_LIVE_TESTS") != "1", reason="set VO_LIVE_TESTS=1 to call the real services")
 def test_live_smoke(monkeypatch):
-    from app.verify import vies
-    monkeypatch.setattr(vies, "URL", vies.URL.replace("check-vat-number", "check-vat-test-service"))
-    assert verify.lookup("vies", "DE100").outcome == "confirmed"
     assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "confirmed"

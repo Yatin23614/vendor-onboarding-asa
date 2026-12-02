@@ -37,8 +37,6 @@ class Transient(Exception):
 
 # What each service accepts as an identifier. Anything else is never sent (it also keeps the URL path safe).
 KEY_FORMS = {
-    "vies": re.compile(r"[A-Z]{2}[0-9A-Za-z+*.]{2,12}"),
-    "companies_house": re.compile(r"[0-9A-Z]{8}"),
     "gleif": re.compile(r"[0-9A-Z]{20}"),
     "ifsc": re.compile(r"[A-Z]{4}0[0-9A-Z]{6}"),
 }
