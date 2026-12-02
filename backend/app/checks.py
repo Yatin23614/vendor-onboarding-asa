@@ -695,9 +695,10 @@ def check_registry(ctx: Ctx) -> list[dict]:
     if not tax_id:
         c.skip("tax_registry", "Tax registry lookup", "No tax ID given.")
     elif record is None:
-        # A run stored before ADR-0009 may be for a UK, German or US vendor: its old format rule still decides
-        # here, so a recheck reproduces what it recorded.
-        valid = (ids.validate_gstin(tax_id)[1] is None if country in (None, "IN")
+        # A run stored before ADR-0009 may be for a UK, German or US vendor, or have no country at all: its old
+        # format rule still decides here (none for no country), so a recheck reproduces what it recorded. New
+        # submissions always carry "IN" (schema.Company).
+        valid = (ids.validate_gstin(tax_id)[1] is None if country == "IN"
                  else legacy.tax_id_well_formed(tax_id, country))
         if valid:
             c.review("tax_registry", "Tax registry lookup",
