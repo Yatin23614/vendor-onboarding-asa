@@ -178,3 +178,11 @@ def test_vendor_and_sample_runs_have_no_staff_sender(as_role, monkeypatch):
     assert db.conn().execute("SELECT pending_kind FROM runs WHERE id = ?", (sample,)).fetchone()[0] == "internal_review"
     assert pipeline.staff_submitter(sample) is None and pipeline.cannot_approve(sample) == []
     assert reviewer.post(f"/api/runs/{sample}/review", json={"action": "approve", "note": "demo"}).status_code == 200
+
+
+def test_a_tidied_phone_is_not_a_contact_change():
+    """M5 follow-up: phones are now stored tidied, so an older run's doubled space must not read as a change."""
+    assert pipeline.changed_sections({"contact": {"phone": "+91  98200 11223"}},
+                                     {"contact": {"phone": "+91 98200 11223"}}) == []
+    assert pipeline.changed_sections({"contact": {"phone": "+91 98200 11223"}},
+                                     {"contact": {"phone": "+91 98200 11224"}}) == ["contact"]

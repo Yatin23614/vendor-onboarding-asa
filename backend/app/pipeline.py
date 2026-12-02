@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from app import checks as rules
 from app import db, decide, drafts, extract, files, ids, registry, risk, verify
-from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission
+from app.schema import COUNTRY_NAMES, DOC_LABELS, Submission, tidy_phone
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
                 "rules_fallback": "read by the label reader", "ocr_tesseract": "read from a scan by OCR",
@@ -429,7 +429,8 @@ SELF_APPROVAL = ("You sent this submission, or changed its bank or contact detai
 def changed_sections(before: dict, after: dict) -> list[str]:
     """Which guarded sections a correction changed (empty values and missing ones count as the same)."""
     def clean(section):
-        return {k: v for k, v in (section or {}).items() if v not in (None, "")}
+        # A phone is compared as stored (tidy_phone): an older run's "+91  98200 11223" is not a change.
+        return {k: (tidy_phone(v) if k == "phone" else v) for k, v in (section or {}).items() if v not in (None, "")}
     return [k for k in GUARDED_SECTIONS if clean((before or {}).get(k)) != clean((after or {}).get(k))]
 
 
