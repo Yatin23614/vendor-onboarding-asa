@@ -424,19 +424,44 @@ def secrets_of(*banks: dict) -> list[str]:
     return sorted((f for f in found if f), key=len, reverse=True)
 
 
-def mask_text(value, secrets: list[str] = ()):
+# Keys whose values are phone numbers or postcodes, never bank accounts: `mask_text` leaves them alone, so the
+# second approver can see which number was called (H1 review M2) and a viewer can read a postcode. An exact
+# account-number spelling inside them is still masked.
+NOT_ACCOUNTS = frozenset({"phone", "called_number", "phone_on_file", "contact_phone", "postal_code"})
+
+
+def mask_text(value, secrets: list[str] = (), _key: str | None = None):
     """Every account number or IBAN inside a value (checks' reasons and evidence), down to its last 4: first
-    each exact `secrets` spelling, whatever its length (Ruling BI), then anything shaped like one."""
+    each exact `secrets` spelling, whatever its length (Ruling BI), then anything shaped like one (except under
+    the NOT_ACCOUNTS keys, which hold phone numbers and postcodes)."""
     if isinstance(value, str):
         for secret in secrets:
             value = value.replace(secret, mask(secret))
+        if _key in NOT_ACCOUNTS:
+            return value
         value = _IBAN.sub(lambda m: mask(m.group(0)), value)
         return _LONG_NUMBER.sub(lambda m: mask(m.group(0)), value)
     if isinstance(value, list):
-        return [mask_text(v, secrets) for v in value]
+        return [mask_text(v, secrets, _key) for v in value]
     if isinstance(value, dict):
-        return {k: mask_text(v, secrets) for k, v in value.items()}
+        return {k: mask_text(v, secrets, k) for k, v in value.items()}
     return value
+
+
+def bank_values(value) -> list[dict]:
+    """Every {account_number, iban} found anywhere inside a value (a submission, a run's readings), so each
+    exact spelling can be masked, also inside keys that `mask_text` otherwise leaves alone."""
+    found = []
+    if isinstance(value, dict):
+        picked = {k: value[k] for k in ("account_number", "iban") if isinstance(value.get(k), str)}
+        if picked:
+            found.append(picked)
+        for v in value.values():
+            found += bank_values(v)
+    elif isinstance(value, list):
+        for v in value:
+            found += bank_values(v)
+    return found
 
 
 def masked_bank(bank: dict) -> dict:

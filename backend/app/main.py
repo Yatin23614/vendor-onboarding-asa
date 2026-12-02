@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import urllib.parse
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
@@ -181,9 +182,20 @@ def review(run_id: str, body: ReviewIn, user: dict = Depends(auth.require_role("
     return _get_run(run_id)
 
 
-@app.get("/api/runs", dependencies=[Depends(auth.require_role("viewer"))])
-def list_runs(status: str | None = None, limit: int = 200):
-    return run_rows.run_rows("status = ?" if status else "", [status] if status else [], limit=min(limit, 500))
+def _sees_bank(user: dict) -> bool:
+    """Full account numbers and bank letters are for reviewers and admins. A viewer sees the last 4 only, the
+    same masking as the vendor list and the bank-change pages (security M2)."""
+    return user["role"] in auth.ROLES and auth.ROLES.index(user["role"]) >= auth.ROLES.index("reviewer")
+
+
+def _mask_for(user: dict, value, secrets: list[str] = ()):
+    return value if _sees_bank(user) else bank_changes.mask_text(value, secrets)
+
+
+@app.get("/api/runs")
+def list_runs(status: str | None = None, limit: int = 200, user: dict = Depends(auth.require_role("viewer"))):
+    rows = run_rows.run_rows("status = ?" if status else "", [status] if status else [], limit=max(1, min(limit, 500)))
+    return rows if _sees_bank(user) else [{**r, "headline": _mask_for(user, r["headline"])} for r in rows]
 
 
 @app.get("/api/stats", dependencies=[Depends(auth.require_role("viewer"))])
@@ -209,8 +221,8 @@ def stats():
             "vendors": c.execute("SELECT COUNT(*) FROM vendors").fetchone()[0]}
 
 
-@app.get("/api/runs/{run_id}", dependencies=[Depends(auth.require_role("viewer"))])
-def get_run(run_id: str):
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str, user: dict = Depends(auth.require_role("viewer"))):
     run = _get_run(run_id)
     c = db.conn()
     run["events"] = [dict(r, data=db.loads(r["data"])) for r in
@@ -221,6 +233,14 @@ def get_run(run_id: str):
     run["stages"] = [{"id": s, "label": label} for s, label in pipeline.STAGES]
     run["history"] = _history(run)
     run["follow_up"] = timing.follow_up(run["created_at"], run["pending_kind"]) if run["status"] == "pending" else None
+    # Who changed the bank or contact details in a correction: they can't approve this run (security H1).
+    run["guarded_changes_by"] = pipeline.staff_guarded_changes(run_id)
+    if not _sees_bank(user):
+        bank = (run["submission"] or {}).get("bank") or {}
+        secrets = bank_changes.secrets_of(*bank_changes.bank_values([run["submission"], run["result"], run["events"]]))
+        run["submission"] = {**run["submission"], "bank": bank_changes.masked_bank(bank)}
+        for key in ("result", "events", "audit", "outbox"):
+            run[key] = bank_changes.mask_text(run[key], secrets)
     return run
 
 
@@ -239,9 +259,9 @@ def _history(run: dict) -> list[dict]:
     return chain
 
 
-@app.get("/api/runs/{run_id}/events", dependencies=[Depends(auth.require_role("viewer"))])
-async def stream_events(run_id: str, after: int = 0):
-    _get_run(run_id)
+@app.get("/api/runs/{run_id}/events")
+async def stream_events(run_id: str, after: int = 0, user: dict = Depends(auth.require_role("viewer"))):
+    secrets = bank_changes.secrets_of((_get_run(run_id)["submission"] or {}).get("bank") or {})
 
     async def gen():
         last = after
@@ -253,7 +273,7 @@ async def stream_events(run_id: str, after: int = 0):
                                          (run_id, last)).fetchall()
                 for r in rows:
                     last = r["id"]
-                    payload = dict(r, data=db.loads(r["data"]))
+                    payload = _mask_for(user, dict(r, data=db.loads(r["data"])), secrets)
                     yield f"id: {r['id']}\ndata: {json.dumps(payload, default=str)}\n\n"
                     if r["stage"] in ("complete", "error"):
                         return
@@ -289,16 +309,30 @@ def verify_audit():
     return db.verify_audit()
 
 
-@app.get("/api/documents/{doc_id}", dependencies=[Depends(auth.require_role("viewer"))])
-def document(doc_id: str):
+def content_disposition(filename: str | None, fallback: str = "document.pdf") -> str:
+    """An inline Content-Disposition header for any filename (security M3). Headers are Latin-1, so a Hindi
+    or Chinese name used to give a 500. RFC 6266 / 5987: a plain-ASCII `filename` (unsafe characters become
+    '_') for old clients, and the real name UTF-8 percent-encoded in `filename*`."""
+    name = (filename or "").replace("\r", "").replace("\n", "").strip() or fallback
+    ascii_name = re.sub(r'[^A-Za-z0-9._ ()-]', "_", name).strip() or fallback
+    if not ascii_name.lower().endswith(".pdf") and name.lower().endswith(".pdf"):
+        ascii_name += ".pdf"
+    return f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{urllib.parse.quote(name, safe='')}"
+
+
+@app.get("/api/documents/{doc_id}")
+def document(doc_id: str, user: dict = Depends(auth.require_role("viewer"))):
     row = db.conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such document")
+    if row["declared_type"] == "bank_letter" and not _sees_bank(user):
+        # Like the bank-change letter: it shows the full account number (security M2).
+        raise HTTPException(403, "Your role can't do this")
     data = files.get(row["path"]) if not Path(row["path"]).is_absolute() else Path(row["path"]).read_bytes()
     if data is None:
         raise HTTPException(404, "The document's file is missing from the file store")
     return Response(data, media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="{row["filename"]}"'})
+                    headers={"Content-Disposition": content_disposition(row["filename"])})
 
 
 @app.get("/api/ela/{name}", dependencies=[Depends(auth.require_role("viewer"))])
@@ -489,7 +523,7 @@ def bank_change_letter(change_id: str):
     except bank_changes.ERRORS as error:
         raise bank_changes.http_error(error)
     return Response(data, media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="{change_id}-bank-letter.pdf"'})
+                    headers={"Content-Disposition": content_disposition(f"{change_id}-bank-letter.pdf")})
 
 
 @app.post("/api/bank-changes/{change_id}/approve")
