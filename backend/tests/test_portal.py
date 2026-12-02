@@ -2,6 +2,7 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -640,12 +641,14 @@ def test_every_fixable_check_is_mapped_to_what_it_asks_about():
         assert ident in portal._ASKED, ident
 
 
-def test_the_correction_fields_match_the_form():
-    from pathlib import Path
+PATCH_JS = Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "portal" / "patch.js"
 
+
+@pytest.mark.skipif(not PATCH_JS.exists(), reason="no frontend/src here (the Docker image has only the built files)")
+def test_the_correction_fields_match_the_form():
     from app import portal
 
-    patch_js = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "pages" / "portal" / "patch.js").read_text()
+    patch_js = PATCH_JS.read_text()
     fields = re.findall(r"\['([a-z.]*)', '([a-z_0-9]+)', '", patch_js)
     assert tuple(f"{g}.{k}" if g else k for g, k in fields) == portal.CORRECTION_FIELDS
     for paths, _ in portal._ASKED.values():
