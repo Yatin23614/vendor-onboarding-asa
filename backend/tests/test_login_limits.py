@@ -58,3 +58,24 @@ def test_an_admin_unlocks_from_the_users_api_and_it_is_audited(as_role, reviewer
 def test_unlock_is_for_admins_only(as_role, reviewer):
     for role in ("viewer", "reviewer"):
         assert as_role(role).post(f"/api/users/{reviewer['id']}/unlock").status_code == 403
+
+
+def test_unlock_also_lifts_the_block_on_the_addresses_that_user_failed_from(as_role, reviewer, frozen_clock, caplog):
+    """Final review M3: behind a proxy missing from FORWARDED_ALLOW_IPS everyone shares one address. Unlocking
+    the user lifts that address's block (and logs why it may have happened); other addresses stay blocked."""
+    shared, other = _from("198.51.100.10"), _from("198.51.100.11")
+    for i in range(auth.IP_MAX_FAILURES - 1):
+        _try(shared, f"user{i}@example.test")
+    _try(shared, reviewer["email"])
+    for i in range(auth.IP_MAX_FAILURES):
+        _try(other, f"user{i}@example.test")
+    with caplog.at_level("WARNING", logger="app.auth"):
+        assert _try(shared, reviewer["email"], reviewer["password"]).status_code == 429
+    assert "FORWARDED_ALLOW_IPS" in caplog.text
+    assert as_role("admin").post(f"/api/users/{reviewer['id']}/unlock").json() == {"ok": True}
+    frozen_clock.advance(seconds=1)
+    assert _try(shared, reviewer["email"], reviewer["password"]).status_code == 200
+    assert _try(other, reviewer["email"], reviewer["password"]).status_code == 429  # not this user's address
+    # The history stays: the failures are still there, only no longer counted.
+    assert db.conn().execute("SELECT COUNT(*) FROM login_events WHERE ip = '198.51.100.10' AND ok = 0").fetchone()[0] \
+        == auth.IP_MAX_FAILURES

@@ -337,14 +337,21 @@ def change_own_password(user: dict, current: str, new: str, keep: str | None) ->
 
 def unlock(email: str, *, actor: str) -> bool:
     """Lift a sign-in lock: failures before now stop counting. The history stays (an ok=2 marker row).
-    False if there is no account with this email."""
+    The per-address block is lifted too for each address this email failed from within IP_WINDOW (one ok=2 row
+    per address): those addresses' earlier failures, on any email, stop counting. False if there is no account
+    with this email."""
     email = normalise_email(email)
     user = find_user(email)
     if user is None:
         return False
+    now = _stamp(_now())
     with db.transaction() as c:
-        c.execute("INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, 2, NULL, ?)",
-                  (email, user["id"], _stamp(_now()), f"unlocked by {actor}"))
+        addresses = [r[0] for r in c.execute(
+            "SELECT DISTINCT ip FROM login_events WHERE email = ? AND ok = 0 AND ip IS NOT NULL AND at >= ? "
+            "ORDER BY ip", (email, _stamp(_now() - IP_WINDOW))).fetchall()]
+        for ip in [None, *addresses]:
+            c.execute("INSERT INTO login_events (email, user_id, at, ok, ip, user_agent) VALUES (?, ?, ?, 2, ?, ?)",
+                      (email, user["id"], now, ip, f"unlocked by {actor}"))
         db.audit(None, "login_unlocked", actor, email=email)
     return True
 
@@ -442,14 +449,23 @@ def _locked(email: str) -> bool:
 
 
 def _address_blocked(c, ip: str | None) -> bool:
-    """IP_MAX_FAILURES failed sign-ins (any emails) from `ip` within IP_WINDOW. Refused tries are not recorded,
-    so the block ends IP_WINDOW after the failures that caused it."""
+    """IP_MAX_FAILURES failed sign-ins (any emails) from `ip` within IP_WINDOW, since the last admin unlock that
+    cleared this address (an ok=2 row with this ip, see `unlock`). Refused tries are not recorded, so the block
+    ends IP_WINDOW after the failures that caused it. `ip` is auth_api.client_ip, the same as the sign-up limit."""
     if not ip:
         return False
     since = _stamp(_now() - IP_WINDOW)
-    failures = c.execute("SELECT COUNT(*) FROM login_events WHERE ip = ? AND ok = 0 AND at >= ?",
-                         (ip, since)).fetchone()[0]
-    return failures >= IP_MAX_FAILURES
+    failures = c.execute(
+        "SELECT COUNT(*) FROM login_events WHERE ip = ? AND ok = 0 AND at >= ? "
+        "AND id > COALESCE((SELECT MAX(id) FROM login_events WHERE ip = ? AND ok = 2), 0)",
+        (ip, since, ip)).fetchone()[0]
+    if failures >= IP_MAX_FAILURES:
+        # Behind a proxy that is not in FORWARDED_ALLOW_IPS every visitor shares the proxy's address, and this
+        # block would then refuse everyone (final review M3).
+        log.warning("Sign-ins from %s are blocked: %d failures in %d minutes. If this is your reverse proxy's "
+                    "address, set FORWARDED_ALLOW_IPS to it.", ip, failures, int(IP_WINDOW.total_seconds() // 60))
+        return True
+    return False
 
 
 def _start_attempt(email: str, ip: str | None, user_agent: str | None) -> int:
