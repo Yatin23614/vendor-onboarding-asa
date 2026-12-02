@@ -4,9 +4,10 @@ Almost every field is optional on purpose: real vendors send incomplete forms, a
 should answer "here is what's missing", not fail with a validation error.
 """
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Country = Literal["IN", "US", "GB", "DE"]
 EntityType = Literal["company", "llp", "partnership", "sole_proprietor"]
@@ -58,10 +59,21 @@ class Bank(BaseModel):
     swift: str | None = None
 
 
+def tidy_phone(value):
+    """A phone number as stored: runs of spaces or tabs become one space, and the ends are trimmed (final review
+    M5: "+91  98200 11223" is the same number, not a mistake to send back). phone.js does the same."""
+    return re.sub(r"[ \t]+", " ", value).strip() if isinstance(value, str) else value
+
+
 class Contact(BaseModel):
     name: str | None = None
     email: str | None = None
     phone: str | None = Field(default=None, max_length=40)
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def _tidy_phone(cls, value):
+        return tidy_phone(value)  # before the length check, so it counts the tidied number
 
 
 class Submission(BaseModel):

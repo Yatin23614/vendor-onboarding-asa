@@ -142,3 +142,26 @@ def test_a_reviewers_reject_is_not_shown_as_a_hard_stop():
     a rejection a hard stop; otherwise the risk score and review items would be hidden as "decided"."""
     verdict = (SRC / "pages" / "run" / "Verdict.jsx").read_text()
     assert "const hardStop = decision.status === 'rejected' && !run.result.review" in verdict
+
+
+def test_a_doubled_space_in_a_phone_is_tidied_on_save_not_sent_back():
+    """Final review M5: "+91  98200 11223" is the same number. It passes on both sides and is stored tidied."""
+    from app import pipeline
+    from app.schema import tidy_phone
+
+    assert phone_ok("+91  98200 11223") and phone_ok("+91 \t98200   11223 ")
+    stored = pipeline.submission({"contact": {"phone": "  +91  98200   11223 "}})
+    assert stored.contact.phone == "+91 98200 11223"
+    assert tidy_phone("+91\t\t98200 11223") == "+91 98200 11223"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_interface_tidies_a_phone_like_the_server():
+    from app.schema import tidy_phone
+
+    values = ["+91  98200 11223", " a\t\tb  ", "", "1 2"]
+    script = (f"import('{(SRC / 'phone.js').as_uri()}').then(({{tidyPhone}}) => "
+              f"console.log(JSON.stringify({json.dumps(values)}.map(tidyPhone))))")
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
+                         check=True).stdout
+    assert json.loads(out) == [tidy_phone(v) for v in values]

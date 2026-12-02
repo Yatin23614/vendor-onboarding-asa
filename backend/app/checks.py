@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 
 from app import ids, names, registry
-from app.schema import COUNTRY_NAMES, DOC_LABELS
+from app.schema import COUNTRY_NAMES, DOC_LABELS, tidy_phone
 
 FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "rediffmail.com", "icloud.com", "proton.me"}
 BANK_LETTER_MAX_AGE_DAYS = 365
@@ -67,8 +67,8 @@ PHONE_HINT = "7 to 15 digits; spaces, dashes, dots, one pair of brackets and a +
 
 def phone_ok(value) -> bool:
     """A light check, not a numbering plan: 7 to 15 digits in the layout PHONE_RE allows (a + only at the start,
-    at most one pair of brackets, no doubled separators), and not one digit repeated (0000000)."""
-    text = (value or "").strip() if isinstance(value, str) else ""
+    at most one pair of brackets, no doubled separators; repeated spaces count as one, see tidy_phone), and not one digit repeated (0000000)."""
+    text = tidy_phone(value or "") if isinstance(value, str) else ""
     if not PHONE_RE.fullmatch(text) or text.count("(") > 1:
         return False
     digits = [ch for ch in text if ch in "0123456789"]

@@ -518,7 +518,7 @@ class BankApproveIn(BaseModel):
     def _phone_shape(cls, value):
         if value is not None and not rules.phone_ok(value):
             raise ValueError(f"Enter a phone number: {rules.PHONE_HINT}.")
-        return value.strip() if value else value
+        return rules.tidy_phone(value) if value else value
 
 
 class BankRejectIn(BaseModel):
