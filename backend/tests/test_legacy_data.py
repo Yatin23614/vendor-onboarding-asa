@@ -224,6 +224,8 @@ def test_a_draft_from_another_country_is_refused_and_the_old_one_kept(legacy):
     ("GB284917519", "GB", "skipped"),   # wrong check digits: never looked up
     ("DE814620937", "DE", "review"), ("DE814620938", "DE", "skipped"),
     ("84-2715093", "US", "review"), ("07-2715093", "US", "skipped"),
+    ("24AAKCV5512Q1ZT", None, "skipped"),  # review M1: a run stored with no country had no format rule
+    ("24AAKCV5512Q1ZT", "", "skipped"), ("24AAKCV5512Q1ZT", "IN", "review"),
 ])
 def test_the_registry_rule_still_reads_an_old_runs_tax_id_as_it_did(tax_id, country, result):
     from app import checks
