@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import useTitle from '../useTitle.js'
 
 const ROLES = [['viewer', 'Viewer'], ['reviewer', 'Reviewer'], ['admin', 'Admin']]
 const VENDOR = [['vendor', 'Vendor']]
@@ -82,18 +83,20 @@ function UserRow({ u, onChanged }) {
         {setting ? (
           <form className="inline-form" onSubmit={savePassword}>
             <label>
-              <span>New temporary password</span>
+              <span>New temporary password<span className="sr-only"> for {u.email}</span></span>
               <input type="password" autoComplete="new-password" required minLength={12} value={password}
                      onChange={(e) => setPassword(e.target.value)} />
             </label>
             <div className="inline-buttons">
-              <button className="button primary" type="submit" disabled={busy}>Save password</button>
+              <button className="button primary" type="submit" disabled={busy}>Save password<span className="sr-only"> for {u.email}</span></button>
               <button className="button" type="button" onClick={() => { setSetting(false); setPassword(''); setPasswordError(null) }}>Cancel</button>
             </div>
             {passwordError && <p className="error" role="alert">{passwordError}</p>}
           </form>
         ) : (
-          <button className="button" type="button" onClick={() => { setSetting(true); setNote(null) }}>Set temporary password</button>
+          <button className="button" type="button" onClick={() => { setSetting(true); setNote(null) }}>
+            Set temporary password<span className="sr-only"> for {u.email}</span>
+          </button>
         )}
         {u.locked && (
           <button className="button" type="button" disabled={busy} onClick={unlock}
@@ -147,6 +150,7 @@ function AddUser({ onAdded }) {
 }
 
 export default function Users() {
+  useTitle('Users')
   const [users, setUsers] = useState(null)
   const [error, setError] = useState(null)
   const load = useCallback(() => api.users().then((list) => { setUsers(list); setError(null) })

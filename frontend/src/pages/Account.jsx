@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import useTitle from '../useTitle.js'
 
 function agent(ua) {
   if (!ua) return 'Unknown device'
@@ -50,6 +51,7 @@ function ChangePassword({ onChanged }) {
 }
 
 export default function Account() {
+  useTitle('Account')
   const { user, forget, check } = useAuth()
   const navigate = useNavigate()
   const [signIns, setSignIns] = useState(null)

@@ -13,6 +13,7 @@ THEMES = {
         "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
         "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
         "pip": {"pip-ink": "#3a2400", "pip": "#f2b134"},  # Pip's eyes and mouth on its face
+        "edge": {"field-line": "#7c8596"},  # the resting border of a text box (1.4.11: 3:1)
     },
     "dark": {
         "glass": ((32, 37, 52), 0.55),
@@ -20,6 +21,7 @@ THEMES = {
         "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
         "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
         "pip": {"pip-ink": "#2a1c05", "pip": "#f5c26b"},
+        "edge": {"field-line": "#78839a"},
     },
 }
 
@@ -62,7 +64,15 @@ def main():
         r = ratio(rgb(t["pip"]["pip-ink"]), rgb(t["pip"]["pip"]))
         worst_all = min(worst_all, r)
         print(f"{theme:5} pip-ink on pip: {r:.2f}:1 {'ok' if r >= 4.5 else 'TOO LOW'}")
-    raise SystemExit(0 if worst_all >= 4.5 else 1)
+    # Edges of controls (text-box borders): 3:1 on both solid surfaces (WCAG 1.4.11, non-text contrast).
+    edges_ok = True
+    for theme, t in THEMES.items():
+        for sname, bg in t["surface"].items():
+            for name, edge in t["edge"].items():
+                r = ratio(rgb(edge), rgb(bg))
+                edges_ok = edges_ok and r >= 3
+                print(f"{theme:5} {name} on {sname}: {r:.2f}:1 {'ok' if r >= 3 else 'TOO LOW'}")
+    raise SystemExit(0 if worst_all >= 4.5 and edges_ok else 1)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { isVendor, useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
+import useTitle from '../useTitle.js'
 
 export default function Signup() {
+  useTitle('Create an account')
   const { user, loading, signUp } = useAuth()
   const navigate = useNavigate()
   const [f, setF] = useState({ name: '', company_name: '', email: '', password: '', again: '' })

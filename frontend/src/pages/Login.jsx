@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
+import useTitle from '../useTitle.js'
 
 const DEMO = [
   ['Admin', 'admin@example.test', 'demo-password-admin'],
@@ -11,6 +12,7 @@ const DEMO = [
 ]
 
 export default function Login() {
+  useTitle('Sign in')
   const { user, demo, signup, loading, signIn } = useAuth()
   const [params] = useSearchParams()
   const navigate = useNavigate()

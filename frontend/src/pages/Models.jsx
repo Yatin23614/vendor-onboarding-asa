@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, when } from '../api.js'
 import { can, useAuth } from '../auth.jsx'
+import useTitle from '../useTitle.js'
 
 const pick = (metrics, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), metrics)
 
@@ -17,6 +18,7 @@ const SHOWN_METRICS = {
 }
 
 export default function Models() {
+  useTitle('Models')
   const [models, setModels] = useState(null)
   const [llm, setLlm] = useState(null)
   const [error, setError] = useState(null)
@@ -49,6 +51,9 @@ export default function Models() {
             </header>
             <p>{m.purpose}</p>
             <p className="allowed"><b>Allowed to:</b> {m.allowed_to}</p>
+            {/* The numbers are long; closed by default so the page stays short on a phone. */}
+            <details className="model-more">
+            <summary>Numbers, training and drift</summary>
             <dl className="facts compact">
               <dt>Kind</dt><dd>{m.kind.replaceAll('_', ' ')}</dd>
               <dt>Learned from</dt><dd>{m.trained_on}</dd>
@@ -71,6 +76,7 @@ export default function Models() {
               )}
               <dt>Trained</dt><dd>{m.trained_at}</dd>
             </dl>
+            </details>
           </article>
         ))}
       </div>

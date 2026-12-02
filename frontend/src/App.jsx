@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import useTitle from './useTitle.js'
 import Account from './pages/Account.jsx'
 import Signup from './pages/Signup.jsx'
 import PortalHome from './pages/portal/PortalHome.jsx'
@@ -83,6 +84,18 @@ function UserMenu() {
   )
 }
 
+// A new page starts at the top (a long form step left the next page scrolled part-way down).
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  return null
+}
+
+function NotFound() {
+  useTitle('Page not found')
+  return <p className="empty">This page doesn't exist. Go back to the dashboard.</p>
+}
+
 function Guarded({ min, allowVendor, children }) {
   return <RequireRole min={min} allowVendor={allowVendor}>{children}</RequireRole>
 }
@@ -91,15 +104,20 @@ export default function App() {
   const { user } = useAuth()
   if (!user) {
     return (
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="*" element={<RequireRole min="viewer" />} />
-      </Routes>
+      <main id="main">
+        <ScrollToTop />
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="*" element={<RequireRole min="viewer" />} />
+        </Routes>
+      </main>
     )
   }
   return (
     <div className="shell">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
+      <ScrollToTop />
       <header className="topbar glass">
         <NavLink to={isVendor(user) ? '/portal' : '/'} className="wordmark">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -112,7 +130,7 @@ export default function App() {
         <UserMenu />
       </header>
       <nav className="nav nav-tabs glass" aria-label="Main"><Links icons /></nav>
-      <main>
+      <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
@@ -128,7 +146,7 @@ export default function App() {
           <Route path="/models" element={<Guarded min="viewer"><Models /></Guarded>} />
           <Route path="/users" element={<Guarded min="admin"><Users /></Guarded>} />
           <Route path="/account" element={<Guarded min="viewer" allowVendor><Account /></Guarded>} />
-          <Route path="*" element={<p className="empty">This page doesn't exist. Go back to the dashboard.</p>} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
     </div>

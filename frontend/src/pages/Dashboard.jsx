@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, COUNTRIES, waited, when } from '../api.js'
 import { can, useAuth } from '../auth.jsx'
 import StatusChip from '../components/StatusChip.jsx'
+import useTitle from '../useTitle.js'
 
 const SEGMENTS = [
   { key: 'approved', label: 'Approved', tone: 'approved' },
@@ -12,6 +13,7 @@ const SEGMENTS = [
 ]
 
 export default function Dashboard() {
+  useTitle('Dashboard')
   const [runs, setRuns] = useState(null)
   const [stats, setStats] = useState(null)
   const [filter, setFilter] = useState('all')
@@ -138,11 +140,11 @@ export default function Dashboard() {
             ))}
           </div>
           <div className="mix-legend">
-            <button className={filter === 'all' ? 'legend on' : 'legend'} onClick={() => setFilter('all')}>
+            <button className={filter === 'all' ? 'legend on' : 'legend'} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
               All <b>{latest.length}</b>
             </button>
             {SEGMENTS.map((s) => (
-              <button key={s.key} className={filter === s.key ? 'legend on' : 'legend'} onClick={() => setFilter(s.key)}>
+              <button key={s.key} className={filter === s.key ? 'legend on' : 'legend'} aria-pressed={filter === s.key} onClick={() => setFilter(s.key)}>
                 <i className={`dot tone-${s.tone}`} />
                 {s.label} <b>{stats.by_status[s.key]}</b>
               </button>
@@ -158,8 +160,8 @@ export default function Dashboard() {
               {order === 'riskiest' ? 'Riskiest first: review these before the others.' : 'Newest first.'}
             </span>
             <div className="segmented" role="group" aria-label="Order">
-              <button className={order === 'newest' ? 'on' : ''} onClick={() => setOrder('newest')}>Newest</button>
-              <button className={order === 'riskiest' ? 'on' : ''} onClick={() => setOrder('riskiest')}>Riskiest</button>
+              <button className={order === 'newest' ? 'on' : ''} aria-pressed={order === 'newest'} onClick={() => setOrder('newest')}>Newest</button>
+              <button className={order === 'riskiest' ? 'on' : ''} aria-pressed={order === 'riskiest'} onClick={() => setOrder('riskiest')}>Riskiest</button>
             </div>
           </div>
           {shown.length === 0 ? (
@@ -176,8 +178,8 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.id} onClick={() => navigate(`/runs/${r.id}`)} tabIndex={0}
-                      onKeyDown={(e) => e.key === 'Enter' && navigate(`/runs/${r.id}`)}>
+                  // The vendor link is the one tab stop; a click anywhere on the row is a mouse shortcut to it.
+                  <tr key={r.id} onClick={() => navigate(`/runs/${r.id}`)}>
                     <td>
                       <Link to={`/runs/${r.id}`} className="vendor-name" onClick={(e) => e.stopPropagation()}>
                         {r.vendor_name || 'Unnamed vendor'}

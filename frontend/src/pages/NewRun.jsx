@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { BankFields, buildBody, buildSubmission, CompanyFields, ContactFields, FileField, TaxFields } from '../components/VendorFields.jsx'
+import useTitle from '../useTitle.js'
 
 export default function NewRun() {
+  useTitle('New submission')
   const { demo } = useAuth()  // prepared sample vendors exist only in demo mode; a live site has none
   const [samples, setSamples] = useState([])
   const [busy, setBusy] = useState(null)

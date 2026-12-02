@@ -7,6 +7,7 @@ import StatusChip from '../components/StatusChip.jsx'
 import StageDetail from './run/StageDetail.jsx'
 import Verdict from './run/Verdict.jsx'
 import { mark, stageStates } from './run/stages.js'
+import useTitle from '../useTitle.js'
 
 export default function Run() {
   const { id } = useParams()
@@ -15,6 +16,8 @@ export default function Run() {
   const [picked, setPicked] = useState(null)
   const [lightAt, setLightAt] = useState(0)
   const spineRef = useRef(null)
+  const detailRef = useRef(null)
+  useTitle(run ? run.vendor_name || run.id : 'Submission')
 
   const load = useCallback(() => api.run(id).then(setRun).catch((e) => setError(e.message)), [id])
 
@@ -86,12 +89,17 @@ export default function Run() {
 
       {run.status === 'approved' && <BankChangedNote runId={run.id} />}
 
+      {/* Always in the page, so a screen reader hears each change of the short status sentence (only that). */}
+      <p className="sr-only" role="status">
+        {decision ? 'Checks finished.' : errorEvent ? 'The process stopped with an error.'
+          : active ? `Step ${active.index + 1} of ${stages.length}: ${active.label}` : 'Starting…'}
+      </p>
       {decision ? (
         <Verdict run={run} decision={decision} onChange={load} />
       ) : errorEvent ? (
         <p className="error">The process stopped with an error: {errorEvent.summary}</p>
       ) : (
-        <div className="progress glass" aria-live="polite">
+        <div className="progress glass" aria-hidden="true">
           <span className="pulse" />
           {active ? `Step ${active.index + 1} of ${stages.length}: ${active.label}` : 'Starting…'}
         </div>
@@ -103,7 +111,7 @@ export default function Run() {
         <ol className="spine" aria-label="Process stages" ref={spineRef}>
           {stages.map((s) => (
             <li key={s.id} data-stage={s.id} className={`stage st-${s.state} tone-${s.tone}${s.id === selected.id ? ' picked' : ''}`}>
-              <button onClick={() => setPicked(s.id)} disabled={s.state === 'waiting'} aria-current={s.id === selected.id}>
+              <button onClick={() => { setPicked(s.id); setTimeout(() => detailRef.current?.focus(), 0) }} disabled={s.state === 'waiting'} aria-current={s.id === selected.id}>
                 <span className="marker" aria-hidden="true">{s.state === 'done' ? mark(s.tone) : s.index + 1}</span>
                 <span className="stage-text">
                   <span className="stage-label">{s.label}</span>
@@ -115,7 +123,7 @@ export default function Run() {
           ))}
         </ol>
         </div>
-        <section className="detail" aria-live="polite">
+        <section className="detail" ref={detailRef} tabIndex={-1} aria-label={`Stage: ${selected.label}`}>
           <StageDetail stage={selected} run={run} />
         </section>
       </div>

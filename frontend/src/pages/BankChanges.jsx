@@ -9,6 +9,7 @@ import { CheckList } from './run/StageDetail.jsx'
 import { Fact } from './run/shared.jsx'
 import { labelOf } from '../components/VendorFields.jsx'
 import { PHONE_HINT, phoneOk } from '../phone.js'
+import useTitle from '../useTitle.js'
 
 const STATUS = {
   blocked: ['Stopped by the checks', 'rejected'],
@@ -37,6 +38,7 @@ const StatusChip = ({ status }) => {
 }
 
 export default function BankChanges() {
+  useTitle('Bank changes')
   const [rows, setRows] = useState(null)
   const [error, setError] = useState(null)
   const [filter, setFilter] = useState('')
@@ -117,6 +119,7 @@ export function BankChangeDetail() {
   const statusRef = useRef(null)
   const alertRef = useRef(null)
   const [focusTick, setFocusTick] = useState(0)
+  useTitle(row ? `Bank change for ${row.legal_name || row.vendor_id}` : 'Bank change')
 
   const load = useCallback(() => api.bankChange(id).then(setRow), [id])
   useEffect(() => {
