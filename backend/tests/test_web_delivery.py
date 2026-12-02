@@ -44,6 +44,8 @@ def test_security_headers_on_pages_and_api(monkeypatch):
         assert headers["referrer-policy"] == "same-origin"
         assert headers["x-frame-options"] == "DENY"
         assert headers["strict-transport-security"] == "max-age=31536000"
+        assert "camera=()" in headers["permissions-policy"] and "geolocation=()" in headers["permissions-policy"]
+        assert headers["cross-origin-opener-policy"] == "same-origin"
 
 
 def test_no_hsts_over_plain_http(monkeypatch):
@@ -103,3 +105,14 @@ def test_a_crash_answers_500_with_security_headers_and_no_details():
     assert response.headers["content-security-policy"] == CSP
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_the_app_requirements_ship_no_test_tools():
+    """The Docker image installs requirements.txt; pytest and friends live in requirements-dev.txt (security L6)."""
+    from pathlib import Path
+
+    here = Path(__file__).resolve().parents[1]
+    app_reqs = (here / "requirements.txt").read_text().lower()
+    assert "pytest" not in app_reqs
+    assert "pytest==" in (here / "requirements-dev.txt").read_text()
+    assert "requirements-dev" not in (here.parent / "Dockerfile").read_text()

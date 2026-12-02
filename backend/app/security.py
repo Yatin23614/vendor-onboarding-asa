@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
+PERMISSIONS_POLICY = ("camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), "
+                      "browsing-topics=()")
+
 
 class SecurityHeaders:
     def __init__(self, app):
@@ -36,6 +39,10 @@ class SecurityHeaders:
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "same-origin"
                 headers["X-Frame-Options"] = "DENY"
+                # No camera, microphone, location or payment APIs for this site or anything it embeds, and no
+                # shared browsing context with a window that opened it (security L3).
+                headers["Permissions-Policy"] = PERMISSIONS_POLICY
+                headers["Cross-Origin-Opener-Policy"] = "same-origin"
                 if os.environ.get("VO_COOKIE_SECURE") != "0":  # read per response: plain http has no HSTS
                     headers["Strict-Transport-Security"] = "max-age=31536000"
                 if is_api:  # answers carry personal data; no-store wins over any route's own setting

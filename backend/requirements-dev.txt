@@ -1,0 +1,2 @@
+# Test tools only: never installed in the Docker image (security L6).
+pytest==9.2.0

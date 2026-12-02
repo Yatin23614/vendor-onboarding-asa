@@ -127,7 +127,11 @@ The trained models are committed in `backend/models/`. To rebuild the sample dat
 cd backend && ../.venv/bin/python -m scripts.make_samples && ../.venv/bin/python -m scripts.train_models
 ```
 
-Tests (122, run without the LLM so they always give the same answer; the same suite runs on SQLite and on Postgres):
+Tests (run without the LLM so they always give the same answer; the same suite runs on SQLite and on Postgres). The test tools are kept out of the app's own requirements, so the Docker image does not ship them:
+
+```bash
+.venv/bin/pip install -r backend/requirements-dev.txt
+```
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q
