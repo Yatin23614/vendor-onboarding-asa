@@ -228,6 +228,8 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 
 **The vendor master is live.** An approved vendor is added to the same table the duplicate and shared-bank-account checks read, so the second time the same vendor applies, it is caught as a duplicate.
 
+**A calm interface, one accent.** Glass only on the controls (top bar, phone tab bar, stage rail, progress pill), solid surfaces for everything a person reads, one calm page colour with a single soft glow, and blue as the only accent; status colours always come with a word (ADR-0004). The logo is a gate open on one side with a tick passing out through it: a vendor checked and let through. Its source is hand-written SVG in `frontend/src/assets/` (`logo.svg` is the favicon tile, `logo-mark.svg` the plain mark, `apple-touch-icon.png` is rendered from `logo.svg`); the app draws the same paths inline in `frontend/src/components/Logo.jsx`, so the gate takes the text colour and the tick the accent colour in light, dark and more-contrast. Vite fingerprints the files into `dist/assets/`, the only static path the server serves.
+
 ## Edge cases
 
 | Scenario | What looks fine | What the process catches | Result |

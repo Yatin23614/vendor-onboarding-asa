@@ -139,8 +139,13 @@ a { color: var(--action); }
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 6px 6px 6px 16px; border-radius: var(--r-pill);
 }
-.wordmark { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--ink); text-decoration: none; font-weight: 650; white-space: nowrap; }
-.wordmark svg { color: var(--action); }
+.wordmark { display: flex; align-items: center; min-height: 40px; color: var(--ink); text-decoration: none; white-space: nowrap; min-width: 0; }
+/* The logo: the gate in the text colour, the tick in the accent; the name beside it in the body face. */
+.logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; color: var(--ink); }
+.logo-mark { flex: none; }
+.logo-gate { stroke: currentColor; }
+.logo-tick { stroke: var(--action); }
+.logo.brand { font-size: 1.0625rem; gap: 12px; margin-bottom: var(--s-2); }
 .nav { display: flex; gap: 2px; padding: 0; border-radius: var(--r-pill); }
 .nav a {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
@@ -559,11 +564,10 @@ a.vendor-name { display: flex; align-items: center; }
   html { scroll-padding-bottom: 160px; } /* a control reached by Tab scrolls above Pip and the tab bar */
   .page { padding-bottom: 120px; }
   .page.has-pet { padding-bottom: 170px; } /* room for Pip's button above the tab bar (no bubble on a phone) */
-  /* The name wraps onto two lines beside the user menu: on a phone it is read out, not shown (the icon stays). */
-  .wordmark-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .wordmark { min-width: 40px; justify-content: center; }
-  .topbar { justify-content: space-between; padding: 8px 8px 8px 16px; }
-  .user-button { max-width: 150px; }
+  /* The full name on one line beside a narrower user menu (the name there ellipsises; the menu shows it in full). */
+  .topbar .logo { gap: 8px; font-size: 0.94rem; }
+  .topbar { justify-content: space-between; gap: 8px; padding: 8px 8px 8px 14px; }
+  .user-button { max-width: 132px; padding: 0 10px; }
   .nav-top { display: none; }
   .nav-tabs {
     display: flex; position: fixed; z-index: 30; left: 12px; right: 12px; margin: 0 auto; max-width: 420px;
@@ -573,6 +577,10 @@ a.vendor-name { display: flex; align-items: center; }
   .nav-tabs a.nav-cta { color: var(--ink); background: none; }
   .nav-tabs a.nav-cta.active, .nav-tabs a.active { background: var(--surface); }
   .progress { top: 70px; }
+}
+/* Narrower than 360px the name no longer fits beside the user menu: it is read out, not shown (the mark stays). */
+@media (max-width: 359px) {
+  .topbar .wordmark-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 
@@ -729,11 +737,14 @@ button.link {
 @media (forced-colors: active) {
   body::before { display: none; }
   .glass { border: 1px solid CanvasText; }
+  .panel, .runs, .sample, .verdict, .detail, .model, .doc, .issues, .audit, .mine, .step-card, .dialog, .login-card,
+  .pet-speech, .pet-chat { outline: 1px solid CanvasText; }
   .nav a.active, .segmented button.on, .legend.on, .stage.picked button, .attempt.on {
     outline: 2px solid Highlight; outline-offset: -2px;
   }
   .button, .demo-account, .menu { border: 1px solid ButtonText; }
   .dot, .mix-seg, .check-icon, .marker, .step-dots span.on, .pulse { forced-color-adjust: none; }
+  .logo-gate, .logo-tick { stroke: CanvasText; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --glass: var(--surface); --glass-strong: var(--surface-2); }

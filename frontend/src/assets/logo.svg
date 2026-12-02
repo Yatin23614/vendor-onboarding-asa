@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Vendor onboarding</title>
+  <!-- The mark on the accent tile, for the favicon: a gate open on one side, and a tick whose long arm passes
+       out through the opening (a vendor checked and let through). Fixed colours: no <style>, so it renders the
+       same on light and dark browser tabs. -->
+  <rect width="32" height="32" rx="8" fill="#0958c8"/>
+  <path d="M17 7.5H11a3.5 3.5 0 0 0-3.5 3.5v10a3.5 3.5 0 0 0 3.5 3.5h6" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M11.5 16.2l3.6 3.6L25 9.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

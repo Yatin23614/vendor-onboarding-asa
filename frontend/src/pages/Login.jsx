@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 import useTitle from '../useTitle.js'
+import Logo from '../components/Logo.jsx'
 
 const DEMO = [
   ['Admin', 'admin@example.test', 'demo-password-admin'],
@@ -40,6 +41,7 @@ export default function Login() {
   return (
     <div className="page login-page">
       <form className="login-card" onSubmit={submit}>
+        <Logo size={32} className="brand" />
         <h1>Sign in</h1>
         <p className="lede">Use the account your admin gave you.</p>
         {error && <p className="error" role="alert">{error}</p>}
