@@ -122,35 +122,35 @@
  },
  {
   "id": "q12",
-  "question": "what does an EIN look like",
+  "question": "i typed my PAN in the gstin box",
   "step": "tax",
   "expected_sources": [
-   "tax-ids#what-does-a-us-ein-look-like"
+   "tax-ids#can-i-type-my-pan-cin-or-udyam-number-in-the-gstin-box"
   ],
   "must_include": [
-   "9"
+   "GSTIN"
   ]
  },
  {
   "id": "q13",
-  "question": "uk vat numbr format",
+  "question": "can i put udyam number instead of gst",
   "step": "tax",
   "expected_sources": [
-   "tax-ids#what-does-a-uk-vat-number-look-like"
+   "tax-ids#can-i-type-my-pan-cin-or-udyam-number-in-the-gstin-box"
   ],
   "must_include": [
-   "GB"
+   "15"
   ]
  },
  {
   "id": "q14",
-  "question": "german ust-idnr format",
+  "question": "does gstin on form need to match certificate",
   "step": "tax",
   "expected_sources": [
-   "tax-ids#what-does-a-german-vat-id-ust-idnr-look-like"
+   "tax-ids#does-my-tax-id-need-to-match-my-documents"
   ],
   "must_include": [
-   "DE"
+   "certificate"
   ]
  },
  {
@@ -172,7 +172,7 @@
    "bank-details#what-bank-details-do-i-need"
   ],
   "must_include": [
-   "IBAN"
+   "IFSC"
   ]
  },
  {
@@ -199,43 +199,45 @@
  },
  {
   "id": "q19",
-  "question": "routing number us bank",
+  "question": "what is ifsc code",
   "step": "bank",
   "expected_sources": [
-   "bank-details#what-are-the-bank-details-for-the-united-states"
+   "bank-details#what-is-an-ifsc-code",
+   "bank-details#what-are-the-bank-details-for-india"
   ],
   "must_include": [
-   "9"
+   "11"
   ]
  },
  {
   "id": "q20",
-  "question": "sort code and account number uk",
+  "question": "can i give a bank account outside india",
   "step": "bank",
   "expected_sources": [
-   "bank-details#what-are-the-bank-details-for-the-united-kingdom"
+   "bank-details#can-i-use-a-bank-account-outside-india"
   ],
   "must_include": [
-   "sort"
+   "Indian"
   ]
  },
  {
   "id": "q21",
-  "question": "what is iban",
+  "question": "can i use my personal bank account",
   "step": "bank",
   "expected_sources": [
-   "bank-details#what-is-an-iban"
+   "bank-details#can-i-use-a-personal-bank-account",
+   "bank-details#whose-name-goes-in-the-account-holder-box"
   ],
   "must_include": [
-   "country"
+   "legal"
   ]
  },
  {
   "id": "q22",
-  "question": "my iban is rejected",
+  "question": "my ifsc is rejected",
   "step": "bank",
   "expected_sources": [
-   "bank-details#what-if-the-form-says-my-iban-ifsc-or-routing-number-is-wrong"
+   "bank-details#what-if-the-form-says-my-ifsc-or-account-number-is-wrong"
   ],
   "must_include": [
    "digit"
@@ -254,13 +256,13 @@
  },
  {
   "id": "q24",
-  "question": "documents needed in germany",
-  "step": "documents",
+  "question": "can a company outside india register",
+  "step": "company",
   "expected_sources": [
-   "documents#which-documents-do-i-need-in-germany"
+   "company-details#can-a-business-outside-india-register"
   ],
   "must_include": [
-   "Bankbestätigung"
+   "India"
   ]
  },
  {
