@@ -175,11 +175,41 @@ def _ask_with(client, question: str, chunks: list, company_name: str | None) -> 
     return usable
 
 
+# "What do you check?" asked in general (walkthrough 14). The router files such questions under "other" and the
+# guard refuses "what checks do you do", because the same words can ask about internal checks. Only a question that
+# is entirely one of these closed phrasings (anchored, no wildcards, so nothing else can ride along) gets the help
+# page's fixed general answer instead. Its text still passes guard.unsafe_output, and no LLM is called.
+GENERAL_CHECKS_CHUNK = "after-you-send#what-do-you-check-in-my-form"
+_GENERAL_CHECKS = re.compile(
+    r"^(?:please\s+)?(?:"
+    r"what\s+(?:do|will)\s+you\s+(?:check|look\s+at|verify)"
+    r"|what\s+(?:checks|things)\s+(?:do|will)\s+you\s+(?:do|run|make|check)"
+    r"|what\s+(?:checks\s+)?(?:is|are|gets|get)\s+(?:checked|done|run)"
+    r"|which\s+checks\s+(?:do\s+you\s+(?:do|run)|are\s+(?:done|run))"
+    r"|how\s+do\s+you\s+check"
+    r"|what\s+is\s+checked"
+    r"|(?:aap\s+)?kya\s+(?:kya\s+)?check\s+(?:karte\s+(?:ho|hain|hai)|hota\s+hai)"
+    r")(?:\s+(?:(?:in|on|for)\s+)?(?:my|our|the)\s+(?:form|details|documents|papers|submission|application))?\s*[?.!]*$")
+
+
+def _general_checks(question: str, company_name: str | None) -> dict | None:
+    if not _GENERAL_CHECKS.match(normalise(question)):
+        return None
+    chunk = next((c for c in helpdocs.chunks() if c.id == GENERAL_CHECKS_CHUNK), None)
+    text = fallback_text(chunk) if chunk else ""
+    if not text or guard.unsafe_output(text, company_name):
+        return None
+    return _result(text, [chunk], "after-you-send", "happy", "fallback")
+
+
 def ask(question: str, step: str | None = None, company_name: str | None = None) -> dict:
     """Pip's answer. `step` is accepted for the page that asks; retrieval does not depend on it, so the same
     question gets the same answer (and the same cache entry) on every step. `company_name` is the signed-in
     vendor's own company: naming it is not asking about another company."""
     question = fold(question)
+    general = _general_checks(question, company_name)
+    if general:
+        return general
     if guard.refuses(question, company_name):
         return refusal()
     found = router.route(question)
