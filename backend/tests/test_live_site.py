@@ -73,3 +73,30 @@ def test_docker_compose_defaults_to_demo_off_and_secure_cookies():
     text = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text()
     assert "VO_DEMO_USERS: ${VO_DEMO_USERS:-0}" in text
     assert "VO_COOKIE_SECURE: ${VO_COOKIE_SECURE:-1}" in text
+
+
+def test_the_sample_list_is_404_with_demo_off(as_role, monkeypatch):
+    viewer = as_role("viewer")
+    assert viewer.get("/api/samples").status_code == 200
+    monkeypatch.delenv("VO_DEMO_USERS")
+    assert viewer.get("/api/samples").status_code == 404
+
+
+def test_a_sample_run_cannot_be_approved_once_demo_mode_is_off(as_role, monkeypatch):
+    from app import db
+    from app.main import SAMPLE_NOT_APPROVED
+    from tests.test_permissions import _settle
+
+    reviewer = as_role("reviewer")
+    run_id = reviewer.post("/api/runs/sample/09_edge_blurry_photo").json()["run_id"]
+    _settle()
+    # Waiting on review, as a run started in demo mode might be when the site goes live on the same database.
+    db.conn().execute("UPDATE runs SET pending_kind = 'internal_review' WHERE id = ?", (run_id,))
+    vendors = db.conn().execute("SELECT COUNT(*) FROM vendors").fetchone()[0]
+    monkeypatch.delenv("VO_DEMO_USERS")
+    refused = reviewer.post(f"/api/runs/{run_id}/review", json={"action": "approve", "note": "looks fine"})
+    assert refused.status_code == 409 and refused.json()["detail"] == SAMPLE_NOT_APPROVED
+    assert db.conn().execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == "pending"
+    assert db.conn().execute("SELECT COUNT(*) FROM vendors").fetchone()[0] == vendors
+    # Rejecting it is still allowed: it closes the sample run and creates nothing.
+    assert reviewer.post(f"/api/runs/{run_id}/review", json={"action": "reject", "note": "sample"}).status_code == 200

@@ -120,6 +120,7 @@ def health():
 
 @app.get("/api/samples", dependencies=[Depends(auth.require_role("viewer"))])
 def list_samples():
+    _demo_only()  # a live site has no samples, so it does not list them either (H1 review M3)
     return samples.list_samples()
 
 
@@ -166,6 +167,9 @@ def resubmit_sample(run_id: str, user: dict = Depends(auth.require_role("reviewe
                                        actor=user["email"])}
 
 
+SAMPLE_NOT_APPROVED = "This is a built-in sample vendor. Sample runs can only be approved in demo mode."
+
+
 class ReviewIn(BaseModel):
     action: Literal["approve", "reject"]
     note: str = Field(min_length=3, max_length=1000)
@@ -173,6 +177,12 @@ class ReviewIn(BaseModel):
 
 @app.post("/api/runs/{run_id}/review")
 def review(run_id: str, body: ReviewIn, user: dict = Depends(auth.require_role("reviewer"))):
+    if body.action == "approve" and not auth.demo_mode():
+        c = db.conn()
+        row = c.execute("SELECT id, source, parent_id FROM runs WHERE id = ?", (run_id,)).fetchone()
+        if row is not None and pipeline.is_sample_run(c, row):
+            # Made-up identifiers that never went through the outside checks (H1 review M4).
+            raise HTTPException(409, SAMPLE_NOT_APPROVED)
     try:
         pipeline.review(run_id, body.action, user, body.note)
     except LookupError:
