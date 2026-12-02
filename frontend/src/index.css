@@ -102,7 +102,8 @@
 
 * { box-sizing: border-box; }
 html { min-height: 100%; background: var(--bg); }
-body { margin: 0; min-height: 100vh; background: var(--bg); }
+/* The page colour is on html only: a background on body too would paint over the glow layer below. */
+body { margin: 0; min-height: 100vh; }
 /* The page atmosphere: one soft glow of the accent hue at the top, fixed to the viewport and fading to --bg, so
    there is no edge anywhere. No pattern, nothing under text that costs contrast (contrast.py checks both ends). */
 body::before {
