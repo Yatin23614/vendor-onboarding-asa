@@ -1,10 +1,12 @@
 # Demo script (5 minutes)
 
-Before recording: reset the database, warm the cache, start the server. Most documents are now read locally, but warming the cache means the few that go to the LLM are answered at once.
+Before recording: reset the database and the data folder, warm the cache, start the server. After the India-only change (ADR-0009) an old database still holds the old vendor master, and the Vindhya scenario is then approved instead of rejected, so always start fresh (with Docker: `docker compose down -v`). Most documents are now read locally, but warming the cache means the few that go to the LLM are answered at once.
 
 ```bash
-rm -f backend/var/vendor_onboarding.db*
+rm -rf backend/var/vendor_onboarding.db* backend/var/uploads backend/var/registry backend/var/ela
 ```
+
+(This keeps `backend/var/evals`, the saved eval baselines.)
 
 ```bash
 cd backend && ../.venv/bin/python -m scripts.warm_cache && VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 ../.venv/bin/uvicorn app.main:app --port 8000
@@ -41,13 +43,13 @@ Run Vindhya Office Supplies. "Consistent documents, but its bank account already
 
 ## 4:00 Dashboard and judgement (45 s)
 
-Back to the dashboard: status mix, history, most common problems. "Things the vendor can fix go back to the vendor; close calls go to a person (show the Approve / Reject panel on an internal-review run); hard stops are rejected. Local readers first, the LLM only when they can't prove a reading, and the rules decide, so every answer is repeatable and explainable. On all nine scenarios that gives exactly the same decisions as asking the LLM first, with 36 of 40 documents never sent to it. If the LLM is down, local readings are used as before and scans nobody can read go to a person."
+Back to the dashboard: status mix, history, most common problems. "Things the vendor can fix go back to the vendor; close calls go to a person (show the Approve / Reject panel on an internal-review run); hard stops are rejected. Local readers first, the LLM only when they can't prove a reading, and the rules decide, so every answer is repeatable and explainable. On the nine scenarios, 38 of 40 documents are never sent to it. If the LLM is down, local readings are used as before and scans nobody can read go to a person."
 
 ## Backup runs for the live interview
 
 - Coromandel: everything matches because the bank letter was edited to match. Open Read documents: the pasted account number is outlined. "The models never decide; this one asks a person to call the bank."
-- Kaveri: the blurry cheque photo. Open Read documents: the values the LLM invented are struck through. "The LLM made up a company and an IBAN; the scan-quality model refused to trust them."
-- Dashboard, Riskiest: the risk score orders the queue; open the Models page to show each model's card, shadow challenger and drift. The first card is **Local reading first**: 9 of 9 scenarios identical, 36 of 40 documents read without the LLM, and why the LLM was asked for the other four.
+- Kaveri: the blurry cheque photo. Open Read documents: the values the LLM invented are struck through. "The LLM made up a company and an IBAN, a number Indian accounts don't even use; the scan-quality model refused to trust them."
+- Dashboard, Riskiest: the risk score orders the queue; open the Models page to show each model's card, shadow challenger and drift. The first card is **Local reading first**: 38 of 40 documents read without the LLM, and why the LLM was asked for the others. (Its "same decisions as the LLM first" line says "to be re-measured" until the LLM readings of the new sample documents are recorded.)
 
 - Yamuna Advisory: the PAN typed in the GSTIN box. The format row names it as a PAN and says where the GSTIN is. Then send corrections.
 - Lotus Print Works: an invoice uploaded as bank proof.

@@ -16,6 +16,8 @@ VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up --build
 
 Open http://localhost:8000. The two settings turn on demo mode (demo accounts and sample vendors) and let the sign-in cookie work over plain http. Set them explicitly, and only on your own machine: `docker-compose.yml` defaults to demo mode **off** and secure cookies **on**, the safe choice for a real site. Data is kept in a Docker volume, so it survives restarts.
 
+**After the India-only change (ADR-0009), start the demo from a fresh database and data folder.** The seeded vendor master is written only into an empty database, so an older volume still holds the old seed (V-1017 with a US bank) and the Vindhya "shared bank account" scenario is then approved instead of rejected. With Docker, `docker compose down -v` removes the old volumes; without Docker, delete the database and the uploads, registry and ela folders in `backend/var/` (keep `backend/var/evals`), or start with a new `VO_VAR_DIR`. Stored rows are never rewritten. Newly recorded LLM readings do reach an existing volume: the container adds them on every start.
+
 Optional LLM: create a file named `.env` next to `docker-compose.yml` containing `GEMINI_API_KEY=your-key`. Without a key, documents are still read locally (text and OCR), and anything that can't be confirmed goes to a reviewer. The image ships with the recorded LLM readings of the sample documents, so even with a free-tier key the demo makes almost no LLM calls.
 
 The production-shaped setup (Postgres for the records, an S3-compatible store for the files) is one flag away, on http://localhost:8001:
@@ -210,7 +212,7 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 
 **The LLM reads; rules decide.** The LLM does the one thing rules are bad at: reading messy documents in any layout, including scans, and noticing when a "bank letter" is really an invoice. It never decides. Every value it returns is tested by deterministic rules, so the same submission always gets the same answer, and every reason can be traced to a rule. (I used the same split in my previous project, Udyam Digital, for KYC.)
 
-**Local readers first, the LLM last.** Most documents are clean PDFs whose values can be proven right without any model: a tax ID's check digit, an account number equal to the form, a clear title. Those are read locally, in milliseconds, and never leave the machine. The LLM is asked only when a local reading can't be backed up, and always before a check would fail because of something a local reader saw, so a misread can never block a vendor. On all 9 sample scenarios (13 runs) this gives exactly the same decisions and check rows as asking the LLM first, while 36 of 40 documents need no LLM call (`python -m scripts.compare_read_modes`; ADR-0002 in `docs/adr/`).
+**Local readers first, the LLM last.** Most documents are clean PDFs whose values can be proven right without any model: a tax ID's check digit, an account number equal to the form, a clear title. Those are read locally, in milliseconds, and never leave the machine. The LLM is asked only when a local reading can't be backed up, and always before a check would fail because of something a local reader saw, so a misread can never block a vendor. On the 9 India sample scenarios (13 runs), 38 of 40 documents need no LLM call. Whether every scenario gives exactly the same decisions and check rows as asking the LLM first is to be re-measured: the LLM's readings of 7 new sample documents are not recorded yet (`python -m scripts.compare_read_modes`; ADR-0002 in `docs/adr/`).
 
 **Each kind of data gets the store it needs, and no more.** Records (runs, checks, vendors, emails) live in one database, so a decision, its vendor-master row, its email and its audit line are saved in one transaction: together or not at all. The audit trail can only be added to (the database refuses edits and deletes), and each line carries the hash of the one before, so any tampering shows (`/api/audit/verify`). Every run records which version of the tax registry and sanctions list it was checked against, so an old decision can be re-checked against exactly those lists, or against today's to see what changed (`/api/runs/<id>/recheck`). File bytes go to a file store named by content, and history questions run on a Parquet copy with DuckDB, away from live runs. I chose against a different specialist database for each job (Mongo, Redis, Kafka, Elasticsearch): the decision and its reasons must always agree, and that's easy in one database and hard across six (ADR-0003).
 
@@ -244,7 +246,7 @@ Two more that the learned image checks handle:
 | Scenario | What looks fine | What the process catches | Result |
 |---|---|---|---|
 | **Coromandel Print & Packaging** | Everything: form, bank letter and registry all agree | The scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis finds the pasted-in number and outlines it for the reviewer | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
-| **Kaveri Fresh Foods** | A cheque was attached | It's a dark, blurry phone photo. The LLM "read" an invented company and IBAN from it; the scan-quality model sets those aside and asks for a clearer copy | Pending: asks for a clear copy. Approved after resubmission |
+| **Kaveri Fresh Foods** | A cheque was attached | It's a dark, blurry phone photo. The LLM "read" an invented company and an IBAN (a number Indian accounts don't even use) from it; the scan-quality model sets those aside and asks for a clearer copy | Pending: asks for a clear copy. Approved after resubmission |
 
 Also prepared:
 
@@ -258,7 +260,7 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 
 | Model | What it does | Scored on unseen data |
 |---|---|---|
-| **Local reading first** (rules: check digits, form, title, scan quality) | Decides whether a local reading can be used or the LLM must read the document | 9 of 9 scenarios identical to LLM-first; 90% of documents read without the LLM |
+| **Local reading first** (rules: check digits, form, title, scan quality) | Decides whether a local reading can be used or the LLM must read the document | 38 of 40 documents read without the LLM; same decisions as LLM-first to be re-measured (7 new documents have no recorded LLM reading yet) |
 | **Scan quality** (logistic regression on sharpness, brightness, contrast, ink, tilt, glare) | Chance a scan is unreadable. If it is, anything read from the image is set aside and the vendor is asked for a clearer copy | 100% right on held-out documents (synthetic spoilage, so an easy test) |
 | **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 90% of edits, 0% genuine scans flagged |
 | **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Reads the tilted Nilgiri bank letter scan |
@@ -272,7 +274,7 @@ Plus the pieces that keep models honest: shadow runs (the challenger scores ever
 
 Two things testing taught me:
 
-- **The LLM invents values from unreadable images.** From the blurred cheque, Gemini returned a company name and an IBAN that aren't there. That's why the scan-quality model can veto what was read from an image.
+- **The LLM invents values from unreadable images.** From the blurred cheque, Gemini returned a company name and an IBAN that aren't there (Indian accounts don't use IBANs at all). That's why the scan-quality model can veto what was read from an image.
 - **A small AUC win isn't a win.** LightGBM once scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (then a bank account abroad, which India-only input no longer has). It now goes live only if it wins in 90% of bootstrap resamples. Today it scores 0.61 vs 0.71 and wins none, so the simpler model is live and LightGBM stays in shadow.
 
 The risk history (3,000 past onboardings) is synthetic, with a known pattern planted in it; a test checks the model finds the strongest one. The forgery check is tested on synthetic edits only, not real forgeries. In Udyam Digital, the page-wide version of this check couldn't separate edited photos from genuine ones; comparing blocks of the same page is what made it work here.
