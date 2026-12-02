@@ -147,7 +147,7 @@ pip install -r backend/requirements-prod.txt
 
 Then set `VO_DB_URL` (Postgres), `VO_FILES_URL=s3://vo-files` and, for a store other than AWS, `VO_S3_ENDPOINT`.
 
-**Upgrading a Postgres database.** If the app runs as a limited role (`VO_DB_MIGRATE=0`), run `python -m scripts.migrate` as the owner after each upgrade, then run `deploy/postgres-roles.sql` again, so the app's role gets the new tables, columns and sequences (this version adds the tables for drafts, outside-check answers, bank changes and reminders, and lets the app use them). To run the tests on Postgres:
+**Upgrading a Postgres database.** If the app runs as a limited role (`VO_DB_MIGRATE=0`), run `python -m scripts.migrate` as the owner after each upgrade, then run `deploy/postgres-roles.sql` again, so the app's role gets the new tables, columns and sequences (this version adds the tables for drafts, outside-check answers, bank changes and reminders, the sign-up limit tables `signup_attempts` and `signups_made`, and the `login_events_ip` index for the per-address sign-in limit, and lets the app use them; without them sign-up fails with a server error). To run the tests on Postgres:
 
 ```bash
 cd backend && VO_DB_URL=postgresql://user:password@localhost:5432/vo_test ../.venv/bin/python -m pytest -q

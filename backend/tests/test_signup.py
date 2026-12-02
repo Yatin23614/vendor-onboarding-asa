@@ -359,3 +359,13 @@ def test_parallel_signups_from_one_address_make_at_most_the_limit(monkeypatch):
     c = db.conn()
     assert c.execute("SELECT COUNT(*) FROM signups_made").fetchone()[0] == auth.SIGNUP_LIMIT
     assert c.execute("SELECT COUNT(*) FROM users WHERE email LIKE 'race%'").fetchone()[0] == auth.SIGNUP_LIMIT
+
+
+def test_the_readme_upgrade_note_names_the_sign_up_tables():
+    """Final review M6: an operator on a limited Postgres role must run scripts.migrate and postgres-roles.sql,
+    or sign-up fails; the note says which new tables need it."""
+    from pathlib import Path
+
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text()
+    note = readme[readme.index("**Upgrading a Postgres database.**"):][:1200]
+    assert "`signups_made`" in note and "`login_events_ip`" in note
