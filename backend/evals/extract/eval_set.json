@@ -64,93 +64,96 @@
   "unreadable": false
  },
  {
-  "id": "02_happy_germany_scanned/ust_bestaetigung.pdf",
-  "path": "samples/02_happy_germany_scanned/ust_bestaetigung.pdf",
-  "sha256": "b3a7ab2d145f7200d7bed08c347f3570e2dac4ca4ee57bb59dfb4fff0b0e4aa0",
+  "id": "02_happy_india_scanned/gst_certificate.pdf",
+  "path": "samples/02_happy_india_scanned/gst_certificate.pdf",
+  "sha256": "cc626cd146925da4561c829b735a582e55c39313d4337cd3ac92be505b9afe0e",
   "declared": "tax_certificate",
   "kind": "text",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "tax_id": "DE814620937",
-   "legal_name": "Nordwerk Software GmbH",
-   "address": "Stresemannstraße 29, 22769 Hamburg",
-   "issue_date": "2021-02-01"
+   "tax_id": "29AAJCN6402L1Z3",
+   "legal_name": "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+   "trade_name": "Nilgiri Software",
+   "address": "4th Floor, 12 Residency Road, Bengaluru 560025, Karnataka",
+   "issue_date": "2020-07-01",
+   "registration_status": "Active"
   },
   "unreadable": false
  },
  {
-  "id": "02_happy_germany_scanned/handelsregister_auszug.pdf",
-  "path": "samples/02_happy_germany_scanned/handelsregister_auszug.pdf",
-  "sha256": "2016593e1a7034d9d5105cd1cd82db796c1455582a28e09b794f39899aaef73d",
+  "id": "02_happy_india_scanned/certificate_of_incorporation.pdf",
+  "path": "samples/02_happy_india_scanned/certificate_of_incorporation.pdf",
+  "sha256": "64cdd47ba705ff09713036743c5b2bc4f6a4e2a8ca9b78e8531cdd1a071ca997",
   "declared": "incorporation_certificate",
   "kind": "text",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "Nordwerk Software GmbH",
-   "registration_number": "HRB 168422",
-   "incorporation_date": "2021-01-12",
-   "jurisdiction": "Amtsgericht Hamburg"
+   "legal_name": "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+   "registration_number": "U72200KA2020PTC138451",
+   "incorporation_date": "2020-06-15",
+   "jurisdiction": "Registrar of Companies, Bengaluru"
   },
   "unreadable": false
  },
  {
-  "id": "02_happy_germany_scanned/bankbestaetigung_scan.pdf",
-  "path": "samples/02_happy_germany_scanned/bankbestaetigung_scan.pdf",
-  "sha256": "390524e904a0fcd3da2439e0947ca81782aa0914cd269b0e2fb4c44183dd8d1a",
+  "id": "02_happy_india_scanned/bank_letter_scan.pdf",
+  "path": "samples/02_happy_india_scanned/bank_letter_scan.pdf",
+  "sha256": "18fd3ace68d88831aa5641b17d459a3afc1d070f5651366117a9794d38548a02",
   "declared": "bank_letter",
   "kind": "scan",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Nordwerk Software GmbH",
-   "iban": "DE71 2009 9071 0628 4419 07",
-   "swift": "ELHBDEHHXXX",
-   "bank_name": "Elbufer Handelsbank AG",
+   "account_holder": "NILGIRI SOFTWARE SOLUTIONS PRIVATE LIMITED",
+   "account_number": "912020045518273",
+   "ifsc": "DKHB0004271",
+   "bank_name": "Deccan Highland Bank",
    "letter_date": "2026-10-20"
   },
   "unreadable": false
  },
  {
-  "id": "03_edge_personal_bank_account/vat_certificate.pdf",
-  "path": "samples/03_edge_personal_bank_account/vat_certificate.pdf",
-  "sha256": "13629a3ebf619911e6d5d8a024bcd248d66c5cac25c3765c3d2a1f0105a5f3ce",
+  "id": "03_edge_personal_bank_account/gst_certificate.pdf",
+  "path": "samples/03_edge_personal_bank_account/gst_certificate.pdf",
+  "sha256": "e770311dd8267780b7ea409cf2610c211ab16decb29704fdaee1b6eaaf0956a0",
   "declared": "tax_certificate",
   "kind": "text",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "tax_id": "GB 284 9175 18",
-   "legal_name": "Kestrel Facility Services Ltd",
-   "address": "3 Ancoats Works, Pollard Street, Manchester M4 7DS",
-   "issue_date": "2017-09-01"
+   "tax_id": "27AABCK7319D1ZP",
+   "legal_name": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "address": "Office 7, Ashar IT Park, Wagle Estate, Thane 400604, Maharashtra",
+   "issue_date": "2017-09-01",
+   "registration_status": "Active"
   },
   "unreadable": false
  },
  {
-  "id": "03_edge_personal_bank_account/companies_house.pdf",
-  "path": "samples/03_edge_personal_bank_account/companies_house.pdf",
-  "sha256": "ede4c4ed926f1ea0af14dafda9b0512c103c6670b68db61d8f9bca7fb2e699e7",
+  "id": "03_edge_personal_bank_account/certificate_of_incorporation.pdf",
+  "path": "samples/03_edge_personal_bank_account/certificate_of_incorporation.pdf",
+  "sha256": "caca85ada97f44ed1669049f5f9208ec76ab377bfb170426f84fcb97047d6566",
   "declared": "incorporation_certificate",
   "kind": "text",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
-   "registration_number": "10942271",
+   "legal_name": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "registration_number": "U74999MH2017PTC298114",
    "incorporation_date": "2017-08-24",
-   "jurisdiction": "England and Wales"
+   "jurisdiction": "Registrar of Companies, Mumbai"
   },
   "unreadable": false
  },
  {
   "id": "03_edge_personal_bank_account/bank_letter.pdf",
   "path": "samples/03_edge_personal_bank_account/bank_letter.pdf",
-  "sha256": "280bea5af56eec3a32c769c8b4c295f8362f1c49bdcfb5012585772e7fe43684",
+  "sha256": "03916ecb7b89f5491bebced991c42e1fecfbcbc0544088d8eea771d4f288fd42",
   "declared": "bank_letter",
   "kind": "text",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Mr Jason Patel",
-   "sort_code": "99-21-47",
-   "account_number": "71625093",
-   "bank_name": "Pennine Mutual Bank plc",
+   "account_holder": "Mr Rajesh Patil",
+   "account_number": "20381145560931",
+   "ifsc": "WGCB0001187",
+   "bank_name": "Western Ghats Co-operative Bank",
    "letter_date": "2026-11-10"
   },
   "unreadable": false
@@ -158,15 +161,15 @@
  {
   "id": "03_edge_personal_bank_account/public_liability.pdf",
   "path": "samples/03_edge_personal_bank_account/public_liability.pdf",
-  "sha256": "7791a34dc55ede70e34e0c51398e4cd1470dc0eacfe0b54c32aad1481186e3ec",
+  "sha256": "768bb2e998892ecd2e4aca34e1ee5de371df6bf234e0f4c09416140532de4d15",
   "declared": "insurance_certificate",
   "kind": "text",
   "expected_type": "insurance_certificate",
   "expected_fields": {
-   "insured_name": "Kestrel Facility Services Ltd",
+   "insured_name": "Konkan Facility Services Private Limited",
    "policy_number": "PL-77310482",
-   "insurer": "Northgate Mutual Insurance plc",
-   "coverage_amount": "GBP 5,000,000",
+   "insurer": "Sahyog General Insurance Co.",
+   "coverage_amount": "INR 4,00,00,000",
    "expiry_date": "2027-03-31"
   },
   "unreadable": false
@@ -174,78 +177,63 @@
  {
   "id": "03_edge_personal_bank_account/bank_letter_company.pdf",
   "path": "samples/03_edge_personal_bank_account/bank_letter_company.pdf",
-  "sha256": "76dae8ff556a93f8d632f52045bad6175d7b1a94a99bb2cda5831b36db65ceff",
+  "sha256": "3299028edf7089248edb3d5f6ece259601b8d65bc6acc31acac44412ebd41e13",
   "declared": "bank_letter",
   "kind": "text",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Kestrel Facility Services Ltd",
-   "sort_code": "99-47-84",
-   "account_number": "83310457",
-   "iban": "GB47 MRCB 9947 8483 3104 57",
-   "bank_name": "Mersey Commercial Bank plc",
+   "account_holder": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "account_number": "771045009382",
+   "ifsc": "ASCB0002214",
+   "bank_name": "Arabian Sea Commercial Bank",
    "letter_date": "2026-11-24"
   },
   "unreadable": false
  },
  {
-  "id": "04_edge_wrong_country_tax_id/vat_certificate.pdf",
-  "path": "samples/04_edge_wrong_country_tax_id/vat_certificate.pdf",
-  "sha256": "b346e133d3986a6a51ae90747ed81dee5a83b74f17251c2a82093d745c9de3ca",
+  "id": "04_edge_wrong_type_tax_id/gst_certificate.pdf",
+  "path": "samples/04_edge_wrong_type_tax_id/gst_certificate.pdf",
+  "sha256": "f608ffbfcc4733b977ff7ee7667eb1b9a2398c6d3b8cbbbebf6ac115214deef2",
   "declared": "tax_certificate",
   "kind": "text",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "tax_id": "GB331840675",
-   "legal_name": "Alpenblick Consulting Ltd",
-   "address": "41 Old Street, London EC1V 9HL",
-   "issue_date": "2022-06-01"
+   "tax_id": "07AAECY4410M1Z5",
+   "legal_name": "YAMUNA ADVISORY PRIVATE LIMITED",
+   "address": "B-14, Defence Colony, New Delhi 110024, Delhi",
+   "issue_date": "2018-03-01",
+   "registration_status": "Active"
   },
   "unreadable": false
  },
  {
-  "id": "04_edge_wrong_country_tax_id/handelsregister.pdf",
-  "path": "samples/04_edge_wrong_country_tax_id/handelsregister.pdf",
-  "sha256": "6b3573557399be1cd1fde39e85f4fac4883659a6e58f24fcdbeac24211ff9f7f",
+  "id": "04_edge_wrong_type_tax_id/certificate_of_incorporation.pdf",
+  "path": "samples/04_edge_wrong_type_tax_id/certificate_of_incorporation.pdf",
+  "sha256": "262791b1b5edcd49074cb8ee01a5f5c275a6d4537482be39d5b565a39ec787a9",
   "declared": "incorporation_certificate",
   "kind": "text",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "Alpenblick Consulting GmbH",
-   "registration_number": "HRB 241187",
+   "legal_name": "YAMUNA ADVISORY PRIVATE LIMITED",
+   "registration_number": "U74140DL2018PTC331207",
    "incorporation_date": "2018-02-14",
-   "jurisdiction": "Amtsgericht München"
+   "jurisdiction": "Registrar of Companies, Delhi"
   },
   "unreadable": false
  },
  {
-  "id": "04_edge_wrong_country_tax_id/bank_letter.pdf",
-  "path": "samples/04_edge_wrong_country_tax_id/bank_letter.pdf",
-  "sha256": "9e8dd36d85e368b7529925b0efa55ba5c005eb9044f22e72cf88ad48eb034601",
+  "id": "04_edge_wrong_type_tax_id/bank_letter.pdf",
+  "path": "samples/04_edge_wrong_type_tax_id/bank_letter.pdf",
+  "sha256": "abd71ff9a8eaece6b3083d02af2b08120bd03763f95ae472369c0ab2d6bce7b5",
   "declared": "bank_letter",
   "kind": "text",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Alpenblick Consulting GmbH",
-   "iban": "DE98 7009 9083 0015 5308 17",
-   "swift": "AGLBDEMMXXX",
-   "bank_name": "Alpenglühen Bank eG",
+   "account_holder": "YAMUNA ADVISORY PRIVATE LIMITED",
+   "account_number": "601200448731",
+   "ifsc": "IPMB0000916",
+   "bank_name": "Indraprastha Merchant Bank",
    "letter_date": "2026-11-05"
-  },
-  "unreadable": false
- },
- {
-  "id": "04_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
-  "path": "samples/04_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
-  "sha256": "0c5df3625223e1a0c00b1bbc94aa2c23759a8b4ceda240bf2b3f2adf58af8b17",
-  "declared": "tax_certificate",
-  "kind": "text",
-  "expected_type": "tax_certificate",
-  "expected_fields": {
-   "tax_id": "DE293577185",
-   "legal_name": "Alpenblick Consulting GmbH",
-   "address": "Leopoldstraße 112, 80802 München",
-   "issue_date": "2018-03-01"
   },
   "unreadable": false
  },
@@ -298,47 +286,48 @@
   "unreadable": false
  },
  {
-  "id": "06_edge_shared_bank_account/w9.pdf",
-  "path": "samples/06_edge_shared_bank_account/w9.pdf",
-  "sha256": "e159feb72febb0c4f0e54a2fc38d898d8073b568728e320922aa5bd746f64834",
+  "id": "06_edge_shared_bank_account/gst_certificate.pdf",
+  "path": "samples/06_edge_shared_bank_account/gst_certificate.pdf",
+  "sha256": "038f5484f7344ff97312b7778075cba35a6ddd2c0760cfa255300130248d1238",
   "declared": "tax_certificate",
   "kind": "text",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "legal_name": "Apex Office Supplies LLC",
-   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
-   "tax_id": "84-2715093",
-   "issue_date": "2026-11-14"
+   "tax_id": "24AAGCV5803B1ZQ",
+   "legal_name": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
+   "address": "Shop 11, Sahjanand Complex, C G Road, Ahmedabad 380009, Gujarat",
+   "issue_date": "2025-12-01",
+   "registration_status": "Active"
   },
   "unreadable": false
  },
  {
-  "id": "06_edge_shared_bank_account/articles_of_organization.pdf",
-  "path": "samples/06_edge_shared_bank_account/articles_of_organization.pdf",
-  "sha256": "49d26f5193db12321dd117db14629c027e594124cae78443d058d37b65167f3a",
+  "id": "06_edge_shared_bank_account/certificate_of_incorporation.pdf",
+  "path": "samples/06_edge_shared_bank_account/certificate_of_incorporation.pdf",
+  "sha256": "afc5c1ea957d82446fb6a935aa62b24c38b4a8157c986b1b7f82c9c93655a6ca",
   "declared": "incorporation_certificate",
   "kind": "text",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "Apex Office Supplies LLC",
-   "registration_number": "LLC-0918274",
+   "legal_name": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
+   "registration_number": "U52100GJ2025PTC158274",
    "incorporation_date": "2025-11-20",
-   "jurisdiction": "Illinois"
+   "jurisdiction": "Registrar of Companies, Ahmedabad"
   },
   "unreadable": false
  },
  {
   "id": "06_edge_shared_bank_account/bank_letter.pdf",
   "path": "samples/06_edge_shared_bank_account/bank_letter.pdf",
-  "sha256": "2dd75eb9013fb4fc60d4f46f87b47df604def3fe39d101b7646a708b14cc2665",
+  "sha256": "22311dd77458c3268349654a3e19a52af0f06b349e6878f9316e0cbac37b9d74",
   "declared": "bank_letter",
   "kind": "text",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Apex Office Supplies LLC",
-   "routing_number": "071999124",
+   "account_holder": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
    "account_number": "4471902266",
-   "bank_name": "Lakeshore National Bank",
+   "ifsc": "SBRM0007120",
+   "bank_name": "Sabarmati Rural Bank",
    "letter_date": "2026-11-14"
   },
   "unreadable": false
@@ -387,47 +376,48 @@
   "unreadable": false
  },
  {
-  "id": "08_edge_edited_scan/vat_certificate.pdf",
-  "path": "samples/08_edge_edited_scan/vat_certificate.pdf",
-  "sha256": "d794ad0c9776d0f482ff2e8512c53122e0e745f9d3d696160a5d001e3d4edd79",
+  "id": "08_edge_edited_scan/gst_certificate.pdf",
+  "path": "samples/08_edge_edited_scan/gst_certificate.pdf",
+  "sha256": "2b3663bdbce84cee2517c11a249acd660d1cbe2d351e8cc049936fd3a92ad4db",
   "declared": "tax_certificate",
   "kind": "text",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "tax_id": "GB447182049",
-   "legal_name": "Copperfield Print & Packaging Ltd",
-   "address": "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT",
-   "issue_date": "2015-05-01"
+   "tax_id": "33AADCC2671H1ZX",
+   "legal_name": "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED",
+   "address": "Plot 31, SIDCO Industrial Estate, Guindy, Chennai 600032, Tamil Nadu",
+   "issue_date": "2015-05-01",
+   "registration_status": "Active"
   },
   "unreadable": false
  },
  {
-  "id": "08_edge_edited_scan/companies_house.pdf",
-  "path": "samples/08_edge_edited_scan/companies_house.pdf",
-  "sha256": "d103e6521cd112881edadd25786ef528dda6bb2625e4b869dcbe2c1e95fb3ba9",
+  "id": "08_edge_edited_scan/certificate_of_incorporation.pdf",
+  "path": "samples/08_edge_edited_scan/certificate_of_incorporation.pdf",
+  "sha256": "71a17f6cab63472450fdb83e603533298ccaeebbfcb7ee1a141ed1719753c943",
   "declared": "incorporation_certificate",
   "kind": "text",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "COPPERFIELD PRINT & PACKAGING LIMITED",
-   "registration_number": "09518832",
+   "legal_name": "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED",
+   "registration_number": "U22219TN2015PTC100412",
    "incorporation_date": "2015-04-14",
-   "jurisdiction": "England and Wales"
+   "jurisdiction": "Registrar of Companies, Chennai"
   },
   "unreadable": false
  },
  {
   "id": "08_edge_edited_scan/bank_letter_scan.pdf",
   "path": "samples/08_edge_edited_scan/bank_letter_scan.pdf",
-  "sha256": "125263161b0e7b27f4e40fbdf01caafb33d9baa8f1d6b9aa807f9df0d57ae927",
+  "sha256": "7a84ed07379b06aeb2acb3b5109e5ab5d986ee1bd478cfecdb4c74a0b27ea8dd",
   "declared": "bank_letter",
   "kind": "edited_scan",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Copperfield Print & Packaging Ltd",
-   "sort_code": "99-62-26",
-   "account_number": "55102938",
-   "bank_name": "Severn Valley Bank plc",
+   "account_holder": "COROMANDEL PRINT & PACKAGING PRIVATE LIMITED",
+   "account_number": "551029384417",
+   "ifsc": "MCBK0000652",
+   "bank_name": "Marina Coast Bank",
    "letter_date": "2026-11-18"
   },
   "unreadable": false
@@ -499,16 +489,15 @@
  {
   "id": "heldout/bank_letter_company_0_kept_tilt3.pdf",
   "path": "evals/extract/heldout/bank_letter_company_0_kept_tilt3.pdf",
-  "sha256": "b4598506ae500cf4ae21080f56ff3a2f43459ff0499ae9cea125697f3e8d152e",
+  "sha256": "5c3107c8560cc00e356c93870dd1401cc7d8418fcfb67ae5c3e081a304882696",
   "declared": "bank_letter",
   "kind": "kept_tilt3",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Kestrel Facility Services Ltd",
-   "sort_code": "99-47-84",
-   "account_number": "83310457",
-   "iban": "GB47 MRCB 9947 8483 3104 57",
-   "bank_name": "Mersey Commercial Bank plc",
+   "account_holder": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "account_number": "771045009382",
+   "ifsc": "ASCB0002214",
+   "bank_name": "Arabian Sea Commercial Bank",
    "letter_date": "2026-11-24"
   },
   "unreadable": false
@@ -516,16 +505,15 @@
  {
   "id": "heldout/bank_letter_company_0_kept_small75.pdf",
   "path": "evals/extract/heldout/bank_letter_company_0_kept_small75.pdf",
-  "sha256": "a04ff9f0697a27672e5feeb5c8e4382bb5504416420f6d0b572393f78fe649a9",
+  "sha256": "55521bda3745d8ec55ea23605b3982290623810ab2b6d8174a65bf1cd7594226",
   "declared": "bank_letter",
   "kind": "kept_small75",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Kestrel Facility Services Ltd",
-   "sort_code": "99-47-84",
-   "account_number": "83310457",
-   "iban": "GB47 MRCB 9947 8483 3104 57",
-   "bank_name": "Mersey Commercial Bank plc",
+   "account_holder": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "account_number": "771045009382",
+   "ifsc": "ASCB0002214",
+   "bank_name": "Arabian Sea Commercial Bank",
    "letter_date": "2026-11-24"
   },
   "unreadable": false
@@ -533,16 +521,15 @@
  {
   "id": "heldout/bank_letter_company_0_spoiled_blur5.pdf",
   "path": "evals/extract/heldout/bank_letter_company_0_spoiled_blur5.pdf",
-  "sha256": "070e9c695f417b72d34cffd14f6b024f27cfaac19cff1b562a3a8994377a06b3",
+  "sha256": "63cd4cdbcb0edaf507e82cfa09f6e89ede9a27d26ccd2a78d94c233cb79c26a7",
   "declared": "bank_letter",
   "kind": "spoiled_blur5",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Kestrel Facility Services Ltd",
-   "sort_code": "99-47-84",
-   "account_number": "83310457",
-   "iban": "GB47 MRCB 9947 8483 3104 57",
-   "bank_name": "Mersey Commercial Bank plc",
+   "account_holder": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "account_number": "771045009382",
+   "ifsc": "ASCB0002214",
+   "bank_name": "Arabian Sea Commercial Bank",
    "letter_date": "2026-11-24"
   },
   "unreadable": true
@@ -550,16 +537,15 @@
  {
   "id": "heldout/bank_letter_company_0_spoiled_photo.pdf",
   "path": "evals/extract/heldout/bank_letter_company_0_spoiled_photo.pdf",
-  "sha256": "c386601b7bd6ad6e70197e902b2b9a433a9fd3d1fc0a777d20fe391ec1a9f8a9",
+  "sha256": "7420e2c7461c5f2f15cf2e9ea2ab4933467f7e5ee8dc5c7e9219465cb2ec1e44",
   "declared": "bank_letter",
   "kind": "spoiled_photo",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Kestrel Facility Services Ltd",
-   "sort_code": "99-47-84",
-   "account_number": "83310457",
-   "iban": "GB47 MRCB 9947 8483 3104 57",
-   "bank_name": "Mersey Commercial Bank plc",
+   "account_holder": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "account_number": "771045009382",
+   "ifsc": "ASCB0002214",
+   "bank_name": "Arabian Sea Commercial Bank",
    "letter_date": "2026-11-24"
   },
   "unreadable": true
@@ -567,15 +553,15 @@
  {
   "id": "heldout/bank_letter_1_spoiled_blur5.pdf",
   "path": "evals/extract/heldout/bank_letter_1_spoiled_blur5.pdf",
-  "sha256": "75d20ca23898ac113c7f118645a245d911923070e8d5a5397ac0aad4e66e13de",
+  "sha256": "a142a6e01b96d880a35c48f906623c1404c38723136b9db2888543e39b060572",
   "declared": "bank_letter",
   "kind": "spoiled_blur5",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Apex Office Supplies LLC",
-   "routing_number": "071999124",
+   "account_holder": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
    "account_number": "4471902266",
-   "bank_name": "Lakeshore National Bank",
+   "ifsc": "SBRM0007120",
+   "bank_name": "Sabarmati Rural Bank",
    "letter_date": "2026-11-14"
   },
   "unreadable": true
@@ -583,15 +569,15 @@
  {
   "id": "heldout/bank_letter_1_spoiled_photo.pdf",
   "path": "evals/extract/heldout/bank_letter_1_spoiled_photo.pdf",
-  "sha256": "a3f4c1e1b00f7c8cbf141752a6f4d1c845c0f79c112a3dfa695ec733dfa0c6a3",
+  "sha256": "32a9a064051cbc1391d2412f1f374b37b7346220a6255795a4c00bc9e043cf8c",
   "declared": "bank_letter",
   "kind": "spoiled_photo",
   "expected_type": "bank_letter",
   "expected_fields": {
-   "account_holder": "Apex Office Supplies LLC",
-   "routing_number": "071999124",
+   "account_holder": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
    "account_number": "4471902266",
-   "bank_name": "Lakeshore National Bank",
+   "ifsc": "SBRM0007120",
+   "bank_name": "Sabarmati Rural Bank",
    "letter_date": "2026-11-14"
   },
   "unreadable": true
@@ -599,7 +585,7 @@
  {
   "id": "heldout/gst_certificate_2_kept_tilt3.pdf",
   "path": "evals/extract/heldout/gst_certificate_2_kept_tilt3.pdf",
-  "sha256": "93b9a974aceae40f00d7f0e21383473c90e5f39f282fdc5989d0310b92b593ee",
+  "sha256": "a8bdca8591129c64f64d2821f77228d3b44f7a1c5feb25a3ca047c132231d135",
   "declared": "tax_certificate",
   "kind": "kept_tilt3",
   "expected_type": "tax_certificate",
@@ -616,7 +602,7 @@
  {
   "id": "heldout/gst_certificate_2_kept_small75.pdf",
   "path": "evals/extract/heldout/gst_certificate_2_kept_small75.pdf",
-  "sha256": "77321cf57a57ab8555ee0581bba605a7b3e794902c7fb6fe07f762f444f78cc5",
+  "sha256": "5d9cb9e7d9e28c8378fcf883b09816a6545eb138a40a95dc5236dc485bfbafdc",
   "declared": "tax_certificate",
   "kind": "kept_small75",
   "expected_type": "tax_certificate",
@@ -633,7 +619,7 @@
  {
   "id": "heldout/gst_certificate_2_spoiled_blur5.pdf",
   "path": "evals/extract/heldout/gst_certificate_2_spoiled_blur5.pdf",
-  "sha256": "893a5221a897748f295a92bdb950da9bb625c4a2d63ac1c66c5d2bc0afcb0500",
+  "sha256": "1ddfb663064e159aaec8ae30e7da01b4e319f56711ece18170f7496739908792",
   "declared": "tax_certificate",
   "kind": "spoiled_blur5",
   "expected_type": "tax_certificate",
@@ -650,7 +636,7 @@
  {
   "id": "heldout/gst_certificate_2_spoiled_photo.pdf",
   "path": "evals/extract/heldout/gst_certificate_2_spoiled_photo.pdf",
-  "sha256": "d1ab86e798928a3b3911acaa1aca242fdfbf9a93c16e1d0c77a68ec8b8c0e12f",
+  "sha256": "ed6849dd6498968e8422c6622d66efc65c4fc664fadc0c6117446f01bcf2b0a2",
   "declared": "tax_certificate",
   "kind": "spoiled_photo",
   "expected_type": "tax_certificate",
@@ -665,69 +651,71 @@
   "unreadable": true
  },
  {
-  "id": "heldout/w9_3_spoiled_blur5.pdf",
-  "path": "evals/extract/heldout/w9_3_spoiled_blur5.pdf",
-  "sha256": "ea5d96d78c77436d8d76f5f5bf12216946b69bf5462ad7bfd9b432f346478e55",
+  "id": "heldout/gst_certificate_3_spoiled_blur5.pdf",
+  "path": "evals/extract/heldout/gst_certificate_3_spoiled_blur5.pdf",
+  "sha256": "7aea76cbca0403c4925c37121ff16faffbdca5e50a57057befa53874b0d1b39d",
   "declared": "tax_certificate",
   "kind": "spoiled_blur5",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "legal_name": "Apex Office Supplies LLC",
-   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
-   "tax_id": "84-2715093",
-   "issue_date": "2026-11-14"
+   "tax_id": "24AAGCV5803B1ZQ",
+   "legal_name": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
+   "address": "Shop 11, Sahjanand Complex, C G Road, Ahmedabad 380009, Gujarat",
+   "issue_date": "2025-12-01",
+   "registration_status": "Active"
   },
   "unreadable": true
  },
  {
-  "id": "heldout/w9_3_spoiled_photo.pdf",
-  "path": "evals/extract/heldout/w9_3_spoiled_photo.pdf",
-  "sha256": "57eb57906dc6a92ff55e9d858d6e502c040b6b013a1ae7bf3acb991dafdcd0fe",
+  "id": "heldout/gst_certificate_3_spoiled_photo.pdf",
+  "path": "evals/extract/heldout/gst_certificate_3_spoiled_photo.pdf",
+  "sha256": "9c5a5bd752b3b8dc64a0d3ffe5916d536994858d6cea023465d2f9a7a7374b29",
   "declared": "tax_certificate",
   "kind": "spoiled_photo",
   "expected_type": "tax_certificate",
   "expected_fields": {
-   "legal_name": "Apex Office Supplies LLC",
-   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
-   "tax_id": "84-2715093",
-   "issue_date": "2026-11-14"
+   "tax_id": "24AAGCV5803B1ZQ",
+   "legal_name": "VINDHYA OFFICE SUPPLIES PRIVATE LIMITED",
+   "address": "Shop 11, Sahjanand Complex, C G Road, Ahmedabad 380009, Gujarat",
+   "issue_date": "2025-12-01",
+   "registration_status": "Active"
   },
   "unreadable": true
  },
  {
-  "id": "heldout/companies_house_4_kept_tilt3.pdf",
-  "path": "evals/extract/heldout/companies_house_4_kept_tilt3.pdf",
-  "sha256": "8abde7996f0012adb3519d9607434fe87930a814bbf333a74191498afd076639",
+  "id": "heldout/certificate_of_incorporation_4_kept_tilt3.pdf",
+  "path": "evals/extract/heldout/certificate_of_incorporation_4_kept_tilt3.pdf",
+  "sha256": "615009d63bcc75c59d343df061fbbb91b29f295c4065937ced7f79c172cdb869",
   "declared": "incorporation_certificate",
   "kind": "kept_tilt3",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
-   "registration_number": "10942271",
+   "legal_name": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "registration_number": "U74999MH2017PTC298114",
    "incorporation_date": "2017-08-24",
-   "jurisdiction": "England and Wales"
+   "jurisdiction": "Registrar of Companies, Mumbai"
   },
   "unreadable": false
  },
  {
-  "id": "heldout/companies_house_4_kept_small75.pdf",
-  "path": "evals/extract/heldout/companies_house_4_kept_small75.pdf",
-  "sha256": "8f7923031dbd5aa06bce14994700ce1c92b7d61fd4283792c95d428b9578cde1",
+  "id": "heldout/certificate_of_incorporation_4_kept_small75.pdf",
+  "path": "evals/extract/heldout/certificate_of_incorporation_4_kept_small75.pdf",
+  "sha256": "a649865bc850969b6e243e5ff8e1869ae05a58151a47305989b908b0ffb1634f",
   "declared": "incorporation_certificate",
   "kind": "kept_small75",
   "expected_type": "incorporation_certificate",
   "expected_fields": {
-   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
-   "registration_number": "10942271",
+   "legal_name": "KONKAN FACILITY SERVICES PRIVATE LIMITED",
+   "registration_number": "U74999MH2017PTC298114",
    "incorporation_date": "2017-08-24",
-   "jurisdiction": "England and Wales"
+   "jurisdiction": "Registrar of Companies, Mumbai"
   },
   "unreadable": false
  },
  {
   "id": "heldout/insurance_certificate_5_spoiled_blur5.pdf",
   "path": "evals/extract/heldout/insurance_certificate_5_spoiled_blur5.pdf",
-  "sha256": "8f53804764164dbba563a10f1a5a9e4fd9339a758922cee8e312c8981a523902",
+  "sha256": "c21f11368b2716833ecbd60a3b8bfd36c214c0be2084de79ea044c13cf41ad5d",
   "declared": "insurance_certificate",
   "kind": "spoiled_blur5",
   "expected_type": "insurance_certificate",
@@ -743,7 +731,7 @@
  {
   "id": "heldout/insurance_certificate_5_spoiled_photo.pdf",
   "path": "evals/extract/heldout/insurance_certificate_5_spoiled_photo.pdf",
-  "sha256": "3650b1159717790e1ab50fea15da081e496e1b0d950fcb4e2ea0a0e01dea8f1b",
+  "sha256": "b08742f2d5eaa5a0c7400215c89775929ed64d1f7b0dd40d2cab1c1228006779",
   "declared": "insurance_certificate",
   "kind": "spoiled_photo",
   "expected_type": "insurance_certificate",
