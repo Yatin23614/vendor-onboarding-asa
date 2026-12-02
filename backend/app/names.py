@@ -78,3 +78,22 @@ def looks_like_person(name: str | None) -> bool:
 
 def similarity(a: str | None, b: str | None) -> float:
     return difflib.SequenceMatcher(None, canonical(a), canonical(b)).ratio()
+
+
+# Words that don't tell two banks apart: "HDFC Bank Ltd" and "HDFC BANK LIMITED" are one bank. "of" and "bank"
+# stay, because "Bank of India", "State Bank of India" and "Indian Bank" are three different banks.
+_BANK_FILLER = {"the", "limited", "ltd", "private", "public", "company", "co"}
+
+
+def bank_words(name: str | None) -> list[str]:
+    text = (name or "").lower().replace("&", " and ")
+    text = re.sub(r"[^a-z0-9 ]", " ", text.replace("co-operative", "cooperative").replace("co operative", "cooperative"))
+    return [w for w in text.split() if w not in _BANK_FILLER]
+
+
+def same_bank(a: str | None, b: str | None) -> bool:
+    """True only when both names have the same words in the same order, once case, punctuation, "the" and the
+    legal form are left out. No fuzzy score and no acronyms: a mismatch only sends the run to a reviewer, while a
+    loose match would hide a real one ("Bank of India" is not "Central Bank of India")."""
+    wa, wb = bank_words(a), bank_words(b)
+    return bool(wa) and wa == wb

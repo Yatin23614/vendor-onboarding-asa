@@ -20,4 +20,14 @@ def fetch(key: str, client: httpx.Client) -> Verdict:
     if not isinstance(bank, str) or not isinstance(branch, str):
         return base.unknown("ifsc", key, "unexpected answer")
     return Verdict("ifsc", key, "confirmed", name=f"{bank} – {branch}",
-                   detail={"city": body.get("CITY"), "state": body.get("STATE")})
+                   detail={"bank": bank, "branch": branch, "city": body.get("CITY"), "state": body.get("STATE")})
+
+
+def bank_and_branch(verdict: Verdict) -> tuple[str | None, str | None]:
+    """The bank and branch of a confirmed IFSC verdict. Rows cached before the detail held them are read from the
+    name ("BANK – BRANCH")."""
+    detail = verdict.detail or {}
+    bank, branch = detail.get("bank"), detail.get("branch")
+    if not bank and verdict.name:
+        bank, _, branch = verdict.name.partition(" – ")
+    return (bank or "").strip() or None, (branch or "").strip() or None

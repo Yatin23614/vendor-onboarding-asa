@@ -386,6 +386,26 @@ def _check_bank_formats(c: Checks, sub: dict):
                   f"Please check your {label} ({value}): it {what}. {hint}", problem=problem)
         else:
             c.ok(f"bank_format:{key}", f"{label} format", value=normalised)
+    _check_account_length(c, bank)
+
+
+def _check_account_length(c: Checks, bank: dict):
+    """A well-formed account number whose length is not one its bank uses (ids.BANK_ACCOUNT_LENGTHS). A review,
+    never a request: the table may not know every kind of account a bank has opened."""
+    account, problem = ids.validate_account_number(bank.get("account_number"))
+    lengths = ids.expected_account_lengths(bank.get("ifsc"))
+    if problem or not lengths:
+        return
+    title = "Account number length for this bank"
+    if len(account) in lengths:
+        c.ok("bank_format:account_length", title, digits=len(account))
+        return
+    bank_code = ids.validate_ifsc(bank.get("ifsc"))[0][:4]
+    allowed = " or ".join(str(n) for n in sorted(lengths))
+    c.review("bank_format:account_length", title,
+             f"The account number has {len(account)} digits, but accounts at this bank (IFSC codes starting "
+             f"{bank_code}) have {allowed}. It may be a typo, or an older kind of account. Check it against the bank letter.",
+             digits=len(account), expected=sorted(lengths), bank_code=bank_code)
 
 
 # ---------------------------------------------------------------- cross-checks
@@ -555,7 +575,9 @@ def check_bank_change(bank: dict, letter_fields: dict, verdicts, *, sub: dict | 
     _screen_sanctions(c, "account holder", get(ctx.sub, "bank.account_holder"))
     if conn is not None:
         _check_shared_bank(c, ctx)
-    c.items.extend(check_external(ctx, [v for v in verdicts or [] if v.service == "ifsc"]))
+    ifsc_verdicts = [v for v in verdicts or [] if v.service == "ifsc"]
+    c.items.extend(check_external(ctx, ifsc_verdicts))
+    c.items.extend(check_bank_name(ctx, ifsc_verdicts))
     return c.items
 
 
@@ -619,6 +641,47 @@ def check_external(ctx: Ctx, verdicts: list, *, sample: bool = False) -> list[di
         else:
             c.review(check_id, title, f"{service} holds {v.key} under '{v.name}', not '{legal}'.",
                      key=v.key, name=v.name, status=v.status)
+    return c.items
+
+
+BANK_NAME_TITLE = "Bank name matches the IFSC code"
+
+
+def check_bank_name(ctx: Ctx, verdicts: list, *, sample: bool = False) -> list[dict]:
+    """The bank name on the form against the bank the IFSC directory gives for the IFSC code (ADR-0010).
+    Only a review or a skip, never a blocker or a request: the vendor is never told, and the form fills the bank
+    name from the IFSC anyway. The bank letter's bank name is not compared here. No row when the outside checks
+    are off or for a sample run (its codes are made up and never sent)."""
+    from app import verify
+    from app.verify.ifsc import bank_and_branch
+
+    c = Checks("risk")
+    verdict = next((v for v in verdicts or [] if v.service == "ifsc"), None)
+    if verify.mode() == "off" or sample or verdict is None:
+        return c.items
+    typed = get(ctx.sub, "bank.bank_name")
+    if verdict.outcome == "unknown":
+        c.review("bank_name:ifsc", BANK_NAME_TITLE,
+                 f"We couldn't confirm the bank: the IFSC directory couldn't be reached for {verdict.key}"
+                 + (f", so the bank name '{typed}' was typed by the vendor and not checked." if typed else ".")
+                 + " Check the bank on the bank letter.", key=verdict.key, typed=typed)
+        return c.items
+    if verdict.outcome == "not_found":
+        c.skip("bank_name:ifsc", BANK_NAME_TITLE, "The IFSC directory has no record of this code, so there is no bank "
+                                                  "to compare (see the IFSC directory check).")
+        return c.items
+    bank, branch = bank_and_branch(verdict)
+    if not bank:
+        c.skip("bank_name:ifsc", BANK_NAME_TITLE, "The IFSC directory didn't give a bank name for this code.")
+    elif not typed:
+        c.skip("bank_name:ifsc", BANK_NAME_TITLE, f"No bank name on the form. The IFSC code is {bank}'s.")
+    elif names.same_bank(typed, bank):
+        c.ok("bank_name:ifsc", BANK_NAME_TITLE, typed=typed, bank=bank, branch=branch, key=verdict.key)
+    else:
+        c.review("bank_name:ifsc", BANK_NAME_TITLE,
+                 f"The form says the bank is '{typed}', but IFSC code {verdict.key} belongs to {bank}"
+                 + (f" ({branch})" if branch else "") + ". Payments go to the bank of the IFSC code, so check which "
+                 "bank the account is really at, using the bank letter.", typed=typed, bank=bank, key=verdict.key)
     return c.items
 
 
