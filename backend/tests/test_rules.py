@@ -200,7 +200,7 @@ def test_a_phone_that_is_not_a_phone_gets_a_fixable_row_that_does_not_echo_it():
 
 
 def test_good_phones_and_an_empty_phone_give_no_failed_row():
-    for good in ("+91 98200 11223", "(040) 2286-1140", "+1.312.555.0148", "123456"):
+    for good in ("+91 98200 11223", "(040) 2286-1140", "+1.312.555.0148", "1234567", "+44 (0)20 7946 0958"):
         assert [r for r in _phone_rows(good) if r["result"] == "failed"] == []
     assert _phone_rows(None) == [] and _phone_rows("") == []
 

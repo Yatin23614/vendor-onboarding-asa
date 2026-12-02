@@ -753,6 +753,11 @@ def test_a_number_given_when_one_is_on_file_is_ignored_and_the_audit_says_on_fil
     {"called_number": "call me maybe", "number_source": SOURCE},
     {"called_number": "12345", "number_source": SOURCE},
     {"called_number": "1" * 41, "number_source": SOURCE},
+    {"called_number": "+91 98200 99999", "number_source": " " * 10},  # trimmed first (H1 review M1)
+    {"called_number": "+91 98200 99999", "number_source": "   short   "},
+    {"called_number": "+(12)-3", "number_source": SOURCE},  # six characters, three digits (H1 review M5)
+    {"called_number": "((((((123456", "number_source": SOURCE},
+    {"called_number": "98 + 7654321", "number_source": SOURCE},
 ])
 def test_a_bad_number_or_source_is_a_422(as_role, extra):
     _, _, change_id = created(as_role)
@@ -784,3 +789,43 @@ def test_no_iban_in_the_vendor_list(as_role):
     text = as_role("viewer").get("/api/vendors").text
     assert key not in text
     assert "DE" not in [w for w in text.replace('"', " ").split() if len(w) >= 15 and w[:2] == "DE" and w[2:4].isdigit()]
+
+
+# ------------------------------------------------------------------ a phone on file must be a phone (H1 review I3)
+
+def _set_phone_on_file(change_id: str, phone) -> None:
+    row = db.conn().execute("SELECT r.id, r.submission FROM bank_changes b JOIN vendors v ON v.id = b.vendor_id "
+                            "JOIN runs r ON r.id = v.run_id WHERE b.id = ?", (change_id,)).fetchone()
+    sub = json.loads(row["submission"])
+    sub["contact"]["phone"] = phone
+    db.conn().execute("UPDATE runs SET submission = ? WHERE id = ?", (json.dumps(sub), row["id"]))
+
+
+@pytest.mark.parametrize("phone", ["n/a", "see email", "   ", "12345", "0000000"])
+def test_a_phone_on_file_that_is_not_a_phone_does_not_count(as_role, phone):
+    _, _, change_id = created(as_role)
+    _set_phone_on_file(change_id, phone)
+    reviewer = as_role("reviewer")
+    assert reviewer.get(f"/api/bank-changes/{change_id}").json()["contact_phone"] is None
+    refused = reviewer.post(f"/api/bank-changes/{change_id}/approve", json=APPROVE)
+    assert refused.status_code == 409 and refused.json() == {"detail": NO_PHONE}
+    body = {**APPROVE, "called_number": "+91 98200 99999", "number_source": SOURCE}
+    assert reviewer.post(f"/api/bank-changes/{change_id}/approve", json=body).status_code == 200
+    [line] = db.conn().execute("SELECT detail FROM audit WHERE run_id = ? AND action = 'bank_change_approved'",
+                               (change_id,)).fetchall()
+    detail = json.loads(line["detail"])
+    assert detail["called_number"] == "+91 98200 99999" and detail["number_source"] == SOURCE
+    assert detail["phone_on_file"] is None
+
+
+def test_phone_ok_rules():
+    from app.checks import phone_ok
+
+    for good in ("+91 98200 11223", "(020) 7946 0958", "+44 (0)20 7946 0958", "+1-312-555-0148", "202.555.0143",
+                 "1234567", "123456789012345"):
+        assert phone_ok(good), good
+    for bad in ("n/a", "", None, 1234567, "123456", "1234567890123456", "((((((123456", "+(12)-3", "000000000",
+                "98765 4321 ext 2", "98 + 7654321", "+91  98200 11223", "1-2-3-4-5-6",
+                "(12)(34) 567890", "91 98200 11223-", "++91 98200 11223", "()1234567"):
+        assert not phone_ok(bad), bad
+    assert phone_ok(" +91 98200 11223 ")  # spaces around it are trimmed

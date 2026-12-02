@@ -461,3 +461,27 @@ def test_cleanup_does_not_delete_a_file_a_run_committed_between_its_checks(monke
     pipeline._remove_unreferenced(failing_keys)
     assert calls[0] is False  # the early check saw nothing
     assert files.exists(key)  # but the committed run still has its file
+
+
+def test_a_vendor_can_fix_a_bad_phone_number_from_the_portal(as_role):
+    """H1 review I2: a phone in a bad layout waits on the vendor; the correction form now has the phone field,
+    and a corrected phone passes the check (and the run is approved)."""
+    vendor = as_role("vendor")
+    data, files = samples.load("01_happy_india")
+    data["contact"]["phone"] = "98765 4321 ext 2"
+    opened = {k: (f, c, "application/pdf") for k, (f, c) in files.items()}
+    response = vendor.post("/api/portal/runs", data={"submission": json.dumps(data)}, files=opened)
+    assert response.status_code == 201, response.text
+    _settle()
+    first = response.json()["run_id"]
+    row = db.conn().execute("SELECT pending_kind, result FROM runs WHERE id = ?", (first,)).fetchone()
+    assert row["pending_kind"] == "vendor_action"
+    assert {c["id"]: c for c in json.loads(row["result"])["checks"]}["phone"]["result"] == "failed"
+
+    again = vendor.post(f"/api/portal/runs/{first}/resubmit",
+                        data={"submission": json.dumps({"contact": {"phone": "+91 98765 43210"}})})
+    assert again.status_code == 201, again.text
+    _settle()
+    row = db.conn().execute("SELECT status, result FROM runs WHERE id = ?", (again.json()["run_id"],)).fetchone()
+    assert not [c for c in json.loads(row["result"])["checks"] if c["id"] == "phone" and c["result"] == "failed"]
+    assert row["status"] == "approved"

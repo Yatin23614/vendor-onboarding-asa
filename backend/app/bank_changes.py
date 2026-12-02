@@ -267,7 +267,11 @@ def on_file(vendor: dict) -> dict:
     """The contact on the vendor's APPROVED run: the number the first approver calls. Never anything from the
     request, which whoever asked could have filled in."""
     contact = (vendor.get("submission") or {}).get("contact") or {}
-    return {"contact_name": contact.get("name") or None, "contact_phone": contact.get("phone") or None,
+    phone = contact.get("phone")
+    # Only a real phone number counts as on file (H1 review I3): "n/a" or " " on an older record means the
+    # approver must enter the number they called and where it came from.
+    phone = phone.strip() if isinstance(phone, str) and rules.phone_ok(phone) else None
+    return {"contact_name": contact.get("name") or None, "contact_phone": phone,
             "contact_email": contact.get("email") or None, "run_id": vendor.get("run_id")}
 
 

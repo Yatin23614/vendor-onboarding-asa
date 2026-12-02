@@ -9,14 +9,14 @@ import urllib.parse
 from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel, Field, StrictBool, ValidationError, field_validator
+from pydantic import BaseModel, Field, StrictBool, StringConstraints, ValidationError, field_validator
 from starlette.datastructures import UploadFile
 
 from app import auth, auth_api, bank_changes, db, extract, files, intake, llm, pipeline, portal, reminders, risk, run_rows, samples, scan, timing, verify
@@ -488,13 +488,14 @@ class BankApproveIn(BaseModel):
     note: str = Field(default="", max_length=1000)
     # Only when no phone number is on file: the number the approver called and where it came from.
     called_number: str | None = Field(default=None, max_length=40)
-    number_source: str | None = Field(default=None, min_length=10, max_length=200)
+    # Trimmed before the length check (H1 review M1): ten spaces are not a source.
+    number_source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=200)] | None = None
 
     @field_validator("called_number")
     @classmethod
     def _phone_shape(cls, value):
         if value is not None and not rules.phone_ok(value):
-            raise ValueError("Enter the number as digits (spaces and + - ( ) . are fine).")
+            raise ValueError(f"Enter a phone number: {rules.PHONE_HINT}.")
         return value.strip() if value else value
 
 
