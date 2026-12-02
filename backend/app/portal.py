@@ -189,6 +189,14 @@ def get_draft(user: dict = Depends(auth.require_vendor)):
     return found
 
 
+@router.get("/draft-saved")
+def draft_saved(user: dict = Depends(auth.require_vendor)):
+    """When the vendor's saved form was last saved, or null: for the submissions page's "Continue your form"
+    card. Always 200 (unlike GET /draft), so a vendor with no draft makes no failing request there."""
+    found = drafts.load(user["id"])
+    return {"updated_at": found["updated_at"] if found else None}
+
+
 @router.put("/draft")
 def put_draft(body: DraftIn, user: dict = Depends(auth.require_vendor)):
     return {"updated_at": drafts.save(user["id"], body.data, body.base_updated_at)}

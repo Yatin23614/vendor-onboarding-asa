@@ -180,3 +180,10 @@ def test_staff_cannot_use_drafts(as_role):
 
 def test_signed_out_is_refused(api):
     assert api.get("/api/portal/draft").status_code == 401
+
+
+def test_draft_saved_says_when_without_a_404(as_role):
+    vendor = as_role("vendor")
+    assert vendor.get("/api/portal/draft-saved").json() == {"updated_at": None}
+    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"legal_name": "Vera Ltd"}}}).json()
+    assert vendor.get("/api/portal/draft-saved").json() == {"updated_at": saved["updated_at"]}

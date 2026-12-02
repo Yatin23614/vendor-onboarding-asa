@@ -70,6 +70,7 @@ export const api = {
   portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
   portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
   portalDraft: () => request('/api/portal/draft'),
+  portalDraftSaved: () => request('/api/portal/draft-saved'),
   portalSaveDraft: (data, base) => request('/api/portal/draft', { method: 'PUT', ...json({ data, base_updated_at: base }) }),
   portalDeleteDraft: () => request('/api/portal/draft', { method: 'DELETE' }),
   reminders: () => request('/api/reminders/upcoming'),

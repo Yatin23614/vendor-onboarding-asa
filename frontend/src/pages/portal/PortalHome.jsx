@@ -39,8 +39,8 @@ export default function PortalHome() {
     api.portalBankRecord().then((r) => alive && setCanChangeBank(!!r.approved)).catch(() => null)
     // Documents on the vendor's own approved record that run out soon. If this fails, no notice is shown.
     api.portalNotices().then((n) => alive && setNotices(n)).catch(() => null)
-    // A form saved with "Save and finish later" (404 when there is none: then no card).
-    api.portalDraft().then((d) => alive && setDraft(d)).catch(() => null)
+    // A form saved with "Save and finish later" (updated_at is null when there is none: then no card).
+    api.portalDraftSaved().then((d) => alive && setDraft(d)).catch(() => null)
     return () => { alive = false }
   }, [])
 

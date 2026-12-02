@@ -4,7 +4,7 @@
 // VO_TODAY=2027-03-24 is 7 days before sample 03's insurance expiry (2027-03-31, after its correction), so that vendor sees an
 // expiry notice and the staff dashboard lists it. Every sample document is still in date that day, so the runs stay Approved.
 // Then: node frontend/scripts/e2e_auth.mjs   (set VO_VAR_DIR to the same folder; default backend/var)
-// The vendor email is unique per run, but sign-up allows 5 attempts per IP per hour (this run uses 3), and the
+// The vendor email is unique per run, but sign-up allows 5 accounts and 30 attempts per IP per hour (this run uses 3), and the
 // "users page" block adds new.viewer@example.test, so use a fresh VO_VAR_DIR for a clean re-run.
 // The Users-page vendor checks (and the vendor temporary-password check) depend on the sign-up block before them.
 import { createRequire } from 'node:module'
@@ -529,12 +529,13 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.route('**/api/pet/hint', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
     mood: 'worried', hints: [{ field: 'tax', source: 'rule', text: LONG_HINT }] }) }))
   await taxLabel.fill(badGstin)
-  await page.waitForFunction((t) => document.querySelector('.pet-bubble')?.textContent === t, LONG_HINT, { timeout: 5000 })
+  // On a phone there is no bubble over the form: the hint is read out (live region) and Pip shows a dot.
+  await page.waitForFunction((t) => document.querySelector('.pet [aria-live]')?.textContent === t, LONG_HINT, { timeout: 5000 })
   await page.unroute('**/api/pet/hint')
-  const bubbleLines = await page.evaluate(() => { const b = document.querySelector('.pet-bubble'); return Math.round(b.scrollHeight / parseFloat(getComputedStyle(b).lineHeight)) })
-  check('the long hint takes 3 lines or more at 380px', bubbleLines >= 3, String(bubbleLines))
+  check('at 380px Pip draws no bubble over the form', (await page.locator('.pet-speech').count()) === 0)
+  check('at 380px a new hint puts a dot on Pip', (await page.locator('.pet-button.has-news').count()) === 1)
   const taxClear = await clearOfPip(page, ['.step-card input', '.step-card .error', '.step-card .hint', '.step-actions button'])
-  check('at 380px a long hint covers nothing on the Tax step once scrolled down', taxClear.ok, taxClear.detail)
+  check('at 380px Pip covers nothing on the Tax step once scrolled down', taxClear.ok, taxClear.detail)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pip-long-hint-380.png` })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.setViewportSize({ width: 1100, height: 900 })
@@ -587,7 +588,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('step 6 says Step 6 of 6: Check and send', (await progress()) === 'Step 6 of 6: Check and send', await progress())
 
   const review = await page.locator('main').innerText()
-  check('review lists the values', review.includes(happy.company.legal_name) && review.includes(happy.tax.tax_id))
+  check('review lists the values', review.includes(happy.company.legal_name) && review.includes(happy.tax.tax_id), review.slice(0, 600))
   check('review masks the account number but for the last 4', !review.includes(happy.bank.account_number) && review.includes('3365'))
   check('every group has an Edit link', (await page.getByRole('button', { name: /^Edit/ }).count()) === 5)
   check('nothing is kept in browser storage', await page.evaluate(() => localStorage.length + sessionStorage.length) === 0)
@@ -618,7 +619,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.locator('.chip').first().waitFor()
   await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
   check('the happy submission ends as Approved', true)
-  check('the status page shows a plain line', (await page.getByText(/You are approved/).count()) === 1)
+  check('the status page shows a plain line', (await page.getByText(/You are approved/).count()) === 1, String(await page.getByText(/You are approved/).count()))
   check('the status page shows the messages', (await page.getByRole('heading', { name: 'Messages' }).count()) === 1)
   await page.setViewportSize({ width: 380, height: 900 })
   check('no horizontal scroll at 380px on /portal/runs/:id', (await overflow(page)) <= 0, String(await overflow(page)))
@@ -793,11 +794,11 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('no horizontal scroll at 380px on the correction form', (await overflow(page)) <= 0, String(await overflow(page)))
   check('the status page shows the procurement contact', (await page.locator('.status-panel a[href="mailto:procurement@example.test"]').count()) === 1)
   // the same long text in Pip's bubble: scrolled down, it covers no part of the correction form
-  await page.evaluate((t) => { document.querySelector('.pet-bubble').textContent = t }, LONG_HINT)
+  check('at 380px Pip draws no bubble on the status page', (await page.locator('.pet-speech').count()) === 0)
   const fixClear = await clearOfPip(page, ['.correction input', '.correction select', '.correction .step-actions button'])
-  check('at 380px a long Pip bubble covers nothing on the correction form once scrolled down', fixClear.ok, fixClear.detail)
+  check('at 380px Pip covers nothing on the correction form once scrolled down', fixClear.ok, fixClear.detail)
   const msgClear = await clearOfPip(page, ['.message .msg-body'], 'first')
-  check('at 380px a long Pip bubble leaves the message text readable', msgClear.ok, msgClear.detail)
+  check('at 380px Pip leaves the message text readable', msgClear.ok, msgClear.detail)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-correction-380.png`, fullPage: true })
   await page.setViewportSize({ width: 1100, height: 900 })
   await page.goto(`${BASE}/portal`)
