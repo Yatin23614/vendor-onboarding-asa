@@ -185,7 +185,7 @@ export default function BankChange() {
             </p>
           )}
           <div className="bank-fields">
-            <BankFields bind={bind} />
+            <BankFields bind={bind} lookupIfsc={api.portalIfsc} />
             <FileField name="bank_letter" label="Bank letter (PDF)" note="From your new bank, on the account above."
                        error={letterError || errors.bank_letter} chosen={letter?.name} onChange={chooseLetter}
                        onRemove={() => { setLetter(null); const el = document.getElementById('f-bank_letter'); if (el) el.value = '' }} />

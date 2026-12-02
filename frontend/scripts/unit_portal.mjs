@@ -3,7 +3,8 @@
 import { request } from '../src/api.js'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
-import { formatProblem, formatProblems } from '../src/formats.js'
+import { accountLengthHint, formatProblem, formatProblems } from '../src/formats.js'
+import { IFSC_UNKNOWN, ifscLookup, ifscMessage } from '../src/components/ifscLookup.js'
 import { announce, attentionList, CHECK_TIMEOUT_MS, checkWithRetry, documentReviews, needsLook, readAnswer, withdrawals } from '../src/pages/portal/docCheck.js'
 let bad = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) bad++ }
@@ -89,5 +90,61 @@ check('the client gives up on a check after 30 s at most (I4)', CHECK_TIMEOUT_MS
   const ctl = new AbortController(); ctl.abort(); let m = 0
   await checkWithRetry(async () => { m++; throw busy }, ctl.signal, noWait).catch(() => null)
   check('an aborted check is not retried', m === 1)
+}
+// IFSC auto-fill (ADR-0010): debounced, stale answers dropped, a refusal lets the vendor type the bank name.
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const asked = []
+  const seen = []
+  const fetcher = async (code, signal) => {
+    asked.push(code)
+    await sleep(code === 'SFHB0000123' ? 40 : 5)
+    if (signal.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e }
+    if (code === 'BUSY0000001') { const e = new Error('limit'); e.status = 429; throw e }
+    if (code.endsWith('000')) return { status: 'not_found', message: "We couldn't find this IFSC code. Check it and try again." }
+    return { status: 'found', bank: 'Saffron Harbour Bank', branch: 'Example Branch', city: 'Mumbai', state: 'Maharashtra' }
+  }
+  const l = ifscLookup(fetcher, { delay: 10 })
+  const done = (r) => seen.push(r)
+  l.update('SFHB', done); l.update('SFHB00', done); l.update('sfhb0000456', done)
+  await sleep(40)
+  check('a half-typed code is not sent', asked.length === 1 && asked[0] === 'SFHB0000456', JSON.stringify(asked))
+  check('the bank comes back', seen.at(-1)?.status === 'found' && seen.at(-1).bank === 'Saffron Harbour Bank' && seen.at(-1).code === 'SFHB0000456')
+  check('the live line names bank and branch', ifscMessage(seen.at(-1)) === 'Bank found: Saffron Harbour Bank, Example Branch, Mumbai.', ifscMessage(seen.at(-1)))
+  check('checking is never read out', ifscMessage({ status: 'checking' }) === '' && ifscMessage(null) === '')
+  seen.length = 0
+  l.update('SFHB0000123', done)        // slow
+  await sleep(15)
+  l.update('SFHB0000789', done)        // replaces it before it answers
+  await sleep(60)
+  check('a stale answer is never shown', seen.filter((r) => r.status !== 'checking').map((r) => r.code).join() === 'SFHB0000789',
+    JSON.stringify(seen))
+  seen.length = 0
+  l.update('SFHB0001000', done); await sleep(30)
+  check('not found has the plain message', ifscMessage(seen.at(-1)) === "We couldn't find this IFSC code. Check it and try again.")
+  seen.length = 0
+  l.update('BUSY0000001', done); await sleep(30)
+  check('a refusal lets the vendor type the bank name', seen.at(-1)?.status === 'unknown' && ifscMessage(seen.at(-1)) === IFSC_UNKNOWN)
+  seen.length = 0
+  const sent = asked.length
+  l.update('SFHB000045/', done); await sleep(30)
+  check('a short code with a slash is never sent', seen.at(-1)?.status === 'idle' && asked.length === sent)
+  l.update('XX', done)
+  check('a bad code goes back to idle at once', seen.at(-1)?.status === 'idle')
+  const before = asked.length
+  l.update('SFHB0000456', done); l.stop(); await sleep(30)
+  check('stopping cancels a pending lookup', asked.length === before)
+  const odd = ifscLookup(async () => ({ status: 'found' }), { delay: 1 })
+  const got = []
+  odd.update('SFHB0000456', (r) => got.push(r)); await sleep(20)
+  check('an answer without a bank counts as unknown', got.at(-1)?.status === 'unknown')
+}
+{
+  const table = { SFHB: [14] }
+  check('the account length hint shows for a known bank', /14 digits/.test(accountLengthHint('SFHB0000456', '502000998877', table) || ''))
+  check('no length hint for the right length, an unknown bank or a bad number',
+    accountLengthHint('SFHB0000456', '50200099887766', table) === null && accountLengthHint('DKHB0004271', '502000998877', table) === null
+    && accountLengthHint('SFHB0000456', '12345678', table) === null)
+  check('the length hint never blocks a step', formatProblem('account_number', '502000998877') === null)
 }
 process.exit(bad ? 1 : 0)

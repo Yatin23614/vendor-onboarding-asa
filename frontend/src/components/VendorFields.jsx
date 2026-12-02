@@ -1,8 +1,10 @@
 // The form fields a vendor's details are typed into. The staff "fill in a submission" form and the vendor portal
 // both use these, so the labels, the bank fields and the submission shape live in one place.
 // Every vendor is registered in India (ADR-0009): a GSTIN and a PAN, and an Indian bank account (IFSC).
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DOC_LABELS } from '../api.js'
-import { TAX_LABEL } from '../formats.js'
+import { accountLengthHint, TAX_LABEL } from '../formats.js'
+import { ifscLookup, ifscMessage } from './ifscLookup.js'
 import { PHONE_HINT } from '../phone.js'
 
 export { TAX_LABEL }
@@ -43,7 +45,7 @@ const ids = (...parts) => parts.filter(Boolean).join(' ') || undefined
 const classes = (wide, asked, error) => `field${wide ? ' wide' : ''}${asked ? ' asked' : ''}${error ? ' has-error' : ''}`
 const AskedLine = ({ id, asked }) => (asked ? <p className="field-asked" id={`${id}-asked`}>{asked}</p> : null)
 
-export function Field({ name, label, type = 'text', wide, error, required, hint, asked, ...rest }) {
+export function Field({ name, label, type = 'text', wide, error, required, hint, asked, describedBy, ...rest }) {
   const id = `f-${name}`
   const open = asked && !(rest.value ?? '').toString().trim()
   return (
@@ -52,7 +54,7 @@ export function Field({ name, label, type = 'text', wide, error, required, hint,
         <span>{label}<Req show={required} /></span>
         <input id={id} name={name} type={type} autoComplete="off" aria-required={required || undefined}
                aria-invalid={error || open ? true : undefined}
-               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : hint && `${id}-hint`)}
+               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : hint && `${id}-hint`, describedBy)}
                inputMode={type === 'number' ? 'decimal' : undefined} {...rest} />
       </label>
       <AskedLine id={id} asked={asked} />
@@ -139,12 +141,50 @@ export function TaxFields({ bind = star() }) {
   )
 }
 
-export function BankFields({ bind = star() }) {
+// `lookupIfsc(code, signal)` (optional): the server's IFSC auto-fill. With it, a well-formed IFSC fills the bank
+// name, shown read-only with the branch; when the bank can't be found or checked, the vendor may type it (it stays
+// optional). The portal's forms are controlled (`bind` gives value and onChange); the staff form is not, so here
+// the IFSC and account number are followed as they are typed, and an auto-filled bank name is a read-only input
+// named bank_name that FormData picks up.
+export function BankFields({ bind = star(), lookupIfsc }) {
+  const controlled = bind('ifsc').value !== undefined
+  const [typed, setTyped] = useState({ ifsc: '', account_number: '' })
+  const ifsc = controlled ? bind('ifsc').value : typed.ifsc
+  const account = controlled ? bind('account_number').value : typed.account_number
+  const [found, setFound] = useState(null)   // the latest final answer, for the code in the box
+  const lookup = useMemo(() => (lookupIfsc ? ifscLookup(lookupIfsc) : null), [lookupIfsc])
+  useEffect(() => () => lookup?.stop(), [lookup])
+  useEffect(() => {
+    lookup?.update(ifsc, (result) => { if (result.status !== 'checking') setFound(result.status === 'idle' ? null : result) })
+  }, [lookup, ifsc])
+
+  // Fill the bank name from the IFSC; clear it again only if we filled it and the code changed.
+  const filled = useRef(null)
+  const nameBind = bind('bank_name')
+  const setName = controlled ? nameBind.onChange : null
+  const bank = found?.status === 'found' ? found.bank : null
+  useEffect(() => {
+    if (!setName) return
+    if (bank) { filled.current = bank; if (nameBind.value !== bank) setName({ target: { value: bank } }) }
+    if (!bank && filled.current && nameBind.value === filled.current) { filled.current = null; setName({ target: { value: '' } }) }
+  }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const follow = (key) => (controlled ? {} : { onInput: (e) => setTyped((t) => ({ ...t, [key]: e.target.value })) })
+  const lengthHint = accountLengthHint(ifsc, account)
+  const branch = found?.status === 'found' ? [found.branch, found.city].filter(Boolean).join(', ') : null
   return (
     <>
       <Field name="account_holder" label={LABELS.account_holder} {...bind('account_holder')} />
-      <Field name="bank_name" label={LABELS.bank_name} {...bind('bank_name')} />
-      {BANK_FIELDS.map(([key, label]) => <Field key={key} name={key} label={label} {...bind(key)} />)}
+      <Field name="ifsc" label={LABELS.ifsc} {...bind('ifsc')} {...follow('ifsc')}
+             describedBy={lookup ? 'ifsc-status' : undefined} />
+      {lookup && <p className="field-hint ifsc-status wide-row" id="ifsc-status" aria-live="polite">{ifscMessage(found)}</p>}
+      {bank
+        ? <Field key="bank-auto" name="bank_name" label={`${LABELS.bank_name} (from the IFSC code)`} value={bank} readOnly
+                 hint={branch ? `Branch: ${branch}` : undefined} />
+        : <Field key="bank-typed" name="bank_name" label={LABELS.bank_name} {...nameBind}
+                 hint={found ? 'You can type the bank name, or leave it empty.' : undefined} />}
+      <Field name="account_number" label={LABELS.account_number} {...bind('account_number')} {...follow('account_number')}
+             hint={lengthHint || undefined} />
     </>
   )
 }

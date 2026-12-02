@@ -110,7 +110,7 @@ export function OwnForm({ onDone }) {
       </fieldset>
       <fieldset>
         <legend>Bank account for payments</legend>
-        <BankFields />
+        <BankFields lookupIfsc={api.staffIfsc} />
       </fieldset>
       <fieldset>
         <legend>Contact and scope</legend>
