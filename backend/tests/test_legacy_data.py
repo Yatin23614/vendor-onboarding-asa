@@ -235,12 +235,23 @@ def test_a_new_submission_from_another_country_is_refused(staff, country):
     assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("country", ["DE", "GB", "in"])
+def test_a_registered_address_outside_india_is_refused(staff, country):
+    """Review M9: the address country follows the company country, India only for new input."""
+    sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {
+        "legal_name": "Example Pvt Ltd", "address": {"city": "Pune", "country": country}}})})
+    assert sent.status_code == 422, sent.text
+    assert sent.json()["detail"][0]["loc"][-2:] == ["address", "country"]
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
+
+
 def test_a_submission_without_a_country_is_indian(staff):
     sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {"legal_name": "Example Pvt Ltd",
                                                                                  "country": None}})})
     assert sent.status_code == 200, sent.text
     row = db.conn().execute("SELECT country, submission FROM runs WHERE id = ?", (sent.json()["run_id"],)).fetchone()
     assert row["country"] == "IN" and json.loads(row["submission"])["company"]["country"] == "IN"
+    assert json.loads(row["submission"])["company"]["address"]["country"] == "IN"
 
 
 @pytest.mark.real_auth
