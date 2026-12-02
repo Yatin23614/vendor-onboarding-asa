@@ -66,7 +66,11 @@ export default function Verdict({ run, decision, onChange }) {
         </details>
       )}
       {canAct && !run.superseded_by && run.status === 'pending' && run.pending_kind === 'vendor_action' && (
-        <VendorFix run={run} />
+        // A run stored before the app became India-only (ADR-0009) can't be corrected; the server refuses it too.
+        run.country && run.country !== 'IN'
+          ? <p className="muted small outside-india">This vendor is registered outside India, so this submission can't
+              be corrected here any more. Contact the vendor directly if anything needs to change.</p>
+          : <VendorFix run={run} />
       )}
       {canAct && run.status === 'pending' && run.pending_kind === 'internal_review' && <ReviewForm run={run} onDone={onChange} />}
     </section>
