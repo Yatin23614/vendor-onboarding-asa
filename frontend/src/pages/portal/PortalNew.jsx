@@ -7,6 +7,8 @@ import { useBlocker, useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
 import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, TaxFields } from '../../components/VendorFields.jsx'
+import DocCheck, { checkId } from '../../components/DocCheck.jsx'
+import { attentionList } from './docCheck.js'
 import { formatProblem, formatProblems } from '../../formats.js'
 import Pet from '../../pet/Pet.jsx'
 import { clock, EMPTY_FORM, fromSubmission, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, savedAt, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
@@ -32,7 +34,7 @@ export default function PortalNew() {
   const warned = useRef('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState(null)
-  const { files, fileErrors, choose, remove, clearError } = useFiles()
+  const { files, fileErrors, choose, remove, clearError, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true })
   const navigate = useNavigate()
   const heading = useRef(null)
   const sent = useRef(false)
@@ -198,7 +200,9 @@ export default function PortalNew() {
     stopped.current = true  // no autosave races the send; a late one is refused by the server anyway
     try {
       await chain.current  // a save already on its way lands first, so it is not answered 409 after the send
-      const { run_id } = await api.portalSubmit(buildBody(toSubmission(form), (d) => files[d]))
+      // The vendor's "send it for review" choices go with the form; the live check results don't (the server reads
+      // every file again and never trusts what the page says about it).
+      const { run_id } = await api.portalSubmit(buildBody({ ...toSubmission(form), document_reviews: documentReviews() }, (d) => files[d]))
       sent.current = true
       navigate(`/portal/runs/${run_id}`)
     } catch (e) {
@@ -209,6 +213,7 @@ export default function PortalNew() {
   }
 
   const required = requiredDocuments(form)
+  const attention = attentionList(files, checks, reviews)
   const why = insuranceReason(form)
 
   return (
@@ -251,12 +256,18 @@ export default function PortalNew() {
               <>
                 <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked needed must be attached to go on.</p>
                 <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
+                <p className="lede wide-row">We take a quick look at each file as you attach it. It's only advice: you can always go on.</p>
+                <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
                 {[...required, ...Object.keys(DOC_LABELS).filter((d) => !required.includes(d))].map((doc) => (
                   <FileField key={doc} name={doc} label={DOC_LABELS[doc]}
                              note={required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'}
                              error={fileErrors[doc] || errors[doc]} chosen={files[doc]?.name}
+                             describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}
                              onChange={(e) => { choose(doc, e); setErrors((x) => { const n = { ...x }; delete n[doc]; return n }) }}
-                             onRemove={() => { remove(doc); clearError(doc) }} />
+                             onRemove={() => { remove(doc); clearError(doc) }}>
+                    {files[doc] && <DocCheck doc={doc} check={checks[doc]} review={reviews[doc]} onAskReview={() => askReview(doc)}
+                                             onUndo={() => undoReview(doc)} onNote={(note) => setNote(doc, note)} />}
+                  </FileField>
                 ))}
               </>
             )}
@@ -285,6 +296,23 @@ export default function PortalNew() {
                 </dl>
               </section>
             ))}
+            {attention.length > 0 && (
+              <section className="review-group attention" aria-labelledby="g-attention">
+                <div className="review-head">
+                  <h3 id="g-attention">Documents to look at</h3>
+                  <button type="button" className="link" aria-label="Edit documents" onClick={() => go('documents')}>Edit</button>
+                </div>
+                <ul className="attention-list">
+                  {attention.map((a) => (
+                    <li key={a.doc}>
+                      <strong>{a.label}</strong>
+                      {a.reasons.map((r) => <span key={r} className="sub">{r}</span>)}
+                      <span className="attention-choice">{a.choice}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {sendError && <p className="error" role="alert">{sendError}</p>}
             <div className="step-actions">
               <button type="button" className="button" onClick={() => go('documents')}>Back</button>

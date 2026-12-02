@@ -4,6 +4,7 @@ import { request } from '../src/api.js'
 import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
 import { formatProblem, formatProblems } from '../src/formats.js'
+import { announce, attentionList, documentReviews, needsLook, readAnswer } from '../src/pages/portal/docCheck.js'
 let bad = 0
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ' ' + detail}`); if (!ok) bad++ }
 const answer = (status, body, json = true) => async () => ({ ok: false, status, headers: { get: () => null }, json: async () => { if (!json) throw new Error('not json'); return body } })
@@ -38,4 +39,23 @@ check('an IFSC typo gets a hint even without the country', !!correctionHint('ban
 check('a bad email gets a hint', !!correctionHint('contact', 'email', 'not-an-email', 'GB'))
 check('no hint for a field with no format', correctionHint('company', 'city', '!!', 'IN') === null)
 check('no hint for an empty value', correctionHint('tax', 'pan', '', 'IN') === null)
+
+// The live document check (ADR-0008): only a well-formed answer counts; anything else is a quiet "couldn't check".
+check('a good answer is kept', JSON.stringify(readAnswer({ status: 'ok', reasons: [] })) === JSON.stringify({ state: 'done', status: 'ok', reasons: [] }))
+check('an unknown status is unavailable, never a blocker', readAnswer({ status: 'approved', reasons: [] }).state === 'unavailable')
+check('no body is unavailable', readAnswer(null).state === 'unavailable')
+const attention = readAnswer({ status: 'needs_attention', reasons: [{ code: 'wrong_type', text: 'Not that kind.', extra: 'x' }] })
+check('reasons keep only code and text', JSON.stringify(attention.reasons) === JSON.stringify([{ code: 'wrong_type', text: 'Not that kind.' }]))
+check('ok needs no look; attention does', !needsLook(readAnswer({ status: 'ok', reasons: [] })) && needsLook(attention) && !needsLook({ state: 'checking' }))
+check('the announcement names the slot and the reason', announce('bank_letter', attention) === 'Bank letter or cancelled cheque: This file may need a second look. Not that kind.')
+check('an unavailable check is announced as a plain note', /still send it/.test(announce('bank_letter', { state: 'unavailable' })))
+const pdf = { name: 'a.pdf' }
+check('a review request is sent for an attached file only', JSON.stringify(documentReviews({ bank_letter: { note: '' }, tax_certificate: { note: 'x' } }, { bank_letter: pdf }))
+  === JSON.stringify({ bank_letter: { review_requested: true } }))
+check('a note is tidied and capped at 300', documentReviews({ bank_letter: { note: '  faint   stamp ' + 'y'.repeat(400) } }, { bank_letter: pdf }).bank_letter.note.length === 300
+  && documentReviews({ bank_letter: { note: ' faint\n stamp ' } }, { bank_letter: pdf }).bank_letter.note === 'faint stamp')
+check('an unknown slot is never sent', Object.keys(documentReviews({ passport: { note: '' } }, { passport: pdf })).length === 0)
+const list = attentionList({ bank_letter: pdf, tax_certificate: pdf }, { bank_letter: attention, tax_certificate: readAnswer({ status: 'ok', reasons: [] }) }, { bank_letter: { note: '' } })
+check('the review page lists only files that need a look, with the choice', list.length === 1 && list[0].doc === 'bank_letter' && /asked a person/.test(list[0].choice))
+check('a kept file says it is checked again', /check it again/.test(attentionList({ bank_letter: pdf }, { bank_letter: attention }, {})[0].choice))
 process.exit(bad ? 1 : 0)

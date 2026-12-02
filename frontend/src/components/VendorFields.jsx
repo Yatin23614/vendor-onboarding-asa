@@ -78,7 +78,8 @@ export function Select({ name, label, options, placeholder, wide, error, require
   )
 }
 
-export function FileField({ name, label, error, note, chosen, onRemove, asked, ...rest }) {
+// `children` sits under the chosen file (the portal's live check result); `describedBy` ties it to the input.
+export function FileField({ name, label, error, note, chosen, onRemove, asked, describedBy, children, ...rest }) {
   const id = `f-${name}`
   const open = asked && !chosen
   return (
@@ -86,7 +87,7 @@ export function FileField({ name, label, error, note, chosen, onRemove, asked, .
       <label>
         <span>{label}</span>
         <input id={id} type="file" name={name} accept="application/pdf" aria-invalid={error || open ? true : undefined}
-               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : note && `${id}-note`)} {...rest} />
+               aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : note && `${id}-note`, describedBy)} {...rest} />
       </label>
       <AskedLine id={id} asked={asked} />
       {note && <p className="field-hint" id={`${id}-note`}>{note}</p>}
@@ -96,6 +97,7 @@ export function FileField({ name, label, error, note, chosen, onRemove, asked, .
         </p>
       )}
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
+      {children}
     </div>
   )
 }
