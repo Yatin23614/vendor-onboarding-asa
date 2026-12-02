@@ -14,7 +14,7 @@ SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
 CASES = ["+91 98200 11223", "(020) 7946 0958", "+44 (0)20 7946 0958", "+1-312-555-0148", "202.555.0143", "1234567",
          "123456789012345", " +91 98200 11223 ", "", "n/a", "123456", "1234567890123456", "((((((123456", "+(12)-3",
          "0000000", "98765 4321 ext 2", "98 + 7654321", "+91  98200 11223", "(12)(34) 567890", "++91 98200 11223",
-         "()1234567", "1-2-3-4-5-6"]
+         "()1234567", "1-2-3-4-5-6", "९८२०० ११२२३", "+91 ९८२०० ११२२३", "٩٨٢٠٠١١٢٢٣"]  # non-ASCII digits: refused (M4)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -46,7 +46,8 @@ def _format_cases():
     de_vat = "DE" + de_vat + str(ids.de_vat_check_digit(de_vat))
     lei = "5493001KJTIIGC8Y1R"
     lei += f"{98 - int(''.join(str(ids.ALPHABET.index(c)) for c in lei + '00')) % 97:02d}"
-    bad = ["", "BADTAX", "123", "abc", "xx", "  ", "0", "GB", "DE", "27aapcb1234f1z5"]
+    # Devanagari digits: Python's \d and isdigit() accept them, JavaScript's \d does not; both must refuse (M4).
+    bad = ["", "BADTAX", "123", "abc", "xx", "  ", "0", "GB", "DE", "27aapcb1234f1z5", "१२३४५६७८९", "१२३४५६"]
     return {
         "gstin": [gstin, gstin.lower(), gstin[:-1] + ("A" if gstin[-1] != "A" else "B"), "99AAPCB1234F1Z5",
                   "40AAPCB1234F1Z5", "27AAAQB1234F1Z5", f"{gstin[:2]} {gstin[2:]}", *bad],

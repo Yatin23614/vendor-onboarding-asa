@@ -60,7 +60,7 @@ TAX_PROBLEMS = {
 # A phone number's layout: an optional + at the start, then digits, each optionally after one space, dot or
 # dash; one group of 1-5 digits may sit in brackets, e.g. "+44 (0)20 7946 0958". Each step takes exactly one
 # digit (or one bracket group), so the pattern can't backtrack badly on long input.
-PHONE_RE = re.compile(r"\+?(?:\d|\(\d{1,5}\))(?:[ .\-]?(?:\d|\(\d{1,5}\)))*")
+PHONE_RE = re.compile(r"\+?(?:[0-9]|\([0-9]{1,5}\))(?:[ .\-]?(?:[0-9]|\([0-9]{1,5}\)))*")  # ASCII digits, as phone.js
 PHONE_MIN_DIGITS, PHONE_MAX_DIGITS = 7, 15  # 15: the longest number E.164 allows
 PHONE_HINT = "7 to 15 digits; spaces, dashes, dots, one pair of brackets and a + at the start are fine"
 
@@ -71,7 +71,7 @@ def phone_ok(value) -> bool:
     text = (value or "").strip() if isinstance(value, str) else ""
     if not PHONE_RE.fullmatch(text) or text.count("(") > 1:
         return False
-    digits = [ch for ch in text if ch.isdigit()]
+    digits = [ch for ch in text if ch in "0123456789"]
     return PHONE_MIN_DIGITS <= len(digits) <= PHONE_MAX_DIGITS and len(set(digits)) > 1
 
 
