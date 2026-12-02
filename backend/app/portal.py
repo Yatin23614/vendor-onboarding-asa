@@ -364,13 +364,14 @@ async def _take_slot() -> None:
         await asyncio.sleep(0.05)
 
 
-def _check_file(content: bytes, doc_type: str) -> dict:
-    """Write the bytes to a private temp folder, check them, and delete the folder, whatever happens."""
+async def _check_file(content: bytes, doc_type: str, request: Request) -> dict:
+    """Write the bytes to a private temp folder, check them in a child process, and delete the folder, whatever
+    happens. A vendor who goes away (a closed tab, a replaced file) stops the child at once."""
     folder = tempfile.mkdtemp(prefix="vo-check-")  # mode 700; the name we give the file is ours, not the vendor's
     try:
         path = Path(folder) / "document.pdf"
         path.write_bytes(content)
-        return doccheck.check(path, doc_type)
+        return await doccheck.run_isolated(path, doc_type, gone=request.is_disconnected)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -381,8 +382,11 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
     could_not_read, with reasons from a fixed vendor-safe list. Nothing is stored and no run is made; the full
     checks run again when the form is sent."""
     _start_check(user["id"])
-    form = None
+    form, slot = None, False
     try:
+        # A slot first, then the body: a check that is only queuing holds no file in memory.
+        await _take_slot()
+        slot = True
         form = await request.form()
         doc_type = form.get("doc_type")
         if not isinstance(doc_type, str) or doc_type not in DOC_LABELS:
@@ -397,12 +401,10 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
             raise
         if found is None:
             raise HTTPException(422, "Choose a file to check.")
-        await _take_slot()
-        try:
-            return await run_in_threadpool(_check_file, found[1], doc_type)
-        finally:
-            _check_slots.release()
+        return await _check_file(found[1], doc_type, request)
     finally:
         if form is not None:
             await form.close()  # deletes the copy Starlette spooled to disk for a large upload
+        if slot:
+            _check_slots.release()
         _end_check(user["id"])

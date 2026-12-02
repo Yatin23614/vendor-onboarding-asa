@@ -57,7 +57,7 @@ def test_a_good_document_in_the_wrong_slot_needs_attention(vendor):
 
 
 def test_a_scan_nothing_can_read_could_not_be_read(vendor, monkeypatch):
-    monkeypatch.setattr(scan, "ocr_engine", lambda: None)  # no OCR: the scan's text can't be read here
+    monkeypatch.setenv("OCR_ENGINE", "off")  # no OCR (an env var: the check runs in a child process)
     body = check(vendor, "bank_letter", sample("02_happy_germany_scanned", "bankbestaetigung_scan.pdf")).json()
     assert body == doccheck.answer("could_not_read", ["cant_read_text"])
 
@@ -176,6 +176,23 @@ def test_one_vendor_can_run_only_two_checks_at_once(vendor):
     assert response.status_code == 429
     portal._check_running.pop(user_id)
     assert check(vendor, "tax_certificate", sample("01_happy_india", "gst_certificate.pdf")).status_code == 200
+
+
+def test_a_queued_check_reads_no_body_until_it_has_a_slot(vendor, monkeypatch):
+    """M2: the file is read only once a slot is free, so vendors waiting in line hold no uploads in memory."""
+    from starlette.requests import Request
+
+    async def refused():
+        from fastapi import HTTPException
+
+        raise HTTPException(429, portal.CHECK_BUSY)
+
+    def no_body(*_a, **_k):
+        raise AssertionError("the body was read before a slot was free")
+
+    monkeypatch.setattr(portal, "_take_slot", refused)
+    monkeypatch.setattr(Request, "form", no_body)
+    assert check(vendor, "tax_certificate", sample("01_happy_india", "gst_certificate.pdf")).status_code == 429
 
 
 def test_a_busy_server_answers_429_after_a_short_wait(vendor, monkeypatch):
@@ -337,3 +354,133 @@ def test_a_new_file_in_a_correction_drops_the_old_request():
     run = wait(second.json()["run_id"])
     ids = {c["id"] for c in run["result"]["checks"]}
     assert "vendor_asked_review:tax_certificate" in ids and "vendor_asked_review:bank_letter" not in ids
+
+
+# ------------------------------------------------------------------ bounded: pages, time, memory (I1)
+
+def _pages(n: int) -> bytes:
+    import io
+
+    import pypdfium2
+
+    pdf = pypdfium2.PdfDocument.new()
+    for _ in range(n):
+        pdf.new_page(612, 792)
+    buf = io.BytesIO()
+    pdf.save(buf)
+    return buf.getvalue()
+
+
+def _bomb(megabytes: int) -> bytes:
+    """A one-page PDF whose content stream inflates to `megabytes` MB of spaces (compressed about 1000:1)."""
+    import zlib
+
+    squeeze = zlib.compressobj(9)
+    chunk = b" " * (1024 * 1024)
+    comp = b"".join(squeeze.compress(chunk) for _ in range(megabytes)) + squeeze.flush()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R >>",
+            b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(comp) + comp + b"\nendstream"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    for offset in offsets:
+        out += b"%010d 00000 n \n" % offset
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
+def test_a_pdf_with_too_many_pages_is_refused_before_it_is_parsed(vendor, monkeypatch, tmp_path):
+    from app import extract
+
+    content = _pages(scan.MAX_PAGES + 1)
+    assert check(vendor, "tax_certificate", content).json() == doccheck.answer("could_not_read", ["too_many_pages"])
+    at_limit = check(vendor, "tax_certificate", _pages(scan.MAX_PAGES)).json()  # blank, but not too long
+    assert "too_many_pages" not in [r["code"] for r in at_limit["reasons"]]
+    # The final run's reader refuses it the same way, before any parser: a person looks at it.
+    monkeypatch.setattr(extract, "pdf_text", lambda *_: (_ for _ in ()).throw(AssertionError("parsed")))
+    path = tmp_path / "long.pdf"
+    path.write_bytes(content)
+    result = extract.extract(path, "tax_certificate")
+    assert result["readable"] is False and "pages" in result["notes"]
+
+
+def test_a_check_that_runs_too_long_is_killed(vendor, monkeypatch):
+    import multiprocessing
+
+    monkeypatch.setattr(doccheck, "CHECK_SECONDS", 0.01)  # less than the child needs to start
+    body = check(vendor, "tax_certificate", sample("01_happy_india", "gst_certificate.pdf")).json()
+    assert body == doccheck.answer("could_not_read", ["cant_read_text"])
+    assert not [p for p in multiprocessing.active_children() if p.is_alive()]
+    assert portal._check_slots.acquire(blocking=False) and portal._check_slots.acquire(blocking=False)  # both free
+    portal._check_slots.release()
+    portal._check_slots.release()
+
+
+def test_a_decompression_bomb_hits_the_memory_limit_not_the_server(tmp_path):
+    """A 300 MB content stream in a small file: the child dies at its memory limit, a normal scan under the same
+    limit is fine, and the answer is a plain "couldn't read"."""
+    import asyncio
+
+    limit = 400 * 1024 * 1024
+    bomb = tmp_path / "bomb.pdf"
+    bomb.write_bytes(_bomb(300))
+    assert bomb.stat().st_size < 2 * 1024 * 1024
+    result = asyncio.run(doccheck.run_isolated(bomb, "tax_certificate", memory=limit))
+    assert result == doccheck.answer("could_not_read", ["cant_read_text"])
+    good = asyncio.run(doccheck.run_isolated(SAMPLES / "01_happy_india" / "gst_certificate.pdf", "tax_certificate",
+                                             memory=limit))
+    assert good == OK
+
+
+def test_a_vendor_who_goes_away_stops_the_child_at_once():
+    import asyncio
+    import time
+
+    async def gone():
+        return True
+
+    started = time.monotonic()
+    result = asyncio.run(doccheck.run_isolated(SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf",
+                                               "bank_letter", gone=gone))
+    assert result == doccheck.answer("could_not_read", ["cant_read_text"])
+    assert time.monotonic() - started < 5
+
+
+def test_the_child_answer_is_rebuilt_from_the_fixed_lists():
+    assert doccheck._rebuilt({"status": "ok", "codes": []}) == OK
+    for forged in ({"status": "approved", "codes": []}, {"status": "ok", "codes": ["fraud"]}, "ok", None,
+                   {"status": "ok", "codes": "x"}):
+        assert doccheck._rebuilt(forged) == doccheck.answer("could_not_read", ["cant_read_text"])
+
+
+# ------------------------------------------------------------------ no editing check, same work for any scan (I2)
+
+def _counting(monkeypatch) -> dict:
+    """Count every call to the scan functions a check could make; error-level analysis must never be one."""
+    counts: dict = {}
+    for name in ("embedded_jpeg", "page_image", "image_features", "ocr", "quality", "first_page_too_large",
+                 "too_many_pages", "render_page", "prepare_for_ocr"):
+        real = getattr(scan, name)
+
+        def counted(*a, _real=real, _name=name, **k):
+            counts[_name] = counts.get(_name, 0) + 1
+            return _real(*a, **k)
+
+        monkeypatch.setattr(scan, name, counted)
+    for name in ("ela_score", "ela_map", "edited", "analyse", "forgery_threshold"):
+        monkeypatch.setattr(scan, name, lambda *a, _n=name, **k: (_ for _ in ()).throw(AssertionError(_n)))
+    return counts
+
+
+@needs_ocr
+def test_the_live_check_never_runs_the_editing_check_and_does_the_same_work_for_an_edited_scan(monkeypatch):
+    counts = _counting(monkeypatch)
+    assert doccheck.check(SAMPLES / "08_edge_edited_scan" / "bank_letter_scan.pdf", "bank_letter") == OK
+    edited = dict(counts)
+    counts.clear()
+    assert doccheck.check(SAMPLES / "02_happy_germany_scanned" / "bankbestaetigung_scan.pdf", "bank_letter") == OK
+    assert edited == counts and edited.get("quality") == 1, (edited, counts)
