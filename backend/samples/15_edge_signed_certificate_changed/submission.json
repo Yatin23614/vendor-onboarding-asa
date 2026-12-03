@@ -1,0 +1,39 @@
+{
+  "company": {
+    "legal_name": "Tapti Precision Tools Pvt. Ltd.",
+    "trade_name": "Tapti Precision Tools",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U28990MH2021PTC362184",
+    "address": {
+      "line1": "Plot 22, MIDC Ambad",
+      "city": "Nashik",
+      "state": "Maharashtra",
+      "postal_code": "422010",
+      "country": "IN"
+    },
+    "website": "tapti-tools.example"
+  },
+  "tax": {
+    "tax_id": "27AAMCT5518F1Z4",
+    "pan": "AAMCT5518F"
+  },
+  "bank": {
+    "account_holder": "Tapti Precision Tools Private Limited",
+    "bank_name": "Saffron Harbour Bank",
+    "account_number": "60110048217735",
+    "ifsc": "SFHB0000417"
+  },
+  "contact": {
+    "name": "Rohan Deshpande",
+    "email": "accounts@tapti-tools.example",
+    "phone": "+91 253 238 4410"
+  },
+  "category": "goods",
+  "annual_spend_usd": 48000,
+  "documents": {
+    "tax_certificate": "gst_certificate_signed.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_letter.pdf"
+  }
+}
