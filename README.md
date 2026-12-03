@@ -146,6 +146,8 @@ The trained models are committed in `backend/models/`. To rebuild the sample dat
 cd backend && ../.venv/bin/python -m scripts.make_samples && ../.venv/bin/python -m scripts.train_models
 ```
 
+To remake only the synthetic test CA and the signed-certificate scenario (15), leaving the other samples as they are, run `python -m scripts.make_samples authenticity`; to retrain only the authenticity score, `python -m scripts.train_models authenticity`.
+
 Tests (run without the LLM so they always give the same answer; the same suite runs on SQLite and on Postgres). The test tools are kept out of the app's own requirements, so the Docker image does not ship them:
 
 ```bash
@@ -283,6 +285,14 @@ Outside India (ADR-0011):
 | **Apex Office Supplies** (US) | EIN, routing number and documents all consistent | The account already belongs to an existing vendor, Summit Stationery (V-1031) | Rejected, vendor not told why |
 | **Copperfield Print & Packaging** (UK) | Form, bank letter and registry agree | The scanned bank letter was edited so its account number matches the form | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
 
+The file itself (ADR-0012):
+
+| Scenario | What looks fine | What the process catches | Result |
+|---|---|---|---|
+| **Tapti Precision Tools** (India) | Form, registry and every document agree; the GST certificate carries the issuer's genuine digital signature | The file was changed after it was signed, so the signature no longer covers what the page shows | Pending: a reviewer compares it with the issuer's copy. The vendor isn't told why |
+
+Every document is also checked for traces of design or photo editors (Canva, Photoshop, GIMP, online PDF editors), for being saved again on top of the original, and for being the same file another applicant already sent (the same vendor sending its own file again doesn't count). These only ever ask a person to look; they never reject. The signature check trusts a **synthetic test CA** (`backend/app/trust/test_gstn_ca.pem`): a real deployment must set `VO_SIGNATURE_ROOTS` to the official GSTN / issuer roots.
+
 ## The learned parts
 
 Ported from my earlier project, Udyam Digital, and retrained on this project's data. One rule for all of them: **a model can flag, rank or ask a person to look; it never approves or rejects a vendor.** Each has a card in `backend/models/` (and on the Models page) saying what it may do, what it learned from and how it scored on data it never saw. A model goes live only if it clears a bar set before training; otherwise it runs in shadow.
@@ -298,6 +308,7 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 | **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 85.6% right and macro-F1 0.852 on 90 questions kept apart (bar: 85% and 0.80) |
 | **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.867 (bar 0.85), but it trails a plain logistic regression on the tax step (0.908), so it stays in shadow |
 | **Follow-up timing** (90th percentile) | When to chase a vendor (8 days) or a review (2 days) | Learned from 959 replies and 336 reviews |
+| **Document authenticity** (logistic regression, shadow) | Chance a file was made or touched by hand, a design editor or an image generator (grain, JPEG settings, fonts, pen strokes, flat patches). Shown to staff only; adds no row while in shadow | AUC 1.0 on synthetic held-out pages, but no real documents yet, and its bar needs 200 labelled real ones, so it stays in shadow |
 
 Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
 

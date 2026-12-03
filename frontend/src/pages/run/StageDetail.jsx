@@ -209,7 +209,7 @@ function FileTraces({ a }) {
         <p className="small"><b className="bad">Also sent by another applicant</b> <span className="muted">(run {a.reused_by.join(', ')})</span></p>
       )}
       {model.chance != null && (
-        <Meter label={`Learned authenticity score${model.status === 'shadow' ? ' (in shadow: changes nothing)' : ''}`}
+        <Meter label={model.status === 'shadow' ? 'Learned authenticity score (shadow, changes nothing)' : 'Learned authenticity score'}
                value={model.chance} bad={model.flagged}
                note={model.reasons?.length ? model.reasons.join(', ') : 'nothing stands out'} />
       )}

@@ -568,7 +568,7 @@ def model_score(f: dict) -> dict:
     chance = model.chance(f)
     threshold = float(card.params.get("threshold", 0.5))
     return {"status": card.status, "chance": round(chance, 3), "threshold": threshold,
-            "flagged": chance >= threshold, "reasons": model.reasons(f)}
+            "flagged": chance >= threshold, "reasons": model.reasons(f) if chance >= threshold else []}
 
 
 # ------------------------------------------------------------------ one call for the pipeline
