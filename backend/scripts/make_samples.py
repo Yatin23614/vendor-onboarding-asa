@@ -4,7 +4,8 @@
 
 Writes backend/data/*.csv and backend/samples/<scenario>/ (meta.json, submission.json, PDFs).
 Every company, person, tax ID and bank account is invented; the IDs are generated with valid
-check digits so the format checks have something real to test. Every vendor is Indian (ADR-0009).
+check digits so the format checks have something real to test. Scenarios 01-09 are Indian; 10-14 are
+from the UK, Germany and the US (ADR-0011).
 """
 
 import csv
@@ -32,6 +33,27 @@ rng = random.Random(2026)
 def gstin(state: str, pan: str, entity: str = "1") -> str:
     first14 = f"{state}{pan}{entity}Z"
     return first14 + ids.gstin_check_char(first14)
+
+
+def gb_vat(seven: str) -> str:
+    total = sum(int(d) * w for d, w in zip(seven, range(8, 1, -1)))
+    return f"GB{seven}{(-total) % 97:02d}"
+
+
+def de_vat(eight: str) -> str:
+    return f"DE{eight}{ids.de_vat_check_digit(eight)}"
+
+
+def iban(country: str, bban: str) -> str:
+    return f"{country}{ids.iban_check_digits(country, bban)}{bban}"
+
+
+def routing(eight: str) -> str:
+    return eight + ids.routing_check_digit(eight)
+
+
+def fmt_iban(value: str) -> str:
+    return " ".join(value[i:i + 4] for i in range(0, len(value), 4))
 
 
 # ------------------------------------------------------------------ PDF drawing
@@ -576,6 +598,225 @@ def build():
             vendor_rows.append({"vendor_id": f"V-{1001 + i if 1001 + i != 1017 else 1099}", "legal_name": legal,
                                 "country": "IN", "tax_id": tax_id, "bank_key": key, "status": "active",
                                 "onboarded_at": f"202{3 + i % 3}-{1 + i % 12:02d}-{10 + i % 18}"})
+
+    # Scenarios 10-14: the UK, German and US vendors (ADR-0011). They come after the Indian scenarios and the
+    # filler rows, so the random numbers above, and every Indian file, come out exactly as before.
+    # 10. Happy path, Germany, scanned bank letter --------------------------------
+    vat2_x = de_vat("81462093")
+    iban2_x = iban("DE", "20099071" + "0628441907")
+    registry_rows.append({"tax_id": vat2_x, "legal_name": "Nordwerk Software GmbH", "trade_name": "", "status": "Active",
+                          "status_date": "2021-02-01", "country": "DE", "state": "Hamburg"})
+    letter2_x = draw_doc("Bankbestätigung / Bank Account Confirmation", "Elbufer Handelsbank AG · Hamburg", [
+        ("Kontoinhaber / Account Holder", "Nordwerk Software GmbH"), ("IBAN", fmt_iban(iban2_x)), ("BIC", "ELHBDEHHXXX"),
+        ("Bank", "Elbufer Handelsbank AG"), ("Datum / Date", "2026-10-20"),
+    ], "Unterschrift / signature. Synthetic specimen.", accent="#5b5b5b",
+        extra=["Wir bestätigen, dass das oben genannte Konto bei uns geführt wird."])
+    scenario("10_happy_germany_scanned", {
+        "order": 10, "title": "Nordwerk Software (Germany, scanned letter)", "kind": "happy",
+        "expected": "approved",
+        "description": "German vendor whose bank letter is a tilted, grainy scan with no text layer. The LLM reads the image; the rules still check every field it returns. If the LLM is down, the scan goes to a reviewer instead of being guessed.",
+    }, {
+        "company": {"legal_name": "Nordwerk Software GmbH", "entity_type": "company", "country": "DE",
+                    "registration_number": "HRB 168422",
+                    "address": {"line1": "Stresemannstraße 29", "city": "Hamburg", "state": "Hamburg",
+                                "postal_code": "22769", "country": "DE"}, "website": "nordwerk.example"},
+        "tax": {"tax_id": vat2_x},
+        "bank": {"account_holder": "Nordwerk Software GmbH", "bank_name": "Elbufer Handelsbank AG",
+                 "iban": fmt_iban(iban2_x), "swift": "ELHBDEHHXXX"},
+        "contact": {"name": "Lena Hoffmann", "email": "finanzen@nordwerk.example", "phone": "+49 40 2286 1140"},
+        "category": "software", "annual_spend_usd": 64000,
+        "documents": {"tax_certificate": "ust_bestaetigung.pdf", "incorporation_certificate": "handelsregister_auszug.pdf",
+                      "bank_letter": "bankbestaetigung_scan.pdf"},
+    }, {
+        "ust_bestaetigung.pdf": draw_doc("Umsatzsteuer: VAT Registration Certificate", "Bundeszentralamt für Steuern", [
+            ("USt-IdNr", vat2_x), ("Legal Name", "Nordwerk Software GmbH"),
+            ("Address", "Stresemannstraße 29, 22769 Hamburg"), ("Date of Issue", "2021-02-01"),
+        ], "Synthetic specimen.", accent="#000000"),
+        "handelsregister_auszug.pdf": draw_doc("Handelsregister B: Certificate of Incorporation (Auszug)", "Amtsgericht Hamburg", [
+            ("Company Name", "Nordwerk Software GmbH"), ("HRB", "HRB 168422"), ("Date of Incorporation", "2021-01-12"),
+            ("Register Court", "Amtsgericht Hamburg"),
+        ], "Synthetic specimen.", accent="#3d3d3d"),
+        "bankbestaetigung_scan.pdf": scanned(letter2_x),
+    })
+
+    # 11. Edge: bank account in a person's name -------------------------------------
+    vat3_x = gb_vat("2849175")
+    sort3_x, acct3_x = "99-21-47", "71625093"
+    iban3_new_x = iban("GB", "MRCB" + "994784" + "83310457")
+    registry_rows.append({"tax_id": vat3_x, "legal_name": "Kestrel Facility Services Ltd", "trade_name": "", "status": "Active",
+                          "status_date": "2017-09-01", "country": "GB", "state": "Greater Manchester"})
+    kestrel_ins_x = insurance("Kestrel Facility Services Ltd", "PL-77310482", "Northgate Mutual Insurance plc",
+                            "GBP 5,000,000", "2027-03-31", "2026-04-01")
+    scenario("11_edge_personal_bank_account_uk", {
+        "order": 11, "title": "Kestrel Facility Services (UK): bank account in a person's name", "kind": "edge",
+        "expected": "pending (vendor action), then approved after resubmission",
+        "description": "Every document is genuine, but the account to be paid belongs to 'Jason Patel', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.",
+    }, {
+        "company": {"legal_name": "Kestrel Facility Services Ltd", "entity_type": "company", "country": "GB",
+                    "registration_number": "10942271",
+                    "address": {"line1": "3 Ancoats Works, Pollard Street", "city": "Manchester", "state": "Greater Manchester",
+                                "postal_code": "M4 7DS", "country": "GB"}, "website": "kestrel-fs.example"},
+        "tax": {"tax_id": "GB 284 9175 " + vat3_x[-2:]},
+        "bank": {"account_holder": "Jason Patel", "bank_name": "Pennine Mutual Bank",
+                 "account_number": acct3_x, "sort_code": sort3_x},
+        "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example", "phone": "+44 161 496 0821"},
+        "category": "facilities", "annual_spend_usd": 95000,
+        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "companies_house.pdf",
+                      "bank_letter": "bank_letter.pdf", "insurance_certificate": "public_liability.pdf"},
+    }, {
+        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
+            ("VAT Registration Number", "GB 284 9175 " + vat3_x[-2:]), ("Legal Name", "Kestrel Facility Services Ltd"),
+            ("Address", "3 Ancoats Works, Pollard Street, Manchester M4 7DS"), ("Effective Date", "2017-09-01"),
+        ], "Synthetic specimen.", accent="#005a30"),
+        "companies_house.pdf": draw_doc("Certificate of Incorporation of a Private Limited Company", "Companies House", [
+            ("Company Name", "KESTREL FACILITY SERVICES LIMITED"), ("Company Number", "10942271"),
+            ("Date of Incorporation", "2017-08-24"), ("Jurisdiction", "England and Wales"),
+        ], "Synthetic specimen.", accent="#1d3557"),
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Pennine Mutual Bank plc · Manchester Piccadilly", [
+            ("Account Name", "Mr Jason Patel"), ("Sort Code", sort3_x), ("Account Number", acct3_x),
+            ("Bank Name", "Pennine Mutual Bank plc"), ("Date", "2026-11-10"),
+        ], "Synthetic specimen.", accent="#00395d", extra=["Personal current account."]),
+        "public_liability.pdf": kestrel_ins_x,
+        "bank_letter_company.pdf": draw_doc("Bank Account Confirmation", "Mersey Commercial Bank plc · Manchester", [
+            ("Account Name", "Kestrel Facility Services Ltd"), ("Sort Code", "99-47-84"), ("Account Number", "83310457"),
+            ("IBAN", fmt_iban(iban3_new_x)), ("Bank Name", "Mersey Commercial Bank plc"), ("Date", "2026-11-24"),
+        ], "Synthetic specimen.", accent="#db0011", extra=["Business current account."]),
+    }, resubmission={
+        "bank": {"account_holder": "Kestrel Facility Services Ltd", "bank_name": "Mersey Commercial Bank plc",
+                 "account_number": "83310457", "sort_code": "99-47-84", "iban": fmt_iban(iban3_new_x)},
+        "contact": {"name": "Jason Patel", "email": "jason@kestrel-fs.example"},
+        "documents": {"bank_letter": "bank_letter_company.pdf"},
+    })
+
+    # 12. Edge: UK VAT number from a company registered in Germany -----------------
+    vat4_gb_x = gb_vat("3318406")
+    vat4_de_x = de_vat("29357718")
+    iban4_x = iban("DE", "70099083" + "0015530817")
+    registry_rows += [
+        {"tax_id": vat4_gb_x, "legal_name": "Alpenblick Consulting Ltd", "trade_name": "", "status": "Active",
+         "status_date": "2022-06-01", "country": "GB", "state": "London"},
+        {"tax_id": vat4_de_x, "legal_name": "Alpenblick Consulting GmbH", "trade_name": "", "status": "Active",
+         "status_date": "2018-03-01", "country": "DE", "state": "Bayern"},
+    ]
+    scenario("12_edge_wrong_country_tax_id", {
+        "order": 12, "title": "Alpenblick Consulting (Germany): UK tax ID", "kind": "edge",
+        "expected": "pending (vendor action), then approved after resubmission",
+        "description": "Registered in Germany as a GmbH, but gave the VAT number of its UK sister company (a valid UK number, so a simple format check would pass it). The process recognises it as a UK VAT number, explains that in plain words, and notices the certificate is for 'Ltd', not 'GmbH'.",
+    }, {
+        "company": {"legal_name": "Alpenblick Consulting GmbH", "entity_type": "company", "country": "DE",
+                    "registration_number": "HRB 241187",
+                    "address": {"line1": "Leopoldstraße 112", "city": "München", "state": "Bayern",
+                                "postal_code": "80802", "country": "DE"}, "website": "alpenblick.example"},
+        "tax": {"tax_id": vat4_gb_x},
+        "bank": {"account_holder": "Alpenblick Consulting GmbH", "bank_name": "Alpenglühen Bank",
+                 "iban": fmt_iban(iban4_x), "swift": "AGLBDEMMXXX"},
+        "contact": {"name": "Tobias Brandl", "email": "t.brandl@alpenblick.example", "phone": "+49 89 3304 7710"},
+        "category": "professional_services", "annual_spend_usd": 120000,
+        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "handelsregister.pdf",
+                      "bank_letter": "bank_letter.pdf"},
+    }, {
+        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
+            ("VAT Registration Number", vat4_gb_x), ("Legal Name", "Alpenblick Consulting Ltd"),
+            ("Address", "41 Old Street, London EC1V 9HL"), ("Effective Date", "2022-06-01"),
+        ], "Synthetic specimen.", accent="#005a30"),
+        "handelsregister.pdf": draw_doc("Handelsregister B: Certificate of Incorporation (Auszug)", "Amtsgericht München", [
+            ("Company Name", "Alpenblick Consulting GmbH"), ("HRB", "HRB 241187"), ("Date of Incorporation", "2018-02-14"),
+            ("Register Court", "Amtsgericht München"),
+        ], "Synthetic specimen.", accent="#3d3d3d"),
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Alpenglühen Bank eG", [
+            ("Account Holder", "Alpenblick Consulting GmbH"), ("IBAN", fmt_iban(iban4_x)), ("BIC", "AGLBDEMMXXX"),
+            ("Bank Name", "Alpenglühen Bank eG"), ("Date", "2026-11-05"),
+        ], "Synthetic specimen.", accent="#004b87"),
+        "ust_bestaetigung.pdf": draw_doc("Umsatzsteuer: VAT Registration Certificate", "Bundeszentralamt für Steuern", [
+            ("USt-IdNr", vat4_de_x), ("Legal Name", "Alpenblick Consulting GmbH"),
+            ("Address", "Leopoldstraße 112, 80802 München"), ("Date of Issue", "2018-03-01"),
+        ], "Synthetic specimen.", accent="#000000"),
+    }, resubmission={
+        "tax": {"tax_id": vat4_de_x},
+        "documents": {"tax_certificate": "ust_bestaetigung.pdf"},
+    })
+
+    # 13. Edge: bank account already used by another vendor ------------------------
+    ein6_x = "84-2715093"
+    routing6_x, acct6_x = routing("07199912"), "4471902266"
+    registry_rows.append({"tax_id": ein6_x, "legal_name": "Apex Office Supplies LLC", "trade_name": "", "status": "Active",
+                          "status_date": "2025-12-01", "country": "US", "state": "Illinois"})
+    shared_key_x = registry.bank_key({"routing_number": routing6_x, "account_number": acct6_x}, "US")
+    vendor_rows.append({"vendor_id": "V-1031", "legal_name": "Summit Stationery Inc", "country": "US",
+                        "tax_id": "36-4410825", "bank_key": shared_key_x, "status": "active", "onboarded_at": "2025-03-18"})
+    scenario("13_edge_shared_bank_account_us", {
+        "order": 13, "title": "Apex Office Supplies (US): bank account of another vendor", "kind": "edge",
+        "expected": "rejected",
+        "description": "A brand-new LLC whose documents are all consistent. But the account it wants to be paid into already belongs to an existing vendor, Summit Stationery (V-1031). Two unrelated vendors sharing one account is a strong fake-vendor signal: rejected, escalated, and the vendor is not told which check failed.",
+    }, {
+        "company": {"legal_name": "Apex Office Supplies LLC", "entity_type": "company", "country": "US",
+                    "registration_number": "LLC-0918274",
+                    "address": {"line1": "1180 W Fulton Market, Suite 300", "city": "Chicago", "state": "Illinois",
+                                "postal_code": "60607", "country": "US"}},
+        "tax": {"tax_id": ein6_x},
+        "bank": {"account_holder": "Apex Office Supplies LLC", "bank_name": "Lakeshore National Bank",
+                 "account_number": acct6_x, "routing_number": routing6_x},
+        "contact": {"name": "Dana Whitfield", "email": "dana@apexofficesupplies.example", "phone": "+1 312 555 0148"},
+        "category": "goods", "annual_spend_usd": 85000,
+        "documents": {"tax_certificate": "w9.pdf", "incorporation_certificate": "articles_of_organization.pdf",
+                      "bank_letter": "bank_letter.pdf"},
+    }, {
+        "w9.pdf": draw_doc("Form W-9: Request for Taxpayer Identification Number", "Department of the Treasury · IRS", [
+            ("Name", "Apex Office Supplies LLC"), ("Federal tax classification", "Limited liability company"),
+            ("Address", "1180 W Fulton Market, Suite 300, Chicago, IL 60607"),
+            ("Employer identification number", ein6_x), ("Date", "2026-11-14"),
+        ], "Synthetic specimen.", accent="#1c1c1c"),
+        "articles_of_organization.pdf": draw_doc("Certificate of Incorporation: Articles of Organization",
+                                                 "State of Illinois · Secretary of State", [
+            ("Company Name", "Apex Office Supplies LLC"), ("Registration Number", "LLC-0918274"),
+            ("Date of Incorporation", "2025-11-20"), ("Jurisdiction", "Illinois"),
+        ], "Synthetic specimen.", accent="#5c3d99"),
+        "bank_letter.pdf": draw_doc("Bank Account Confirmation", "Lakeshore National Bank · Chicago", [
+            ("Account Holder", "Apex Office Supplies LLC"), ("ABA Routing Number", routing6_x), ("Account Number", acct6_x),
+            ("Bank Name", "Lakeshore National Bank"), ("Date", "2026-11-14"),
+        ], "Synthetic specimen.", accent="#0f4c81"),
+    })
+
+    # 14. Edge: bank letter edited after scanning ------------------------------------
+    vat8_x = gb_vat("4471820")
+    sort8_x, genuine8_x, fraud8_x = "99-62-26", "20417763", "55102938"
+    registry_rows.append({"tax_id": vat8_x, "legal_name": "Copperfield Print & Packaging Ltd", "trade_name": "",
+                          "status": "Active", "status_date": "2015-05-01", "country": "GB", "state": "West Midlands"})
+
+    def severn_letter_x(account):
+        return draw_doc("Bank Account Confirmation", "Severn Valley Bank plc · Birmingham Colmore Row", [
+            ("Account Name", "Copperfield Print & Packaging Ltd"), ("Sort Code", sort8_x), ("Account Number", account),
+            ("Bank Name", "Severn Valley Bank plc"), ("Date", "2026-11-18"),
+        ], "Synthetic specimen.", accent="#006a4d", extra=["Business current account."])
+
+    scenario("14_edge_edited_scan_uk", {
+        "order": 14, "title": "Copperfield Print & Packaging (UK): edited bank letter", "kind": "edge",
+        "expected": "pending (review)",
+        "description": "Everything matches: the form, the bank letter, the registry. That is the point: the scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis spots the pasted-in number and shows the reviewer where.",
+    }, {
+        "company": {"legal_name": "Copperfield Print & Packaging Ltd", "entity_type": "company", "country": "GB",
+                    "registration_number": "09518832",
+                    "address": {"line1": "Unit 6, Hockley Works, Vyse Street", "city": "Birmingham",
+                                "state": "West Midlands", "postal_code": "B18 6LT", "country": "GB"},
+                    "website": "copperfield-pack.example"},
+        "tax": {"tax_id": vat8_x},
+        "bank": {"account_holder": "Copperfield Print & Packaging Ltd", "bank_name": "Severn Valley Bank plc",
+                 "account_number": fraud8_x, "sort_code": sort8_x},
+        "contact": {"name": "Gareth Mills", "email": "accounts@copperfield-pack.example", "phone": "+44 121 496 0377"},
+        "category": "goods", "annual_spend_usd": 60000,
+        "documents": {"tax_certificate": "vat_certificate.pdf", "incorporation_certificate": "companies_house.pdf",
+                      "bank_letter": "bank_letter_scan.pdf"},
+    }, {
+        "vat_certificate.pdf": draw_doc("VAT Registration Certificate", "HM Revenue & Customs", [
+            ("VAT Registration Number", vat8_x), ("Legal Name", "Copperfield Print & Packaging Ltd"),
+            ("Address", "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT"), ("Effective Date", "2015-05-01"),
+        ], "Synthetic specimen.", accent="#005a30"),
+        "companies_house.pdf": draw_doc("Certificate of Incorporation of a Private Limited Company", "Companies House", [
+            ("Company Name", "COPPERFIELD PRINT & PACKAGING LIMITED"), ("Company Number", "09518832"),
+            ("Date of Incorporation", "2015-04-14"), ("Jurisdiction", "England and Wales"),
+        ], "Synthetic specimen.", accent="#1d3557"),
+        "bank_letter_scan.pdf": edited_scan(severn_letter_x(genuine8_x), severn_letter_x(fraud8_x), row=2),
+    })
 
     with open(DATA / "tax_registry.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=["tax_id", "legal_name", "trade_name", "status", "status_date", "country", "state"])
