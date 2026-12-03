@@ -11,6 +11,12 @@ WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+# Public policy identity, embedded in the frontend bundle. Never pass secrets here.
+ARG VITE_POLICY_OPERATOR=Zamp.ai
+ARG VITE_POLICY_CONTACT_EMAIL
+ARG VITE_POLICY_ADDRESS
+ARG VITE_POLICY_COUNTRY
+ARG VITE_POLICY_RETENTION_NOTICE
 RUN npm run build
 
 # ---- 2. the app (Ubuntu 24.04 LTS: Python 3.12 and Tesseract 5 from its own packages, amd64 and arm64)

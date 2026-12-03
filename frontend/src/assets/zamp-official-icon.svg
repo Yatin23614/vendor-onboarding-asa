@@ -1,0 +1,9 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+<title>Zamp.ai</title>
+<!-- Official mark geometry from zamp.ai/images/Home/v2/zamp_icon.svg, on a contrasting favicon tile. -->
+<rect width="64" height="64" rx="12" fill="#050212"/>
+<g transform="translate(8 12) scale(.98)">
+<path d="M0 16.815L9.23561 0H49L39.7644 16.815H0Z" fill="white"/>
+<path d="M0 39.1603L9.23561 22.3438H49L39.7644 39.1603H0Z" fill="white"/>
+</g>
+</svg>

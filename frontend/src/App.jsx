@@ -16,6 +16,8 @@ import Models from './pages/Models.jsx'
 import NewRun from './pages/NewRun.jsx'
 import Run from './pages/Run.jsx'
 import Logo from './components/Logo.jsx'
+import Footer from './components/Footer.jsx'
+import Policies from './pages/Policies.jsx'
 
 const LINKS = [
   { to: '/', label: 'Dashboard', end: true,
@@ -105,14 +107,20 @@ export default function App() {
   const { user } = useAuth()
   if (!user) {
     return (
-      <main id="main">
-        <ScrollToTop />
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="*" element={<RequireRole min="viewer" />} />
-        </Routes>
-      </main>
+      <div className="shell public-shell">
+        <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
+        <main id="main" tabIndex={-1}>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/policies" element={<Policies />} />
+            <Route path="/policies/:slug" element={<Policies />} />
+            <Route path="*" element={<RequireRole min="viewer" />} />
+          </Routes>
+        </main>
+        <Footer />
+      </div>
     )
   }
   return (
@@ -131,6 +139,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/policies" element={<Policies />} />
+          <Route path="/policies/:slug" element={<Policies />} />
           <Route path="/portal" element={<RequireVendor><PortalHome /></RequireVendor>} />
           <Route path="/portal/new" element={<RequireVendor><PortalNew /></RequireVendor>} />
           <Route path="/portal/bank-change" element={<RequireVendor><BankChange /></RequireVendor>} />
@@ -146,6 +156,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
+      <Footer />
     </div>
   )
 }

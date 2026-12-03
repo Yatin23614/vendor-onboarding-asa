@@ -2,7 +2,7 @@
 // it is still loading what its title names, and the title then stays as it was.
 import { useEffect } from 'react'
 
-export const APP_NAME = 'Vendor onboarding'
+export const APP_NAME = 'Vendor onboarding | Zamp.ai'
 
 export default function useTitle(title) {
   useEffect(() => {

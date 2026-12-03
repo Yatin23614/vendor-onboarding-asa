@@ -255,7 +255,25 @@ Hard stops beat fixes, fixes beat reviews, and only a clean run is approved.
 
 **The vendor master is live.** An approved vendor is added to the same table the duplicate and shared-bank-account checks read, so the second time the same vendor applies, it is caught as a duplicate.
 
-**A connected workspace, inspired by 6Minded.** A near-black canvas, quiet vertical grid, generous Inter Tight typography, cyan/violet/lime display accents and white pill buttons carry through sign-in, the dashboard and vendor pages ([ADR-0014](docs/adr/0014-reference-inspired-interface.md)). The font is self-hosted with its OFL license; the orbit artwork is original CSS, with no third-party runtime requests. Glass stays on controls and solid surfaces hold content (ADR-0004). Status colours still have words, focus rings remain visible, and reduced motion, more contrast and forced colours are supported. Dark is the default; an explicit `data-theme="light"` palette remains available. `frontend/scripts/contrast.py` reads the actual CSS tokens. The existing SVG product mark and all role boundaries, checks and workflows are preserved. Vite fingerprints the assets into `dist/assets/`.
+**A connected workspace, inspired by 6Minded.** A near-black canvas, quiet vertical grid, generous Inter Tight typography, cyan/violet/lime display accents and white pill buttons carry through sign-in, the dashboard and vendor pages ([ADR-0014](docs/adr/0014-reference-inspired-interface.md)). The font is self-hosted with its OFL license; the orbit artwork is original CSS, with no third-party runtime requests. Glass stays on controls and solid surfaces hold content (ADR-0004). Status colours still have words, focus rings remain visible, and reduced motion, more contrast and forced colours are supported. Dark is the default; an explicit `data-theme="light"` palette remains available. `frontend/scripts/contrast.py` reads the actual CSS tokens. Zamp.ai supplies the company identity ([ADR-0015](docs/adr/0015-public-policies-and-zamp-brand.md)); role boundaries, checks and workflows are preserved. Vite fingerprints the assets into `dist/assets/`.
+
+## Company identity and policy pages
+
+This project is under **Zamp.ai**. The official company wordmark appears on sign-in, the header and footer, with a company favicon. The footer is available before and after sign-in and links to `/policies`: privacy, terms, cookies, trademarks/copyright, acceptable use, accessibility, security reporting, data requests, third-party notices and contact/legal information. Official Zamp.ai corporate privacy, terms and contact pages are linked alongside portal-specific notices; no company marketing scripts are embedded. See [ADR-0015](docs/adr/0015-public-policies-and-zamp-brand.md).
+
+Public identity details can be set at frontend build time. For local Vite development, put these in `frontend/.env.local`. For Docker, set them in the Compose environment or root `.env`, then rebuild with `docker compose up -d --build`. All `VITE_*` values are public: never put credentials in them.
+
+| Setting | Default / purpose |
+|---|---|
+| `VITE_POLICY_OPERATOR` | `Zamp.ai`; displayed operator name |
+| `VITE_POLICY_CONTACT_EMAIL` | Empty; the official corporate contact page is used unless a valid email is supplied |
+| `VITE_POLICY_ADDRESS` | Empty; correspondence address, when confirmed |
+| `VITE_POLICY_COUNTRY` | Empty; country, when confirmed |
+| `VITE_POLICY_RETENTION_NOTICE` | Empty; an additional confirmed retention statement |
+
+The notices describe the actual session cookie, help preference, document-handling options and limits of automatic deletion. They do not claim a particular jurisdiction, registered trademark, inherited certification or universal legal coverage. Before real-data use, confirm the deployment's legal details, provider/transfer arrangements, retention schedule and applicable local wording with the responsible organization. Frontend notices do not change API permissions or application decisions.
+
+License texts are served at `/assets/legal-v1/` (font and main interface libraries). This is deliberately under the existing asset mount; a random public path would otherwise return the SPA. Version the directory when changing these immutable assets. Check policy structure and safe configuration with `node frontend/scripts/unit_policies.mjs`; `backend/tests/test_policy_notices.py` checks the vendor guard and cookie accuracy against implementation constants.
 
 ## Edge cases
 

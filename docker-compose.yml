@@ -8,7 +8,14 @@
 # The Postgres and S3 credentials below are for the local profile only; never use them outside your machine.
 
 x-app: &app
-  build: .
+  build:
+    context: .
+    args:
+      VITE_POLICY_OPERATOR: ${VITE_POLICY_OPERATOR:-Zamp.ai}
+      VITE_POLICY_CONTACT_EMAIL: ${VITE_POLICY_CONTACT_EMAIL:-}
+      VITE_POLICY_ADDRESS: ${VITE_POLICY_ADDRESS:-}
+      VITE_POLICY_COUNTRY: ${VITE_POLICY_COUNTRY:-}
+      VITE_POLICY_RETENTION_NOTICE: ${VITE_POLICY_RETENTION_NOTICE:-}
   image: vendor-onboarding
   restart: unless-stopped
   environment: &app-env

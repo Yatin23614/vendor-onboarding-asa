@@ -63,6 +63,7 @@ export default function Signup() {
         <label><span>Repeat password</span>
           <input type="password" name="again" autoComplete="new-password" required maxLength={256} value={f.again} onChange={set('again')} /></label>
         <button className="button primary" type="submit" disabled={busy}>Create account</button>
+        <p className="auth-policy-links small">Read our <Link to="/policies/privacy">Privacy Policy</Link> and <Link to="/policies/terms">Terms of Use</Link> before sending your details.</p>
         <p className="muted small">Already have an account? <Link to="/login">Sign in</Link></p>
       </form>
     </div>

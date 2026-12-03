@@ -68,6 +68,7 @@ export default function Login() {
         </label>
         <button className="button primary" type="submit" disabled={busy}>Sign in</button>
         {signup && <p className="muted small"><Link to="/signup">New vendor? Create an account</Link></p>}
+        <p className="auth-policy-links small">Read our <Link to="/policies/privacy">Privacy Policy</Link> and <Link to="/policies/terms">Terms of Use</Link>.</p>
         {demo && (
           <div className="demo-accounts">
             <h2>Demo accounts</h2>
