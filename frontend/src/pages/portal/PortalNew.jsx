@@ -7,7 +7,7 @@ import { useBlocker, useNavigate } from 'react-router-dom'
 import { api } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
 import { BankFields, buildBody, CompanyFields, ContactFields, CountrySelect, FileField, isRequired, labelOf, legalNameHint, TaxFields } from '../../components/VendorFields.jsx'
-import { bankFields, companyFields, countryName, docHint, docLabel, taxFields } from '../../countries.js'
+import { bankFields, companyFields, countryInText, docHint, docLabel, taxFields } from '../../countries.js'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { attentionList } from './docCheck.js'
 import { formatProblem, formatProblems } from '../../formats.js'
@@ -191,10 +191,11 @@ export default function PortalNew() {
     setErrors((e) => { const n = { ...e }; delete n.country; for (const k of cleared) delete n[k]; return n })
     if (hadFiles) clearAll()
     if (before.country && (cleared.length || hadFiles)) {
-      const what = [cleared.length && `${cleared.map((k) => labelOf(k, before.country).replace(' (optional)', '')).join(', ')}`,
-        hadFiles && 'the attached documents'].filter(Boolean).join(' and ')
-      setCountryNote(`You changed the country to ${countryName(code) || 'none'}, so we cleared ${what}. ` +
-        'They are different in each country: please fill them in again.')
+      // "Account number" reads "account number" mid-sentence; "EIN", "IBAN" and "GST ..." keep their capitals.
+      const words = (k) => labelOf(k, before.country).replace(' (optional)', '').replace(/^([A-Z][a-z])/, (m) => m.toLowerCase())
+      const what = [...cleared.map(words), ...(hadFiles ? ['the attached documents'] : [])].join(', ')
+      setCountryNote(`You changed the country to ${countryInText(code) || 'none'}, so we cleared: ${what}. ` +
+        'These are different in each country, so please fill them in again.')
     } else {
       setCountryNote('')
     }
@@ -291,12 +292,13 @@ export default function PortalNew() {
             {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
             {step === 'documents' && (
               <>
-                <p className="lede wide-row">The documents for a company registered in {countryName(country)}. PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>
+                <p className="lede wide-row">The documents for a company registered in {countryInText(country)}. PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>
                 <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
                 <p className="lede wide-row">We take a quick look at each file as you attach it. It's only advice: you can always go on.</p>
                 {documentSlots(form).map((doc) => (
                   <FileField key={`${country}-${doc}`} name={doc} label={docLabel(country, doc)} required={required.includes(doc)}
-                             note={`${required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'} ${docHint(country, doc)}`.trim()}
+                             note={required.includes(doc) && doc === 'insurance_certificate' ? `Needed. ${why}`
+                               : `${required.includes(doc) ? 'Needed.' : 'Optional.'} ${docHint(country, doc)}`.trim()}
                              error={fileErrors[doc] || errors[doc]} chosen={files[doc]?.name}
                              describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}
                              onChange={(e) => { choose(doc, e); setErrors((x) => { const n = { ...x }; delete n[doc]; return n }) }}
