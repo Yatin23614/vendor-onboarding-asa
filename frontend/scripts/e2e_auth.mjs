@@ -14,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const { chromium } = createRequire(import.meta.url)('playwright')
 import { safeNext } from '../src/safeNext.js'
+import { docLabels } from '../src/countries.js'
 
 // A required field's label ends in a star ("Legal company name *"): match the name with or without it, exactly.
 const L = (label) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*)?$`)
@@ -176,6 +177,12 @@ check('made a run to look at', !!runId)
   {
     const own = page.locator('details.own')
     if (!(await own.evaluate((d) => d.open))) await own.locator('summary').click()
+    check('the staff form asks for the country first, with a star', (await page.getByLabel('Country of registration').count()) === 1
+      && (await page.getByLabel(L('IFSC code')).count()) === 0)
+    await page.getByLabel('Country of registration').selectOption('DE')
+    check('a German staff form has IBAN and no IFSC', (await page.getByLabel(L('IBAN')).count()) === 1
+      && (await page.getByLabel(L('IFSC code')).count()) === 0 && (await page.getByLabel(L('PAN')).count()) === 0)
+    await page.getByLabel('Country of registration').selectOption('IN')
     await page.getByLabel(L('IFSC code')).fill('SFHB0000456')
     await page.locator('#ifsc-status', { hasText: 'Bank found' }).waitFor({ timeout: 5000 })
     const auto = page.getByLabel('Bank name (from the IFSC code)')
@@ -200,7 +207,7 @@ check('made a run to look at', !!runId)
   await page.goto(`${BASE}/models`)
   await page.getByRole('heading', { name: 'Outside checks' }).waitFor()
   check('admin sees the Outside checks table on Models', (await page.getByRole('cell', { name: 'IFSC directory' }).count()) === 1
-    && (await page.getByRole('cell', { name: 'EU VIES' }).count()) === 0 && (await page.getByRole('cell', { name: 'Companies House' }).count()) === 0)
+    && (await page.getByRole('cell', { name: 'EU VIES' }).count()) === 1 && (await page.getByRole('cell', { name: 'Companies House' }).count()) === 1)
   await page.goto(`${BASE}/users`)
   await page.getByRole('heading', { name: 'Users' }).waitFor()
   await page.getByRole('button', { name: /Admin|admin/ }).first().click()
@@ -419,6 +426,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   const fillStep = async (sub, step) => {
     const f = (label, value) => value == null ? null : page.getByLabel(L(label)).fill(String(value))
     if (step === 'company') {
+      await page.getByLabel('Country of registration').selectOption(sub.company.country)
       await f('Legal company name', sub.company.legal_name)
       await f('Trade name (if different)', sub.company.trade_name)
       await page.getByLabel('Type of business').selectOption(sub.company.entity_type)
@@ -442,8 +450,8 @@ async function clearOfPip(page, selectors, which = 'all') {
       await f('Expected spend per year (USD)', sub.annual_spend_usd)
     }
   }
-  const DOC_NAMES = { tax_certificate: 'Tax registration certificate', incorporation_certificate: 'Certificate of incorporation',
-    bank_letter: 'Bank letter or cancelled cheque', insurance_certificate: 'Liability insurance certificate' }
+  // The document boxes carry the country's own names (ADR-0011); the samples below are Indian.
+  const DOC_NAMES = docLabels('IN')
   const attach = async (sample, docs) => {
     for (const [type, file] of Object.entries(docs)) {
       await page.getByLabel(L(DOC_NAMES[type])).setInputFiles(path.join(SAMPLES, sample, file))
@@ -460,7 +468,24 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByText('Required').first().waitFor()
   check('an empty required field says Required', (await page.getByText('Required').count()) >= 4)
-  check('focus moves to the first empty field', await page.evaluate(() => document.activeElement?.id === 'f-legal_name'))
+  check('focus moves to the first empty field, the country', await page.evaluate(() => document.activeElement?.id === 'f-country'))
+  {
+    const select = page.getByLabel('Country of registration')
+    check('the country is the first field and has a star', (await page.locator('.step-fields select, .step-fields input').first().getAttribute('id')) === 'f-country'
+      && (await select.getAttribute('aria-required')) === 'true'
+      && (await page.locator('label:has(#f-country) > span').first().innerText()).trim().endsWith('*'))
+    check('the country offers India, the US, the UK and Germany',
+      JSON.stringify(await select.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean))) === JSON.stringify(['IN', 'US', 'GB', 'DE']))
+    if (process.env.COUNTRY_SHOTS) {
+      for (const [w, scheme] of [[380, 'light'], [380, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+        await page.setViewportSize({ width: w, height: 900 })
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.screenshot({ path: `${process.env.COUNTRY_SHOTS}/country-step-${w}-${scheme}.png`, fullPage: true })
+      }
+      await page.emulateMedia({ colorScheme: 'light' })
+      await page.setViewportSize({ width: 1100, height: 900 })
+    }
+  }
 
   // a draft: saved 2 s after typing stops, offered again after a reload, and never kept in the browser
   await page.getByLabel('Legal company name').fill('Draft Test Traders Ltd')
@@ -517,6 +542,63 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByRole('button', { name: 'Next' }).click()
   check('step 2 says Step 2 of 6: Tax', (await progress()) === 'Step 2 of 6: Tax', await progress())
   check('the step heading has focus after Next', await page.evaluate(() => document.activeElement?.tagName === 'H2'))
+  // ---- the country decides the rest (ADR-0011): a US company gets an EIN, a routing number and US documents;
+  // changing the country clears what differs by country, with a notice.
+  {
+    const back = () => page.getByRole('button', { name: 'Back' }).click()
+    const next = () => page.getByRole('button', { name: 'Next' }).click()
+    await page.getByLabel(L('GSTIN')).fill(happy.tax.tax_id)
+    await back()
+    await page.getByLabel('Country of registration').selectOption('US')
+    const note = page.locator('.country-note')
+    await note.waitFor({ timeout: 3000 })
+    check('changing the country says what was cleared', /changed the country to the United States, so we cleared: GSTIN\. /.test(await note.innerText()), await note.innerText())
+    await next()
+    check('a US company is asked for an EIN, not a GSTIN or PAN', (await page.getByLabel(L('EIN')).count()) === 1
+      && (await page.getByLabel(L('EIN')).inputValue()) === '' && (await page.getByLabel(L('PAN')).count()) === 0
+      && (await page.getByLabel(L('GSTIN')).count()) === 0)
+    await page.getByLabel(L('EIN')).fill('12-3456789')
+    await next()
+    check('a US bank step has a routing number and no IFSC', (await page.getByLabel(L('ABA routing number')).count()) === 1
+      && (await page.getByLabel(L('IFSC code')).count()) === 0)
+    await page.getByLabel(L('Account holder name')).fill(happy.company.legal_name)
+    await page.getByLabel(L('Account number')).fill('4471902266')
+    await page.getByLabel(L('ABA routing number')).fill('071000014')
+    await next()
+    check('a routing number typo gets a hint', /typing mistake/.test(await page.locator('#f-routing_number-error').innerText().catch(() => '')))
+    await page.getByLabel(L('ABA routing number')).fill('071000013')
+    await next()
+    await fillStep(happy, 'contact')
+    await next()
+    check('the US documents step uses US names', (await page.getByLabel(L('Form W-9 or IRS EIN letter')).count()) === 1
+      && (await page.getByLabel(L('Bank letter or voided check')).count()) === 1
+      && (await page.getByLabel(L('GST registration certificate')).count()) === 0)
+    check('the US documents step says the country', (await page.getByText(/registered in the United States\./).count()) === 1)
+    for (const [w, scheme] of [[380, 'light'], [380, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+      await page.setViewportSize({ width: w, height: 900 })
+      await page.emulateMedia({ colorScheme: scheme })
+      if (w === 380) check(`no horizontal scroll at 380px on the US documents step (${scheme})`, (await overflow(page)) <= 0, String(await overflow(page)))
+      if (process.env.COUNTRY_SHOTS) await page.screenshot({ path: `${process.env.COUNTRY_SHOTS}/documents-us-${w}-${scheme}.png`, fullPage: true })
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.setViewportSize({ width: 1100, height: 900 })
+    // back to India: the US numbers go, the shared details stay
+    for (let i = 0; i < 4; i++) await back()
+    check('back on the company step', (await progress()) === 'Step 1 of 6: Company', await progress())
+    await page.getByLabel('Country of registration').selectOption('IN')
+    await note.waitFor({ timeout: 3000 })
+    check('switching back clears the US tax and bank numbers', /changed the country to India, so we cleared: EIN, account number, ABA routing number\. /.test(await note.innerText()), await note.innerText())
+    if (process.env.COUNTRY_SHOTS) {
+      for (const w of [380, 1280]) {
+        await page.setViewportSize({ width: w, height: 900 })
+        await page.screenshot({ path: `${process.env.COUNTRY_SHOTS}/country-changed-${w}-light.png`, fullPage: true })
+      }
+      await page.setViewportSize({ width: 1100, height: 900 })
+    }
+    check('the shared details stay', (await page.getByLabel(L('Legal company name')).inputValue()) === happy.company.legal_name)
+    await next()
+    check('the GSTIN box is empty again', (await page.getByLabel(L('GSTIN')).inputValue()) === '')
+  }
   // Pip: says the step intro, turns worried at a wrong tax ID, happy once it is fixed. It only guides.
   const pip = page.locator('.pet')
   const bubble = page.locator('.pet-bubble')
@@ -806,7 +888,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     for (const label of ['Account holder name', 'Bank name', 'Account number', 'IFSC code', 'Bank letter (PDF)']) {
       if ((await page.getByLabel(L(label)).count()) !== 1) check(`the bank change form has ${label}`, false)
     }
-    check('the form has only Indian bank fields (IFSC, no sort code or IBAN)',
+    check("an Indian vendor's form has only Indian bank fields (IFSC, no sort code or IBAN)",
       (await page.getByLabel(L('Sort code')).count()) === 0 && (await page.getByLabel(L('IBAN')).count()) === 0)
     await page.setViewportSize({ width: 380, height: 900 })
     check('no horizontal scroll at 380px on the bank change form', (await overflow(page)) <= 0, String(await overflow(page)))
