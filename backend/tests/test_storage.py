@@ -83,6 +83,27 @@ def test_file_keys_cannot_escape_the_store():
         files.store().put("../outside.txt", b"x")
 
 
+def test_concurrent_writers_of_one_file_use_independent_temporary_files(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from threading import Barrier
+
+    ready = Barrier(2)
+    replace = Path.replace
+
+    def together(path, target):
+        ready.wait(timeout=10)  # both complete their temporary write before either can publish it
+        return replace(path, target)
+
+    monkeypatch.setattr(Path, 'replace', together)
+    store = files.LocalFiles(tmp_path)
+    data = b'synthetic file bytes' * 100
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda _: store.put('uploads/shared.pdf', data), range(2)))
+    assert store.get('uploads/shared.pdf') == data
+    assert list((tmp_path / 'uploads').glob('*.part')) == []
+
+
 def test_a_store_that_returns_different_bytes_is_caught():
     key = files.put(b"%PDF-1.4 genuine", "uploads", "pdf")
     files.store().local_path(key).write_bytes(b"scrambled")  # what a misbehaving store hands back

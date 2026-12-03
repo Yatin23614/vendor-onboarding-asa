@@ -30,6 +30,7 @@ import pdfplumber
 import os
 
 from app import confirm, db, llm, scan
+from app.pdf_lock import serialized
 
 FIELDS = {
     "tax_certificate": ["tax_id", "legal_name", "trade_name", "address", "registration_status", "issue_date"],
@@ -102,16 +103,20 @@ def pdf_text(path: Path) -> str:
         return "\n".join((page.extract_text() or "") for page in pdf.pages[:MAX_TEXT_PAGES]).strip()
 
 
+@serialized
 def page_images(path: Path, limit: int = 2) -> list[bytes]:
     import pypdfium2
 
     images = []
-    pdf = pypdfium2.PdfDocument(str(path))
-    for i in range(min(len(pdf), limit)):
-        bitmap = scan.render_page(pdf[i], 2).to_pil()  # PageTooLarge for a page too big to draw safely
-        buf = io.BytesIO()
-        bitmap.save(buf, format="PNG")
-        images.append(buf.getvalue())
+    with pypdfium2.PdfDocument(str(path)) as pdf:
+        for i in range(min(len(pdf), limit)):
+            bitmap = scan.render_page(pdf[i], 2)  # PageTooLarge for a page too big to draw safely
+            try:
+                buf = io.BytesIO()
+                bitmap.to_pil().save(buf, format="PNG")
+                images.append(buf.getvalue())
+            finally:
+                bitmap.close()
     return images
 
 

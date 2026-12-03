@@ -10,6 +10,7 @@ transaction that refers to them, so a crash leaves at worst an unreferenced file
 
 import hashlib
 import os
+import tempfile
 from pathlib import Path
 
 
@@ -44,9 +45,16 @@ class LocalFiles:
         path = self._path(key)
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(path.suffix + ".part")
-            tmp.write_bytes(data)
-            tmp.replace(path)  # never a half-written file under the real name
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".part",
+                                                 delete=False) as stream:
+                    tmp = Path(stream.name)
+                    stream.write(data)
+                tmp.replace(path)  # each writer has its own temporary file; readers see complete bytes
+            finally:
+                if tmp is not None:
+                    tmp.unlink(missing_ok=True)
 
     def get(self, key: str) -> bytes | None:
         path = self._path(key)

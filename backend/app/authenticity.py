@@ -38,6 +38,7 @@ from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat
 from app import ml
 from app.ml import cards
 from app.ml.logistic import fit_logistic, sigmoid
+from app.pdf_lock import serialized
 
 CARD = "document_authenticity"
 TRUST_DIR = Path(__file__).resolve().parent / "trust"
@@ -264,6 +265,7 @@ def _pdf_xmp_values(data: bytes) -> list[str]:
     return _xmp_values(metadata.get_object().data)
 
 
+@serialized
 def editor_traces(data: bytes, path: Path, jpeg: bytes | None, signature_status: str) -> dict:
     """{"editors": [{"where", "value", "tool"}], "modified_after_created": {...} | None, "saved_again": {...} | None}."""
     import pypdfium2

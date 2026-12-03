@@ -357,6 +357,34 @@ def test_a_reader_crash_is_a_skipped_row_and_the_run_goes_on(monkeypatch):
     assert by_id(result)["authenticity:tax_certificate"]["result"] == "skipped"
 
 
+def test_concurrent_authenticity_and_reader_rendering_keep_pdfium_safe(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app import extract, scan
+
+    path = tmp_path / 'concurrent.pdf'
+    path.write_bytes(certificate())
+    start = Barrier(6)
+
+    def read(index):
+        start.wait(timeout=10)
+        for _ in range(3):
+            if index % 3 == 0:
+                facts = authenticity.inspect(path)
+                assert facts['signature']['status'] == 'unsigned'
+                assert 'features' in facts and not facts.get('image_error')
+            elif index % 3 == 1:
+                assert extract.page_images(path)[0].startswith(b'\x89PNG')
+            else:
+                assert scan.page_count(path) == 1
+                assert scan.first_page_too_large(path) is None
+                assert scan.page_image(path).width > 0
+        return True
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        assert all(pool.map(read, range(6)))
+
+
 def test_the_live_document_check_never_runs_these_readers(monkeypatch, tmp_path):
     from app import doccheck
 

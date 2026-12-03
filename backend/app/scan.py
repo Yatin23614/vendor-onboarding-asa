@@ -26,6 +26,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps, ImageStat
 from app import ml
 from app.ml import cards
 from app.ml.logistic import fit_logistic, sigmoid
+from app.pdf_lock import serialized
 
 QUALITY_CARD = "scan_quality"
 FORGERY_CARD = "scan_forgery"
@@ -51,6 +52,7 @@ PROBLEM_WORDS = {
 
 # ------------------------------------------------------------------ getting the image
 
+@serialized
 def embedded_jpeg(path: Path) -> bytes | None:
     """The largest JPEG image on page 1, exactly as stored (needed for error-level analysis)."""
     import pypdfium2
@@ -58,14 +60,17 @@ def embedded_jpeg(path: Path) -> bytes | None:
 
     best = None
     pdf = pypdfium2.PdfDocument(str(path))
-    for obj in pdf[0].get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE]):
-        if "DCTDecode" not in obj.get_filters():
-            continue
-        buf = io.BytesIO()
-        obj.extract(buf, fb_format=None)
-        data = buf.getvalue()
-        if data[:2] == b"\xff\xd8" and (best is None or len(data) > len(best)):
-            best = data
+    try:
+        for obj in pdf[0].get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE]):
+            if "DCTDecode" not in obj.get_filters():
+                continue
+            buf = io.BytesIO()
+            obj.extract(buf, fb_format=None)
+            data = buf.getvalue()
+            if data[:2] == b"\xff\xd8" and (best is None or len(data) > len(best)):
+                best = data
+    finally:
+        pdf.close()
     return best
 
 
@@ -84,6 +89,7 @@ class PageTooLarge(Exception):
     """A page or embedded image too big to draw safely. The document goes to a person, never a guess."""
 
 
+@serialized
 def check_page(page) -> tuple[float, float]:
     """The page's size in points, or PageTooLarge when either side passes MAX_PAGE_POINTS."""
     width, height = page.get_size()
@@ -92,6 +98,7 @@ def check_page(page) -> tuple[float, float]:
     return width, height
 
 
+@serialized
 def render_page(page, scale: float):
     """`page.render(scale)`, after the size checks: a scale that would pass MAX_RENDER_SIDE is lowered."""
     width, height = check_page(page)
@@ -102,6 +109,7 @@ def render_page(page, scale: float):
 MAX_PAGES = 20  # every document type is one or two pages; a long PDF is not read at all (a person looks at it)
 
 
+@serialized
 def page_count(path: Path) -> int | None:
     """How many pages the PDF says it has, read from its page tree without drawing or parsing any page. None
     when pdfium can't open it (the readers then fail in their own way)."""
@@ -126,14 +134,18 @@ def too_many_pages(path: Path) -> str | None:
     return None
 
 
+@serialized
 def first_page_too_large(path: Path, pages: int = 2) -> str | None:
     """Why the document can't be drawn safely (its first `pages` pages, or its embedded scan), else None."""
     import pypdfium2
 
     try:
         pdf = pypdfium2.PdfDocument(str(path))
-        for i in range(min(len(pdf), pages)):
-            check_page(pdf[i])
+        try:
+            for i in range(min(len(pdf), pages)):
+                check_page(pdf[i])
+        finally:
+            pdf.close()
         jpeg = embedded_jpeg(path)
         if jpeg:
             _open_scan(jpeg)
@@ -152,13 +164,19 @@ def _open_scan(jpeg: bytes) -> Image.Image:
     return image
 
 
+@serialized
 def page_image(path: Path, jpeg: bytes | None = None) -> Image.Image:
     """Page 1 as an image: the embedded scan if there is one, else the page drawn. PageTooLarge if too big."""
     if jpeg:
         return _open_scan(jpeg).convert("RGB")
     import pypdfium2
 
-    return render_page(pypdfium2.PdfDocument(str(path))[0], 1.6).to_pil().convert("RGB")
+    with pypdfium2.PdfDocument(str(path)) as pdf:
+        bitmap = render_page(pdf[0], 1.6)
+        try:
+            return bitmap.to_pil().convert("RGB")
+        finally:
+            bitmap.close()
 
 
 # ------------------------------------------------------------------ quality
