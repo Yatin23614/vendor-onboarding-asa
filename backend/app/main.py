@@ -378,7 +378,7 @@ def models():
         "SELECT json_extract(result, '$.risk') FROM runs WHERE superseded_by IS NULL AND result IS NOT NULL").fetchall()]
     live_risk = [r for r in runs if r]
     out = []
-    order = ["local_first_reading", "scan_quality", "scan_forgery", "names", risk.CARD, risk.CHALLENGER_CARD, "follow_up_timing"]
+    order = ["local_first_reading", "scan_quality", "scan_forgery", "document_authenticity", "names", risk.CARD, risk.CHALLENGER_CARD, "follow_up_timing"]
     for card in sorted(cards.all_cards(), key=lambda c: order.index(c.name) if c.name in order else len(order)):
         entry = {k: v for k, v in asdict(card).items() if k != "params"}
         entry["settings"] = {k: v for k, v in card.params.items()
