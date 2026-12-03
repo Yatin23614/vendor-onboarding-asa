@@ -198,3 +198,83 @@ def test_a_resubmitted_sample_is_still_sample_data(verifiers):
     _, second = resubmit("07_edge_wrong_document", run_id)
     external = [c for c in second["checks"] if c["id"].startswith("external:")]
     assert all(c["result"] == "skipped" for c in external)
+
+
+# ---------------------------------------------------------------- the UK, German and US vendors (ADR-0011)
+
+@needs_ocr
+def test_german_scanned_letter_without_llm_is_read_by_ocr_and_approved():
+    run_id, result = run("10_happy_germany_scanned")
+    assert result["decision"]["status"] == "approved", failing(result)
+    docs = db.conn().execute("SELECT data FROM events WHERE run_id = ? AND stage = 'documents' AND state = 'done'",
+                             (run_id,)).fetchone()
+    letter = next(e for e in json.loads(docs[0])["extractions"] if e["type"] == "bank_letter")
+    assert letter["method"].startswith("ocr_") and letter["fields"]["iban"].replace(" ", "").startswith("DE")
+
+
+def test_german_scan_with_no_llm_and_no_ocr_goes_to_a_person(monkeypatch):
+    monkeypatch.setenv("OCR_ENGINE", "off")
+    _, result = run("10_happy_germany_scanned")
+    assert result["decision"]["pending_kind"] == "internal_review"
+    assert set(failing(result)) == {"readable:bank_letter"}
+
+
+def test_uk_personal_bank_account_asks_for_company_account_then_approves():
+    run_id, result = run("11_edge_personal_bank_account_uk")
+    assert result["decision"]["pending_kind"] == "vendor_action"
+    assert set(failing(result)) == {"holder:form", "holder:bank_letter"}
+    assert len(result["decision"]["requests"]) == 1
+    assert "held in the name of Kestrel Facility Services Ltd" in result["message"]["body"]
+    _, second = resubmit("11_edge_personal_bank_account_uk", run_id)
+    assert second["decision"]["status"] == "approved", failing(second)
+
+
+def test_uk_vat_number_for_german_company_is_explained_then_approves():
+    run_id, result = run("12_edge_wrong_country_tax_id")
+    bad = failing(result)
+    assert result["decision"]["pending_kind"] == "vendor_action"
+    assert bad["tax_id_format"]["evidence"]["detected_country"] == "GB"
+    assert "United Kingdom number" in bad["tax_id_format"]["request"]
+    assert "German VAT ID (USt-IdNr.)" in bad["tax_id_format"]["request"]
+    assert bad["name:tax_certificate"]["result"] == "review"  # 'Ltd' certificate for a 'GmbH'
+    _, second = resubmit("12_edge_wrong_country_tax_id", run_id)
+    assert second["decision"]["status"] == "approved", failing(second)
+
+
+def test_us_shared_bank_account_is_rejected_and_vendor_not_told_why():
+    _, result = run("13_edge_shared_bank_account_us")
+    bad = failing(result)
+    assert result["decision"]["status"] == "rejected"
+    assert set(bad) == {"shared_bank_account"}
+    assert "V-1031" in bad["shared_bank_account"]["reason"]
+    body = result["message"]["body"]
+    assert "V-1031" not in body and "Summit" not in body and "bank" not in body.lower()
+
+
+@needs_ocr
+def test_uk_edited_bank_letter_is_caught_by_its_pixels():
+    _, result = run("14_edge_edited_scan_uk")
+    bad = failing(result)
+    assert result["decision"]["pending_kind"] == "internal_review"
+    assert set(bad) == {"scan_edited:bank_letter"}
+    assert "nothing you need to do" in result["message"]["body"]
+
+
+@pytest.mark.parametrize("name, country", [("10_happy_germany_scanned", "DE"), ("11_edge_personal_bank_account_uk", "GB"),
+                                           ("13_edge_shared_bank_account_us", "US"), ("01_happy_india", "IN")])
+def test_each_sample_asks_its_countrys_outside_service_only(verifiers, name, country):
+    from app import countries
+
+    _, result = run(name)
+    external = {c["id"] for c in result["checks"] if c["id"].startswith("external:")}
+    if verifiers == "off":
+        assert external == set()
+    else:  # live mode: sample data is never sent, one skipped row per service the form would use
+        sub = samples.load(name)[0]
+        expected = set()
+        for service in countries.COUNTRIES[country].verifiers:
+            key = {"vies": "tax", "companies_house": "company", "ifsc": "bank"}[service]
+            field = {"vies": "tax_id", "companies_house": "registration_number", "ifsc": "ifsc"}[service]
+            if (sub.get(key) or {}).get(field):
+                expected.add(f"external:{service}")
+        assert external == expected
