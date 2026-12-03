@@ -1,6 +1,6 @@
 # Demo script (5 minutes)
 
-Before recording: reset the database and the data folder, warm the cache, start the server. After the India-only change (ADR-0009) an old database still holds the old vendor master, and the Vindhya scenario is then approved instead of rejected, so always start fresh (with Docker: `docker compose down -v`). Most documents are now read locally, but warming the cache means the few that go to the LLM are answered at once.
+Before recording: reset the database and the data folder, warm the cache, start the server. After the country change (ADR-0011) an old database misses the new vendor master rows, and the Apex Office Supplies (US) scenario is then approved instead of rejected, so always start fresh (with Docker: `docker compose down -v`). Most documents are now read locally, but warming the cache means the few that go to the LLM are answered at once.
 
 ```bash
 rm -rf backend/var/vendor_onboarding.db* backend/var/uploads backend/var/registry backend/var/ela
@@ -43,7 +43,7 @@ Run Vindhya Office Supplies. "Consistent documents, but its bank account already
 
 ## 4:00 Dashboard and judgement (45 s)
 
-Back to the dashboard: status mix, history, most common problems. "Things the vendor can fix go back to the vendor; close calls go to a person (show the Approve / Reject panel on an internal-review run); hard stops are rejected. Local readers first, the LLM only when they can't prove a reading, and the rules decide, so every answer is repeatable and explainable. On the nine scenarios, 38 of 40 documents are never sent to it. If the LLM is down, local readings are used as before and scans nobody can read go to a person."
+Back to the dashboard: status mix, history, most common problems. "Things the vendor can fix go back to the vendor; close calls go to a person (show the Approve / Reject panel on an internal-review run); hard stops are rejected. Local readers first, the LLM only when they can't prove a reading, and the rules decide, so every answer is repeatable and explainable. On the nine India scenarios, 38 of 40 documents are never sent to it. If the LLM is down, local readings are used as before and scans nobody can read go to a person."
 
 ## Backup runs for the live interview
 
@@ -56,22 +56,25 @@ Back to the dashboard: status mix, history, most common problems. "Things the ve
 - Nilgiri: a tilted scanned bank letter, read locally by Tesseract OCR. The card shows the OCR confidence that let it skip the LLM.
 - Run Brightline a second time: caught as a duplicate of the vendor just approved.
 - Fill in the form yourself with fields left blank: it lists what's missing.
+- Alpenblick Consulting (Germany): a UK VAT number on a German company's form. The format row says the number is from the United Kingdom and asks for the German VAT ID, with an example. Then send corrections.
+- Apex Office Supplies (US): the account already belongs to Summit Stationery (V-1031). Rejected; the vendor is not told why.
+- Nordwerk Software (Germany) and Kestrel Facility Services (UK): the scanned happy path and the personal account, in another country's fields (IBAN; sort code).
 
 ## Vendor path (about 90 s, optional)
 
 Show this after the staff story, in a private window so the staff session stays signed in.
 
 1. On the sign-in page click **Vendor** (the demo vendor, `vendor@example.test`), or choose "Create an account" to show sign-up. Say: "Vendors sign up themselves. They see only their own submissions."
-2. Start **Add your company** and fill in Company, then Tax. Leave a tax ID with a typo. Point at **Pip**: it warns before sending. "Pip only advises. The rules decide after sending."
+2. Start **Add your company**. The first field is **Country of registration**. Pick Germany and go to Tax: it asks for a German VAT ID, and Bank asks for an IBAN. Go back and pick India: a short notice says the German numbers were cleared, and Tax now asks for GSTIN and PAN. "The country decides the tax ID, the bank fields and the documents, and the server refuses another country's fields." Fill in Company, then Tax. Leave a tax ID with a typo. Point at **Pip**: it warns before sending. "Pip only advises. The rules decide after sending."
 3. Ask Pip a question, for example "What is a GSTIN?" The answer is short and names its help section as a source chip. Then ask "Why did my check fail?" and show the refusal: Pip never explains how checks work.
 4. Finish the form, upload the documents, and **Send**. Open the status page: "Received", then "Being checked", then an answer in plain words.
-5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (85.0% on 80 questions kept apart, just at its bar), and open the Models page as staff to show its card, and the problem spotter's **shadow** card: good scores, but a plain logistic regression still beats it on the GSTIN step, so it is not used.
+5. If a correction is asked for, send the fix from the portal. Mention that Pip's question router is a small network built in plain Python (85.6% on 90 questions kept apart, just above its bar), and open the Models page as staff to show its card, and the problem spotter's **shadow** card: good scores, but a plain logistic regression still beats it on the tax step, so it is not used.
 
 ## Outside checks, drafts and bank changes (about 90 s, optional)
 
 Start the server with `VO_VERIFIERS=fake` so the answers are the same every time.
 
-1. Open a run and show the **Outside checks** rows: "These ask free official services, GLEIF for an LEI and the IFSC directory for a bank branch, if an ID is real. A service only reports a fact. If it can't answer, the row says 'couldn't check' and a person looks. It never rejects anyone." Then open the Models page as admin and show the **Outside checks** table.
+1. Open a run and show the **Outside checks** rows: "These ask free official services if an ID is real: EU VIES for a German VAT ID, Companies House for a UK company number, the IFSC directory for an Indian bank branch and GLEIF for an LEI. Each vendor is asked only about its own country's. A service only reports a fact. If it can't answer, the row says 'couldn't check' and a person looks. It never rejects anyone." Then open the Models page as admin and show the **Outside checks** table.
 2. As the vendor, start **Add your company**, type a few fields, wait 2 seconds and reload. The form comes back. "Saved on the server, no files, deleted when you send or after 30 days."
 3. As the vendor, open **Change bank details** and send a new account with a bank letter.
 4. As a reviewer, open the request: the account shows only its last 4 characters. Tick **I called the vendor**, approve. "The old bank is still in use."
