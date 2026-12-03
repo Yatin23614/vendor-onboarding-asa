@@ -10,8 +10,9 @@
 | [0006](0006-vendor-portal-and-pet.md) | Vendor sign-up, a vendor portal, and the helper pet Pip: two small networks and BM25 help search | Accepted |
 | [0007](0007-real-data-checks-and-bank-changes.md) | Real-data checks that only report facts, drafts, two-person bank changes and expiry reminders | Accepted (outside services changed by 0009) |
 | [0008](0008-live-document-check.md) | A live document check on upload: advisory, local readers only, never stored | Accepted |
-| [0009](0009-india-only.md) | India-only vendors: other countries removed, old records still open | Accepted |
+| [0009](0009-india-only.md) | India-only vendors: other countries removed, old records still open | Superseded by 0011 |
 | [0010](0010-bank-fields.md) | Bank fields: IFSC auto-fill, bank name against the IFSC bank, account length by bank | Accepted |
+| [0011](0011-country-aware-onboarding.md) | Country-aware onboarding: India, the US, the UK and Germany from one country table | Accepted |
 
 0002 to 0004 were built on 2026-11-29, in this order: 0002 first (biggest gain, and the demo stops needing a warm cache), then 0004 (what the video shows), then 0003 (matters for production, invisible in a demo). 0005 (sign-in) came last, because a live site needs it.
 
@@ -24,3 +25,5 @@
 0009 (India-only) was built on 2026-12-02, after 0008.
 
 0010 (bank fields) was built on 2026-12-02, after 0009.
+
+0011 (country-aware onboarding) was built on 2026-12-03, after 0010. It supersedes 0009.

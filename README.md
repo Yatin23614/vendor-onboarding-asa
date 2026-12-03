@@ -6,6 +6,23 @@ A vendor sends a form and their documents. The process reads the documents, chec
 
 All companies, people, tax IDs and bank accounts are invented.
 
+## Countries
+
+A vendor first chooses the country its company is registered in: **India, the United States, the United Kingdom or Germany** (ADR-0011). The rest of the form follows that choice. One table, `backend/app/countries.py`, says what each country asks for; the form reads a copy of it (`frontend/src/countries.json`).
+
+| | India | United States | United Kingdom | Germany |
+|---|---|---|---|---|
+| Tax ID | GSTIN and PAN | EIN | UK VAT number | German VAT ID (USt-IdNr.) |
+| Bank | Account number (9 to 18 digits) and IFSC; the bank name is filled from the IFSC | Account number and ABA routing number | Account number and sort code, or an IBAN | IBAN (BIC optional) |
+| Extra company field | | | Company number (Companies House), optional | |
+| Tax document | GST registration certificate | Form W-9 or IRS EIN letter | VAT registration certificate | VAT ID confirmation letter |
+| Company document (company or LLP) | Certificate of incorporation | Articles of incorporation or organization | Certificate of incorporation | Commercial register extract (also for a partnership) |
+| Bank document | Bank letter or cancelled cheque | Bank letter or voided check | Bank letter | Bank confirmation letter (Bankbestätigung) |
+| Insurance document (logistics, facilities, or $250,000 a year or more) | Liability insurance certificate | Certificate of insurance (COI) | Public liability insurance certificate | Liability insurance certificate (Betriebshaftpflicht) |
+| Outside check | IFSC directory | | Companies House | EU VIES |
+
+Changing the country clears the tax and bank fields and any attached documents, with a short notice. The server is the judge: a field of another country (an IFSC for a German company, say) is refused with a plain message, and so is a document slot the country doesn't use. A run or draft stored with no country is read as Indian.
+
 ## Run it with Docker (any system)
 
 You need only Docker (Docker Desktop on Windows and macOS). It builds the interface, installs Python, Tesseract OCR and every model, and starts the app:
@@ -16,7 +33,7 @@ VO_DEMO_USERS=1 VO_COOKIE_SECURE=0 docker compose up --build
 
 Open http://localhost:8000. The two settings turn on demo mode (demo accounts and sample vendors) and let the sign-in cookie work over plain http. Set them explicitly, and only on your own machine: `docker-compose.yml` defaults to demo mode **off** and secure cookies **on**, the safe choice for a real site. Data is kept in a Docker volume, so it survives restarts.
 
-**After the India-only change (ADR-0009), start the demo from a fresh database and data folder.** The seeded vendor master is written only into an empty database, so an older volume still holds the old seed (V-1017 with a US bank) and the Vindhya "shared bank account" scenario is then approved instead of rejected. With Docker, `docker compose down -v` removes the old volumes; without Docker, delete the database and the uploads, registry and ela folders in `backend/var/` (keep `backend/var/evals`), or start with a new `VO_VAR_DIR`. Stored rows are never rewritten. Newly recorded LLM readings do reach an existing volume: the container adds them on every start.
+**Start the demo from a fresh database and data folder** after the country change (ADR-0011). The seeded vendor master is written only into an empty database, so an older volume misses the new seed rows (such as V-1031, the US vendor whose account the Apex Office Supplies scenario reuses) and that scenario is then approved instead of rejected. With Docker, `docker compose down -v` removes the old volumes; without Docker, delete the database and the uploads, registry and ela folders in `backend/var/` (keep `backend/var/evals`), or start with a new `VO_VAR_DIR`. Stored rows are never rewritten. Newly recorded LLM readings do reach an existing volume: the container adds them on every start.
 
 Optional LLM: create a file named `.env` next to `docker-compose.yml` containing `GEMINI_API_KEY=your-key`. Without a key, documents are still read locally (text and OCR), and anything that can't be confirmed goes to a reviewer. The image ships with the recorded LLM readings of the sample documents, so even with a free-tier key the demo makes almost no LLM calls.
 
@@ -77,7 +94,7 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 
 **How Pip works, in plain words.**
 
-- **Question router (a small neural network, live).** It reads a question, in English, Hindi in Latin letters, or a mix, and guesses which help page it is about. Off-topic chat, other companies, "why did my check fail" and tricks are filed under "other" and refused. On 80 questions kept apart from training it is right 85.0% of the time (macro-F1 0.847), just at its bar of 85%. Since ADR-0009 its data has no questions about foreign tax IDs or bank codes; 10 India tax and bank questions replaced the foreign ones in the test set.
+- **Question router (a small neural network, live).** It reads a question, in English, Hindi in Latin letters, or a mix, and guesses which help page it is about. Off-topic chat, other companies, "why did my check fail" and tricks are filed under "other" and refused. On 90 questions kept apart from training it is right 85.6% of the time (macro-F1 0.852), just above its bar of 85%. Since ADR-0011 its data has questions about each country's tax IDs and bank codes again.
 - **Problem spotter (a small neural network, shadow).** It guesses from one step of the form whether that step will need a correction. It did not clear its bar on forms from sample vendors it had never seen (its worst step scored AUC 0.403, below a simple baseline), so it is **not used**. Pip warns from simple form rules only. I kept its card, with the bad score, on the Models page instead of lowering the bar.
 - **Help search (RAG).** Pip answers only from the app's own help pages (`backend/help/*.md`), split at each `## ` heading. A search method called BM25 finds the best three passages. If none is good enough, Pip says "I don't know that one yet. Ask the procurement team." and the LLM is never called. Otherwise the LLM (Gemini) rewrites the passages as a short answer in plain text, at most 80 words, and the answer names its source. A check before the call refuses off-topic questions, and a check after it blocks banned words. Without the LLM, Pip shows the best passage and its source.
 
@@ -87,7 +104,7 @@ Both networks are plain Python with no new package. They are trained on small ma
 
 ## Outside checks, drafts and bank changes
 
-**Two outside checks (free, official).** After the documents are read, the app can ask two public services whether an ID is real: GLEIF (LEI codes) and the IFSC directory (Indian bank branches). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has one optional field for it: an LEI. **The IFSC fills the bank name** (ADR-0010): once a well-formed IFSC is typed, the form shows the bank and branch, read-only. If the code is not found or can't be checked just now, the vendor may type the bank name. A bank name on the form that names another bank than the IFSC's, or an IFSC that couldn't be checked, is a review row ("Bank name matches the IFSC code"), never a request to the vendor. An account number whose length its bank doesn't use is also a review (`ids.BANK_ACCOUNT_LENGTHS`; empty until each entry has a public source from the bank, RBI or NPCI). Admins see the latest answer of each service in the **Outside checks** table on the Models page.
+**Four outside checks (free, official).** After the documents are read, the app can ask public services whether an ID is real: EU VIES (German VAT IDs), Companies House (UK company numbers), the IFSC directory (Indian bank branches) and GLEIF (LEI codes, any country). Each vendor is asked only about the services of its own country. Companies House needs an API key: the network proxy adds it, the code reads none, and tests never call it (`VO_VERIFIERS=fake`). Each answers one of three things: **confirmed**, **not found** or **couldn't check** (the service was slow, down or refused). Only the ID is sent out, never a name, email or account number. The answer is one more row in the checks. It is **passed**, **review** or **skipped**, and it never blocks a vendor and never asks the vendor for anything. A "not found" or "couldn't check" row sends the run to a person; rules and people decide, not the service. Answers are kept for 24 hours, except "couldn't check", which is never kept. The form has one optional field for it: an LEI. **The IFSC fills the bank name** (ADR-0010): once a well-formed IFSC is typed, the form shows the bank and branch, read-only. If the code is not found or can't be checked just now, the vendor may type the bank name. A bank name on the form that names another bank than the IFSC's, or an IFSC that couldn't be checked, is a review row ("Bank name matches the IFSC code"), never a request to the vendor. An account number whose length its bank doesn't use is also a review (`ids.BANK_ACCOUNT_LENGTHS`; empty until each entry has a public source from the bank, RBI or NPCI). Admins see the latest answer of each service in the **Outside checks** table on the Models page.
 
 `VO_VERIFIERS` is `live` (call the real services), `fake` (made-up answers, for demos and tests) or `off`. If you do not set it (or leave it empty), the app chooses: `off` when `VO_LLM=off`, `fake` in demo mode (`VO_DEMO_USERS=1`), and `live` otherwise. A value you set always wins. Docker Compose leaves it empty, so a local demo (`VO_DEMO_USERS=1`) uses `fake`, and a real site (demo mode off, the Compose default) uses `live`. **The built-in samples are never sent to outside services**, in any mode: their IDs are made up, so a real service would not know them. Each outside row of a sample run is skipped with "Sample data — not checked against outside services.", and the nine sample decisions are the same with the checks off, fake or live. Real vendor submissions in `live` mode are checked; a "not found" or "couldn't check" answer sends that run to a person. Tests never call a real service; a separate group does, only if you ask: `cd backend && VO_LIVE_TESTS=1 VO_VERIFIERS=live ../.venv/bin/python -m pytest -m live -q`.
 
@@ -180,8 +197,10 @@ Outside Docker: `cd backend && ../.venv/bin/python -m scripts.send_reminders`. A
                          a reading is used only if check digits and the form back it up.
                          Otherwise the LLM reads it (text, or the image of a scan).
                          Scans are also checked as images: readable? edited after scanning?
- 4 Validate formats ─── GSTIN, PAN, IFSC, account number and LEI, with real check
-                         digits; a PAN, CIN or Udyam number in the GSTIN box is named
+ 4 Validate formats ─── the country's tax ID and bank codes (GSTIN, PAN, IFSC; EIN,
+                         routing number; UK VAT, sort code; German VAT, IBAN) and LEI,
+                         with real check digits; another country's tax ID, or a PAN,
+                         CIN or Udyam number in the GSTIN box, is named
  5 Cross-check ──────── form vs certificates vs bank letter: names, tax IDs, account numbers,
                          PAN inside the GSTIN, GST state vs address
  6 Registry and risk ── tax registry status and owner, sanctions list, duplicate vendor,
@@ -254,6 +273,16 @@ Also prepared:
 - **Nilgiri Software Solutions**: the bank letter is a tilted, grainy scan with no text. Read from the image by the LLM, or by Tesseract OCR if the LLM is off.
 - **Brightline Logistics**: the clean happy path, including the "Pvt. Ltd." vs "PRIVATE LIMITED" spelling and the insurance that logistics vendors must have.
 
+Outside India (ADR-0011):
+
+| Scenario | What looks fine | What the process catches | Result |
+|---|---|---|---|
+| **Nordwerk Software** (Germany) | A German VAT ID and an IBAN; the bank letter is a tilted, grainy scan with no text | Nothing: the LLM reads the image and the rules check every field it returns (with the LLM off, the scan goes to a reviewer) | Approved |
+| **Kestrel Facility Services** (UK) | Every document is genuine | The account to be paid belongs to "Jason Patel", a person, not the company | Pending: asks for a company account. Approved after resubmission |
+| **Alpenblick Consulting** (Germany) | A valid VAT number | It is the UK VAT number of its UK sister company, but the GmbH is registered in Germany | Pending: explains the number is from the United Kingdom and asks for the German VAT ID. Approved after resubmission |
+| **Apex Office Supplies** (US) | EIN, routing number and documents all consistent | The account already belongs to an existing vendor, Summit Stationery (V-1031) | Rejected, vendor not told why |
+| **Copperfield Print & Packaging** (UK) | Form, bank letter and registry agree | The scanned bank letter was edited so its account number matches the form | Pending: a reviewer must confirm with the bank. The vendor isn't told why |
+
 ## The learned parts
 
 Ported from my earlier project, Udyam Digital, and retrained on this project's data. One rule for all of them: **a model can flag, rank or ask a person to look; it never approves or rejects a vendor.** Each has a card in `backend/models/` (and on the Models page) saying what it may do, what it learned from and how it scored on data it never saw. A model goes live only if it clears a bar set before training; otherwise it runs in shadow.
@@ -262,12 +291,12 @@ Ported from my earlier project, Udyam Digital, and retrained on this project's d
 |---|---|---|
 | **Local reading first** (rules: check digits, form, title, scan quality) | Decides whether a local reading can be used or the LLM must read the document | 38 of 40 documents read without the LLM; same decisions as LLM-first to be re-measured (7 new documents have no recorded LLM reading yet) |
 | **Scan quality** (logistic regression on sharpness, brightness, contrast, ink, tilt, glare) | Chance a scan is unreadable. If it is, anything read from the image is set aside and the vendor is asked for a clearer copy | 100% right on held-out documents (synthetic spoilage, so an easy test) |
-| **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 90% of edits, 0% genuine scans flagged |
+| **Signs of editing** (error-level analysis) | Outlines a piece pasted into a scan after scanning; sends it to a reviewer | Caught 100% of edits, 6.7% of genuine scans flagged (60 held-out scans) |
 | **Local OCR** (Tesseract, or RapidOCR) | Reads scans when the LLM is down | Reads the tilted Nilgiri bank letter scan |
 | **Names across scripts** (transliteration + Jaro-Winkler) | "मीरा अय्यर" vs "Meera Iyer": sends possible matches to a reviewer, never passes them alone | F1 0.96 on 89 labelled pairs |
 | **Vendor risk score** (logistic regression live, LightGBM in shadow) | Chance a reviewer finds a real problem, from facts known at submission. Orders the review queue with plain reasons | AUC 0.71 on later months; its riskiest tenth has 2.6x the average problem rate |
-| **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 85.0% right and macro-F1 0.847 on 80 questions kept apart (bar: 85% and 0.80) |
-| **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.892 (bar 0.85), but it trails a plain logistic regression on the GSTIN step (0.928), so it stays in shadow |
+| **Question router for Pip** (small neural network, live) | Which help page a vendor's question is about, or "other" (refused) | 85.6% right and macro-F1 0.852 on 90 questions kept apart (bar: 85% and 0.80) |
+| **Problem spotter for Pip** (small neural network, shadow) | Chance a form step needs a correction. Not used: it missed its bar | Worst step AUC 0.867 (bar 0.85), but it trails a plain logistic regression on the tax step (0.908), so it stays in shadow |
 | **Follow-up timing** (90th percentile) | When to chase a vendor (8 days) or a review (2 days) | Learned from 959 replies and 336 reviews |
 
 Plus the pieces that keep models honest: shadow runs (the challenger scores every run, and its agreement with the live model is tracked), drift (for the risk score, PSI between live submissions and the training data; for the scan-quality model, the share of live scans unlike any page it learned from, which would have caught white paper being read as glare on day one, and the share set aside as unreadable; both shown once there are 30) and calibration (Platt scaling, so "26%" means 26%).
@@ -275,13 +304,13 @@ Plus the pieces that keep models honest: shadow runs (the challenger scores ever
 Two things testing taught me:
 
 - **The LLM invents values from unreadable images.** From the blurred cheque, Gemini returned a company name and an IBAN that aren't there (Indian accounts don't use IBANs at all). That's why the scan-quality model can veto what was read from an image.
-- **A small AUC win isn't a win.** LightGBM once scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (then a bank account abroad, which India-only input no longer has). It now goes live only if it wins in 90% of bootstrap resamples. Today it scores 0.61 vs 0.71 and wins none, so the simpler model is live and LightGBM stays in shadow.
+- **A small AUC win isn't a win.** LightGBM once scored 0.72 vs 0.69, but on about 30 problem cases, and it nearly ignored the strongest real signal (then a bank account abroad; the risk model has no country or bank-abroad input today). It now goes live only if it wins in 90% of bootstrap resamples. Today it scores 0.61 vs 0.71 and wins none, so the simpler model is live and LightGBM stays in shadow.
 
 The risk history (3,000 past onboardings) is synthetic, with a known pattern planted in it; a test checks the model finds the strongest one. The forgery check is tested on synthetic edits only, not real forgeries. In Udyam Digital, the page-wide version of this check couldn't separate edited photos from genuine ones; comparing blocks of the same page is what made it work here.
 
 ## Assumptions
 
-- Vendors are registered in India only (ADR-0009): GSTIN, PAN, an Indian bank account and IFSC. Older UK, German and US records from before that change still open; a run waiting for a reviewer can still be decided, but none can be corrected or get a bank change.
+- Vendors are registered in India, the United States, the United Kingdom or Germany (ADR-0011), each with its own tax ID, bank fields and documents. A record stored with no country is Indian. The vendor risk score has no country input, so it scores foreign vendors on the same signals as Indian ones.
 - Insurance is required for logistics and on-site (facilities) vendors, or above $250,000 a year.
 - A bank letter must be under 12 months old.
 - A company younger than 6 months with more than $100,000 a year of expected spend goes to review.

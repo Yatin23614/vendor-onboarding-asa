@@ -1,10 +1,12 @@
 # ADR-0009: India-only vendors
 
-**Status:** Accepted (built 2026-12-02)
+**Status:** Superseded by [ADR-0011](0011-country-aware-onboarding.md) on 2026-12-03 (was Accepted, built 2026-12-02)
 **Date:** 2026-12-02
 **Deciders:** Yatin (owner)
 
 Changes parts of ADR-0002 (the confirmation gate table) and ADR-0007 (which outside services are asked). Everything else in those records stands.
+
+> This record is kept for its history. Since ADR-0011 the US, the UK and Germany are onboarded again, from one country table; `app/legacy.py` is gone.
 
 ## Context
 
