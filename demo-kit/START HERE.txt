@@ -1,0 +1,105 @@
+DEMO KIT - EXISTING PROJECT EXAMPLES
+
+Open index.html in your browser. No server or internet is needed to read this kit.
+Each numbered folder contains FORM DETAILS.txt, the original submission.json and all matching PDFs.
+Where a fix is defined, CORRECTION.txt and resubmission.json describe the second attempt.
+All sample values are synthetic. This is a presenter reference, not a vendor help page.
+
+QUICK DEMO ORDER
+01: Normal company -> Accepted.
+03: Personal bank account -> On hold; send CORRECTION.txt values and replacement bank letter -> Accepted.
+05: Borrowed GSTIN -> Rejected. Show the explanation only in the staff view.
+08: Edited scan -> On hold for team review. The vendor sees no internal reason.
+15: Changed signed certificate -> On hold for team review.
+10: Normal German company -> Accepted (IBAN and German VAT fields).
+
+SIGN IN (only when VO_DEMO_USERS=1)
+Vendor: vendor@example.test / demo-password-vendor
+Reviewer: reviewer@example.test / demo-password-reviewer
+Admin: admin@example.test / demo-password-admin
+Viewer: viewer@example.test / demo-password-viewer
+These are the existing built-in demo accounts. Use a separate browser profile for vendor and staff.
+
+ENTERING A SCENARIO
+Sign in as Vendor -> Add your company -> choose its country FIRST.
+Copy Company, Tax, Bank, Contact and spend values from FORM DETAILS.txt.
+Attach the PDFs under Documents using the exact file-to-slot list; extra PDFs may be correction files.
+The kit includes optional JSON fields that might not appear in the vendor form; leave those alone.
+For intentional invalid values, press Next again after the format warning.
+For an intentional document issue, use "This is correct, send it for review" when available.
+Check and send -> Send for checking -> Track your request.
+On hold can mean a vendor correction is needed or the team is reviewing it; read the next-step text.
+Staff can also select these original examples from New submission without typing every field.
+
+REPEATABLE RESULTS
+Use a separate, fresh demo data folder, with the project's seeded records; do not erase real demo work.
+For these fixtures, VO_TODAY=2026-11-29 gives a fixed reference date used by the project tests.
+Use VO_LLM=off and VO_VERIFIERS=off for an offline demo; OCR/Tesseract must be available for scanned cases.
+The supplied Docker image includes OCR. Real outside-service lookups of synthetic IDs can change results.
+Accepted companies submitted again can be rejected as duplicates. Start with unused examples.
+Do not edit the PDFs: their exact contents are part of the edge cases, including signature coverage.
+Expected outcomes come from the project's meta.json and scenario tests, not a new promise of live results.
+
+REGENERATE FROM THE PROJECT
+From the repository root: .venv/Scripts/python.exe backend/scripts/export_demo_kit.py
+
+ALL SCENARIOS
+01. Brightline Logistics (India)
+    Accepted
+    Folder: 01_happy_india
+
+02. Nilgiri Software Solutions (India, scanned letter)
+    Accepted
+    Folder: 02_happy_india_scanned
+
+03. Konkan Facility Services (India): bank account in a person's name
+    On hold - send correction
+    Folder: 03_edge_personal_bank_account
+
+04. Yamuna Advisory (India): PAN given as the GSTIN
+    On hold - send correction
+    Folder: 04_edge_wrong_type_tax_id
+
+05. Sahyadri Components (India): someone else's GSTIN
+    Rejected
+    Folder: 05_edge_borrowed_gstin
+
+06. Vindhya Office Supplies (India): bank account of another vendor
+    Rejected
+    Folder: 06_edge_shared_bank_account
+
+07. Lotus Print Works (India, sole proprietor): invoice sent as bank proof
+    On hold - send correction
+    Folder: 07_edge_wrong_document
+
+08. Coromandel Print & Packaging (India): edited bank letter
+    On hold - team review
+    Folder: 08_edge_edited_scan
+
+09. Kaveri Fresh Foods (India): unreadable photo
+    On hold - send correction
+    Folder: 09_edge_blurry_photo
+
+10. Nordwerk Software (Germany, scanned letter)
+    Accepted
+    Folder: 10_happy_germany_scanned
+
+11. Kestrel Facility Services (UK): bank account in a person's name
+    On hold - send correction
+    Folder: 11_edge_personal_bank_account_uk
+
+12. Alpenblick Consulting (Germany): UK tax ID
+    On hold - send correction
+    Folder: 12_edge_wrong_country_tax_id
+
+13. Apex Office Supplies (US): bank account of another vendor
+    Rejected
+    Folder: 13_edge_shared_bank_account_us
+
+14. Copperfield Print & Packaging (UK): edited bank letter
+    On hold - team review
+    Folder: 14_edge_edited_scan_uk
+
+15. Tapti Precision Tools (India): signed certificate changed
+    On hold - team review
+    Folder: 15_edge_signed_certificate_changed

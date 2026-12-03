@@ -1,0 +1,55 @@
+Konkan Facility Services (India): bank account in a person's name
+=================================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - send correction
+Project expectation: pending (vendor action), then approved after resubmission
+
+Every document is genuine, but the account to be paid belongs to 'Rajesh Patil', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.
+
+1. Company
+----------
+Legal company name: Konkan Facility Services Private Limited
+Type of business: company
+Country of registration: IN
+Registration number: U74999MH2017PTC298114
+Registered address: Office 7, Ashar IT Park, Wagle Estate
+City: Thane
+State / region: Maharashtra
+Postal code: 400604
+Website: konkan-fs.example
+
+2. Tax
+------
+GSTIN: 27AABCK7319D1ZP
+PAN: AABCK7319D
+
+3. Bank
+-------
+Account holder name: Rajesh Patil
+Bank name: Western Ghats Co-operative Bank
+Account number: 20381145560931
+IFSC code: WGCB0001187
+
+4. Contact and spend
+--------------------
+Contact name: Rajesh Patil
+Contact email: rajesh@konkan-fs.example
+Contact phone: +91 98190 44821
+What you will supply: facilities
+Expected annual spend (USD): 95000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: bank_letter.pdf
+Liability insurance certificate: public_liability.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

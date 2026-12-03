@@ -1,0 +1,55 @@
+Nilgiri Software Solutions (India, scanned letter)
+==================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Accepted
+Project expectation: approved
+
+Software vendor whose bank letter is a tilted, grainy scan with no text layer. Local OCR reads it; the rules still check every field it returns. If neither OCR nor the LLM can read it, the scan goes to a reviewer instead of being guessed.
+
+1. Company
+----------
+Legal company name: Nilgiri Software Solutions Private Limited
+Trade name: Nilgiri Software
+Type of business: company
+Country of registration: IN
+Registration number: U72200KA2020PTC138451
+Registered address: 4th Floor, 12 Residency Road
+City: Bengaluru
+State / region: Karnataka
+Postal code: 560025
+Website: nilgirisoftware.example
+
+2. Tax
+------
+GSTIN: 29AAJCN6402L1Z3
+PAN: AAJCN6402L
+
+3. Bank
+-------
+Account holder name: Nilgiri Software Solutions Private Limited
+Bank name: Deccan Highland Bank
+Account number: 912020045518273
+IFSC code: DKHB0004271
+
+4. Contact and spend
+--------------------
+Contact name: Lakshmi Narayan
+Contact email: finance@nilgirisoftware.example
+Contact phone: +91 80 4110 2286
+What you will supply: software
+Expected annual spend (USD): 64000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: bank_letter_scan.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

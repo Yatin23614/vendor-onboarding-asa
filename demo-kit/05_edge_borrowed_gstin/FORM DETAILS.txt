@@ -1,0 +1,53 @@
+Sahyadri Components (India): someone else's GSTIN
+=================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Rejected
+Project expectation: rejected
+
+On the surface everything agrees: the GSTIN is valid, its check digit is right, and the certificate shows the vendor's own name. Two cross-references give it away: the PAN inside the GSTIN is not the vendor's PAN, and the tax registry says the GSTIN belongs to 'Sahyadri Castings'. The certificate has been edited.
+
+1. Company
+----------
+Legal company name: Sahyadri Components Private Limited
+Type of business: company
+Country of registration: IN
+Registration number: U28910PN2024PTC231877
+Registered address: Plot 22, MIDC Chakan Phase 2
+City: Pune
+State / region: Maharashtra
+Postal code: 410501
+
+2. Tax
+------
+GSTIN: 27AAMCS7716Q1ZE
+PAN: AAMCS2290H
+
+3. Bank
+-------
+Account holder name: Sahyadri Components Private Limited
+Bank name: Peacock Trust Bank
+Account number: 39028811450
+IFSC code: PCKT0004417
+
+4. Contact and spend
+--------------------
+Contact name: Amol Deshmukh
+Contact email: purchase@sahyadri-components.example
+Contact phone: +91 99230 44871
+What you will supply: goods
+Expected annual spend (USD): 140000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: cancelled_cheque.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

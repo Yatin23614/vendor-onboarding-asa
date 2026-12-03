@@ -1,0 +1,53 @@
+Alpenblick Consulting (Germany): UK tax ID
+==========================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - send correction
+Project expectation: pending (vendor action), then approved after resubmission
+
+Registered in Germany as a GmbH, but gave the VAT number of its UK sister company (a valid UK number, so a simple format check would pass it). The process recognises it as a UK VAT number, explains that in plain words, and notices the certificate is for 'Ltd', not 'GmbH'.
+
+1. Company
+----------
+Legal company name: Alpenblick Consulting GmbH
+Type of business: company
+Country of registration: DE
+Registration number: HRB 241187
+Registered address: Leopoldstraße 112
+City: München
+State / region: Bayern
+Postal code: 80802
+Website: alpenblick.example
+
+2. Tax
+------
+German VAT ID (USt-IdNr.): GB331840675
+
+3. Bank
+-------
+Account holder name: Alpenblick Consulting GmbH
+Bank name: Alpenglühen Bank
+IBAN: DE98 7009 9083 0015 5308 17
+BIC / SWIFT: AGLBDEMMXXX
+
+4. Contact and spend
+--------------------
+Contact name: Tobias Brandl
+Contact email: t.brandl@alpenblick.example
+Contact phone: +49 89 3304 7710
+What you will supply: professional_services
+Expected annual spend (USD): 120000
+
+5. Documents to upload
+----------------------
+VAT ID confirmation letter: vat_certificate.pdf
+Commercial register extract (Handelsregisterauszug): handelsregister.pdf
+Bank confirmation letter (Bankbestätigung): bank_letter.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

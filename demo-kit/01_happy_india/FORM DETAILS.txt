@@ -1,0 +1,56 @@
+Brightline Logistics (India)
+============================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Accepted
+Project expectation: approved
+
+Clean submission. The form says 'Pvt. Ltd.', the certificates say 'PRIVATE LIMITED': the same company, so it passes. Logistics vendors must also show liability insurance.
+
+1. Company
+----------
+Legal company name: Brightline Logistics Pvt. Ltd.
+Trade name: Brightline Logistics
+Type of business: company
+Country of registration: IN
+Registration number: U63030MH2019PTC324519
+Registered address: Unit 14, Bhiwandi Logistics Park
+City: Thane
+State / region: Maharashtra
+Postal code: 421302
+Website: brightline-logistics.example
+
+2. Tax
+------
+GSTIN: 27AAPCB4821K1ZC
+PAN: AAPCB4821K
+
+3. Bank
+-------
+Account holder name: Brightline Logistics Private Limited
+Bank name: Saffron Harbour Bank
+Account number: 50200041873365
+IFSC code: SFHB0000123
+
+4. Contact and spend
+--------------------
+Contact name: Priya Kulkarni
+Contact email: accounts@brightline-logistics.example
+Contact phone: +91 98200 11223
+What you will supply: logistics
+Expected annual spend (USD): 180000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: bank_confirmation.pdf
+Liability insurance certificate: insurance_certificate.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

@@ -1,0 +1,53 @@
+Copperfield Print & Packaging (UK): edited bank letter
+======================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - team review
+Project expectation: pending (review)
+
+Everything matches: the form, the bank letter, the registry. That is the point: the scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis spots the pasted-in number and shows the reviewer where.
+
+1. Company
+----------
+Legal company name: Copperfield Print & Packaging Ltd
+Type of business: company
+Country of registration: GB
+Company number (Companies House): 09518832
+Registered address: Unit 6, Hockley Works, Vyse Street
+City: Birmingham
+State / region: West Midlands
+Postal code: B18 6LT
+Website: copperfield-pack.example
+
+2. Tax
+------
+UK VAT number: GB447182049
+
+3. Bank
+-------
+Account holder name: Copperfield Print & Packaging Ltd
+Bank name: Severn Valley Bank plc
+Account number: 55102938
+Sort code: 99-62-26
+
+4. Contact and spend
+--------------------
+Contact name: Gareth Mills
+Contact email: accounts@copperfield-pack.example
+Contact phone: +44 121 496 0377
+What you will supply: goods
+Expected annual spend (USD): 60000
+
+5. Documents to upload
+----------------------
+VAT registration certificate: vat_certificate.pdf
+Certificate of incorporation: companies_house.pdf
+Bank letter: bank_letter_scan.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

@@ -1,0 +1,7 @@
+{
+  "order": 5,
+  "title": "Sahyadri Components (India): someone else's GSTIN",
+  "kind": "edge",
+  "expected": "rejected",
+  "description": "On the surface everything agrees: the GSTIN is valid, its check digit is right, and the certificate shows the vendor's own name. Two cross-references give it away: the PAN inside the GSTIN is not the vendor's PAN, and the tax registry says the GSTIN belongs to 'Sahyadri Castings'. The certificate has been edited."
+}

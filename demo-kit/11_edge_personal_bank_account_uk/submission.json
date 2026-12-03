@@ -1,0 +1,38 @@
+{
+  "company": {
+    "legal_name": "Kestrel Facility Services Ltd",
+    "entity_type": "company",
+    "country": "GB",
+    "registration_number": "10942271",
+    "address": {
+      "line1": "3 Ancoats Works, Pollard Street",
+      "city": "Manchester",
+      "state": "Greater Manchester",
+      "postal_code": "M4 7DS",
+      "country": "GB"
+    },
+    "website": "kestrel-fs.example"
+  },
+  "tax": {
+    "tax_id": "GB 284 9175 18"
+  },
+  "bank": {
+    "account_holder": "Jason Patel",
+    "bank_name": "Pennine Mutual Bank",
+    "account_number": "71625093",
+    "sort_code": "99-21-47"
+  },
+  "contact": {
+    "name": "Jason Patel",
+    "email": "jason@kestrel-fs.example",
+    "phone": "+44 161 496 0821"
+  },
+  "category": "facilities",
+  "annual_spend_usd": 95000,
+  "documents": {
+    "tax_certificate": "vat_certificate.pdf",
+    "incorporation_certificate": "companies_house.pdf",
+    "bank_letter": "bank_letter.pdf",
+    "insurance_certificate": "public_liability.pdf"
+  }
+}

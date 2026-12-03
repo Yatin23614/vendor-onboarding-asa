@@ -1,0 +1,53 @@
+Nordwerk Software (Germany, scanned letter)
+===========================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Accepted
+Project expectation: approved
+
+German vendor whose bank letter is a tilted, grainy scan with no text layer. The LLM reads the image; the rules still check every field it returns. If the LLM is down, the scan goes to a reviewer instead of being guessed.
+
+1. Company
+----------
+Legal company name: Nordwerk Software GmbH
+Type of business: company
+Country of registration: DE
+Registration number: HRB 168422
+Registered address: Stresemannstraße 29
+City: Hamburg
+State / region: Hamburg
+Postal code: 22769
+Website: nordwerk.example
+
+2. Tax
+------
+German VAT ID (USt-IdNr.): DE814620937
+
+3. Bank
+-------
+Account holder name: Nordwerk Software GmbH
+Bank name: Elbufer Handelsbank AG
+IBAN: DE71 2009 9071 0628 4419 07
+BIC / SWIFT: ELHBDEHHXXX
+
+4. Contact and spend
+--------------------
+Contact name: Lena Hoffmann
+Contact email: finanzen@nordwerk.example
+Contact phone: +49 40 2286 1140
+What you will supply: software
+Expected annual spend (USD): 64000
+
+5. Documents to upload
+----------------------
+VAT ID confirmation letter: ust_bestaetigung.pdf
+Commercial register extract (Handelsregisterauszug): handelsregister_auszug.pdf
+Bank confirmation letter (Bankbestätigung): bankbestaetigung_scan.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

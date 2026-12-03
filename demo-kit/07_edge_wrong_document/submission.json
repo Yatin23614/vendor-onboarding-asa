@@ -1,0 +1,36 @@
+{
+  "company": {
+    "legal_name": "Meera Iyer",
+    "trade_name": "Lotus Print Works",
+    "entity_type": "sole_proprietor",
+    "country": "IN",
+    "address": {
+      "line1": "17 Ranganathan Street, T. Nagar",
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "postal_code": "600017",
+      "country": "IN"
+    }
+  },
+  "tax": {
+    "tax_id": "33BQKPI5512M1ZQ",
+    "pan": "BQKPI5512M"
+  },
+  "bank": {
+    "account_holder": "Meera Iyer",
+    "bank_name": "Tamarind Coast Bank",
+    "account_number": "1180155003921",
+    "ifsc": "TMCB0002210"
+  },
+  "contact": {
+    "name": "Meera Iyer",
+    "email": "lotusprintworks@gmail.com",
+    "phone": "+91 94440 18822"
+  },
+  "category": "goods",
+  "annual_spend_usd": 12000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "bank_letter": "bank_proof.pdf"
+  }
+}

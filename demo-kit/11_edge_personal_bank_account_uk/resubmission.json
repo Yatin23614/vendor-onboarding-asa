@@ -1,0 +1,16 @@
+{
+  "bank": {
+    "account_holder": "Kestrel Facility Services Ltd",
+    "bank_name": "Mersey Commercial Bank plc",
+    "account_number": "83310457",
+    "sort_code": "99-47-84",
+    "iban": "GB47 MRCB 9947 8483 3104 57"
+  },
+  "contact": {
+    "name": "Jason Patel",
+    "email": "jason@kestrel-fs.example"
+  },
+  "documents": {
+    "bank_letter": "bank_letter_company.pdf"
+  }
+}

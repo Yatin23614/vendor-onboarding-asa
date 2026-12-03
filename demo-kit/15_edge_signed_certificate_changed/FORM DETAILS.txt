@@ -1,0 +1,55 @@
+Tapti Precision Tools (India): signed certificate changed
+=========================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - team review
+Project expectation: pending (review)
+
+The GST certificate carries the issuer's digital signature, and the signature itself is genuine. But the file was changed after it was signed (a line added on top), so the signature no longer covers what the page shows. A reviewer is asked to look; the vendor is only told their documents are being checked.
+
+1. Company
+----------
+Legal company name: Tapti Precision Tools Pvt. Ltd.
+Trade name: Tapti Precision Tools
+Type of business: company
+Country of registration: IN
+Registration number: U28990MH2021PTC362184
+Registered address: Plot 22, MIDC Ambad
+City: Nashik
+State / region: Maharashtra
+Postal code: 422010
+Website: tapti-tools.example
+
+2. Tax
+------
+GSTIN: 27AAMCT5518F1Z4
+PAN: AAMCT5518F
+
+3. Bank
+-------
+Account holder name: Tapti Precision Tools Private Limited
+Bank name: Saffron Harbour Bank
+Account number: 60110048217735
+IFSC code: SFHB0000417
+
+4. Contact and spend
+--------------------
+Contact name: Rohan Deshpande
+Contact email: accounts@tapti-tools.example
+Contact phone: +91 253 238 4410
+What you will supply: goods
+Expected annual spend (USD): 48000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate_signed.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: bank_letter.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

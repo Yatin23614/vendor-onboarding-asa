@@ -1,0 +1,37 @@
+{
+  "company": {
+    "legal_name": "Vindhya Office Supplies Private Limited",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U52100GJ2025PTC158274",
+    "address": {
+      "line1": "Shop 11, Sahjanand Complex, C G Road",
+      "city": "Ahmedabad",
+      "state": "Gujarat",
+      "postal_code": "380009",
+      "country": "IN"
+    }
+  },
+  "tax": {
+    "tax_id": "24AAGCV5803B1ZQ",
+    "pan": "AAGCV5803B"
+  },
+  "bank": {
+    "account_holder": "Vindhya Office Supplies Private Limited",
+    "bank_name": "Sabarmati Rural Bank",
+    "account_number": "4471902266",
+    "ifsc": "SBRM0007120"
+  },
+  "contact": {
+    "name": "Hetal Shah",
+    "email": "hetal@vindhyaoffice.example",
+    "phone": "+91 79 2640 0148"
+  },
+  "category": "goods",
+  "annual_spend_usd": 85000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_letter.pdf"
+  }
+}

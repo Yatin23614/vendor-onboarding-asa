@@ -1,0 +1,40 @@
+{
+  "company": {
+    "legal_name": "Brightline Logistics Pvt. Ltd.",
+    "trade_name": "Brightline Logistics",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U63030MH2019PTC324519",
+    "address": {
+      "line1": "Unit 14, Bhiwandi Logistics Park",
+      "city": "Thane",
+      "state": "Maharashtra",
+      "postal_code": "421302",
+      "country": "IN"
+    },
+    "website": "brightline-logistics.example"
+  },
+  "tax": {
+    "tax_id": "27AAPCB4821K1ZC",
+    "pan": "AAPCB4821K"
+  },
+  "bank": {
+    "account_holder": "Brightline Logistics Private Limited",
+    "bank_name": "Saffron Harbour Bank",
+    "account_number": "50200041873365",
+    "ifsc": "SFHB0000123"
+  },
+  "contact": {
+    "name": "Priya Kulkarni",
+    "email": "accounts@brightline-logistics.example",
+    "phone": "+91 98200 11223"
+  },
+  "category": "logistics",
+  "annual_spend_usd": 180000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_confirmation.pdf",
+    "insurance_certificate": "insurance_certificate.pdf"
+  }
+}

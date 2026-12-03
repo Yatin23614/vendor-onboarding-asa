@@ -1,0 +1,52 @@
+Lotus Print Works (India, sole proprietor): invoice sent as bank proof
+======================================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - send correction
+Project expectation: pending (vendor action), then approved after resubmission
+
+A one-person print shop. The legal name is the owner's own name, and so is the bank account, which is normal for a sole proprietor and passes. But the 'bank proof' is actually one of her invoices. The LLM spots what the document really is; the vendor is asked for a cancelled cheque.
+
+1. Company
+----------
+Legal company name: Meera Iyer
+Trade name: Lotus Print Works
+Type of business: sole_proprietor
+Country of registration: IN
+Registered address: 17 Ranganathan Street, T. Nagar
+City: Chennai
+State / region: Tamil Nadu
+Postal code: 600017
+
+2. Tax
+------
+GSTIN: 33BQKPI5512M1ZQ
+PAN: BQKPI5512M
+
+3. Bank
+-------
+Account holder name: Meera Iyer
+Bank name: Tamarind Coast Bank
+Account number: 1180155003921
+IFSC code: TMCB0002210
+
+4. Contact and spend
+--------------------
+Contact name: Meera Iyer
+Contact email: lotusprintworks@gmail.com
+Contact phone: +91 94440 18822
+What you will supply: goods
+Expected annual spend (USD): 12000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Bank letter or cancelled cheque: bank_proof.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

@@ -1,0 +1,39 @@
+{
+  "company": {
+    "legal_name": "Konkan Facility Services Private Limited",
+    "entity_type": "company",
+    "country": "IN",
+    "registration_number": "U74999MH2017PTC298114",
+    "address": {
+      "line1": "Office 7, Ashar IT Park, Wagle Estate",
+      "city": "Thane",
+      "state": "Maharashtra",
+      "postal_code": "400604",
+      "country": "IN"
+    },
+    "website": "konkan-fs.example"
+  },
+  "tax": {
+    "tax_id": "27AABCK7319D1ZP",
+    "pan": "AABCK7319D"
+  },
+  "bank": {
+    "account_holder": "Rajesh Patil",
+    "bank_name": "Western Ghats Co-operative Bank",
+    "account_number": "20381145560931",
+    "ifsc": "WGCB0001187"
+  },
+  "contact": {
+    "name": "Rajesh Patil",
+    "email": "rajesh@konkan-fs.example",
+    "phone": "+91 98190 44821"
+  },
+  "category": "facilities",
+  "annual_spend_usd": 95000,
+  "documents": {
+    "tax_certificate": "gst_certificate.pdf",
+    "incorporation_certificate": "certificate_of_incorporation.pdf",
+    "bank_letter": "bank_letter.pdf",
+    "insurance_certificate": "public_liability.pdf"
+  }
+}

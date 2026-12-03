@@ -1,0 +1,7 @@
+{
+  "order": 4,
+  "title": "Yamuna Advisory (India): PAN given as the GSTIN",
+  "kind": "edge",
+  "expected": "pending (vendor action), then approved after resubmission",
+  "description": "The vendor typed its PAN (a valid PAN, so a simple 'is it filled in' check would pass it) into the GSTIN box. The process recognises it as a PAN, explains in plain words where to find the GSTIN, and notices the certificate shows a different number."
+}

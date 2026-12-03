@@ -1,0 +1,54 @@
+Coromandel Print & Packaging (India): edited bank letter
+========================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - team review
+Project expectation: pending (review)
+
+Everything matches: the form, the bank letter, the registry. That is the point: the scanned bank letter was edited so its account number matches the fraudster's form. Error-level analysis spots the pasted-in number and shows the reviewer where.
+
+1. Company
+----------
+Legal company name: Coromandel Print & Packaging Private Limited
+Type of business: company
+Country of registration: IN
+Registration number: U22219TN2015PTC100412
+Registered address: Plot 31, SIDCO Industrial Estate, Guindy
+City: Chennai
+State / region: Tamil Nadu
+Postal code: 600032
+Website: coromandel-pack.example
+
+2. Tax
+------
+GSTIN: 33AADCC2671H1ZX
+PAN: AADCC2671H
+
+3. Bank
+-------
+Account holder name: Coromandel Print & Packaging Private Limited
+Bank name: Marina Coast Bank
+Account number: 551029384417
+IFSC code: MCBK0000652
+
+4. Contact and spend
+--------------------
+Contact name: Karthik Raman
+Contact email: accounts@coromandel-pack.example
+Contact phone: +91 44 2250 0377
+What you will supply: goods
+Expected annual spend (USD): 60000
+
+5. Documents to upload
+----------------------
+GST registration certificate: gst_certificate.pdf
+Certificate of incorporation: certificate_of_incorporation.pdf
+Bank letter or cancelled cheque: bank_letter_scan.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

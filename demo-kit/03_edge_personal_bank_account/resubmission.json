@@ -1,0 +1,15 @@
+{
+  "bank": {
+    "account_holder": "Konkan Facility Services Private Limited",
+    "bank_name": "Arabian Sea Commercial Bank",
+    "account_number": "771045009382",
+    "ifsc": "ASCB0002214"
+  },
+  "contact": {
+    "name": "Rajesh Patil",
+    "email": "rajesh@konkan-fs.example"
+  },
+  "documents": {
+    "bank_letter": "bank_letter_company.pdf"
+  }
+}

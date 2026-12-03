@@ -1,0 +1,54 @@
+Kestrel Facility Services (UK): bank account in a person's name
+===============================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: On hold - send correction
+Project expectation: pending (vendor action), then approved after resubmission
+
+Every document is genuine, but the account to be paid belongs to 'Jason Patel', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.
+
+1. Company
+----------
+Legal company name: Kestrel Facility Services Ltd
+Type of business: company
+Country of registration: GB
+Company number (Companies House): 10942271
+Registered address: 3 Ancoats Works, Pollard Street
+City: Manchester
+State / region: Greater Manchester
+Postal code: M4 7DS
+Website: kestrel-fs.example
+
+2. Tax
+------
+UK VAT number: GB 284 9175 18
+
+3. Bank
+-------
+Account holder name: Jason Patel
+Bank name: Pennine Mutual Bank
+Account number: 71625093
+Sort code: 99-21-47
+
+4. Contact and spend
+--------------------
+Contact name: Jason Patel
+Contact email: jason@kestrel-fs.example
+Contact phone: +44 161 496 0821
+What you will supply: facilities
+Expected annual spend (USD): 95000
+
+5. Documents to upload
+----------------------
+VAT registration certificate: vat_certificate.pdf
+Certificate of incorporation: companies_house.pdf
+Bank letter: bank_letter.pdf
+Public liability insurance certificate: public_liability.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

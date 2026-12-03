@@ -1,0 +1,34 @@
+Konkan Facility Services (India): bank account in a person's name
+=================================================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Accepted after correction (in a fresh demo)
+Project expectation: pending (vendor action), then approved after resubmission
+
+Every document is genuine, but the account to be paid belongs to 'Rajesh Patil', not the company. A classic invoice-redirection pattern. The vendor is asked for a company account; use 'Send vendor's corrections' to see the second attempt pass.
+
+Change only the fields below on the tracking page. Upload only the replacement PDFs listed.
+
+3. Bank
+-------
+Account holder name: Konkan Facility Services Private Limited
+Bank name: Arabian Sea Commercial Bank
+Account number: 771045009382
+IFSC code: ASCB0002214
+
+4. Contact and spend
+--------------------
+Contact name: Rajesh Patil
+Contact email: rajesh@konkan-fs.example
+
+5. Documents to upload
+----------------------
+Bank letter or cancelled cheque: bank_letter_company.pdf
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.

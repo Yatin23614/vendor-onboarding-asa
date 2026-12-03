@@ -1,0 +1,22 @@
+Yamuna Advisory (India): PAN given as the GSTIN
+===============================================
+
+SYNTHETIC DEMO DATA - presenter reference
+Tracker outcome: Accepted after correction (in a fresh demo)
+Project expectation: pending (vendor action), then approved after resubmission
+
+The vendor typed its PAN (a valid PAN, so a simple 'is it filled in' check would pass it) into the GSTIN box. The process recognises it as a PAN, explains in plain words where to find the GSTIN, and notices the certificate shows a different number.
+
+Change only the fields below on the tracking page. Upload only the replacement PDFs listed.
+
+2. Tax
+------
+GSTIN: 07AAECY4410M1Z5
+
+Use the original filenames from this folder. Do not rename, edit or print-to-PDF the files.
+Choose dropdown options matching the stored values (e.g. company = Company).
+Optional fields not shown by the portal can be left alone; the JSON also supports staff/API demos.
+On format warnings, check the sample value, then press Next again to submit the intentional edge case.
+If a file is flagged, choose "This is correct, send it for review" to continue when available.
+Expected results assume the original seeded demo records, OCR available, and a fresh submission.
+Repeated successful submissions can be rejected as duplicates. Documents are date-sensitive.
