@@ -343,7 +343,7 @@ check('made a run to look at', !!runId)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-380.png`, fullPage: true })
 
   // vendor navigation: only Your company and Account, on top and on the phone bar
-  const links = await page.locator('nav a').evaluateAll((els) => els.map((e) => e.textContent.trim()))
+  const links = await page.locator('nav a').evaluateAll((els) => els.filter((e) => !e.closest('footer')).map((e) => e.textContent.trim()))
   check('vendor nav is only Your company and Account', links.length > 0 && links.every((t) => t === 'Your company' || t === 'Account'), JSON.stringify(links))
   check('vendor has no Dashboard link', (await page.getByRole('link', { name: 'Dashboard' }).count()) === 0)
   for (const staffPath of ['/', '/new', '/models', '/users', '/runs/R-1']) {
@@ -405,7 +405,7 @@ async function clearOfPip(page, selectors, which = 'all') {
 }
 {
   const { context, page, allow } = await newPage()
-  allow(404, /^\/api\/portal\/track\/[^/]+$/)  // an unknown submission
+  allow(404, /^\/api\/portal\/(track|runs)\/[^/]+$/)  // an unknown submission
   // A quick replace can meet the server still ending the old check for a moment; the page retries (I4).
   allow(429, /^\/api\/portal\/documents\/check$/)
   await page.goto(`${BASE}/login`)
@@ -610,9 +610,14 @@ async function clearOfPip(page, selectors, which = 'all') {
   const badGstin = goodGstin.slice(0, -1) + (goodGstin.endsWith('A') ? 'B' : 'A')
   await page.getByLabel(L('PAN')).fill(happy.tax.pan)
   await taxLabel.fill(badGstin)
-  await page.waitForFunction(() => document.querySelector('.pet')?.dataset.mood === 'worried', null, { timeout: 5000 })
-  check('Pip turns worried at a wrong GSTIN check character', true)
+  // Typing a wrong GSTIN gets a calm hint that names the tax ID; Pip only turns worried once Next finds the problem.
+  await page.waitForFunction(() => /tax id|gstin/i.test(document.querySelector('.pet-bubble')?.textContent || ''), null, { timeout: 5000 })
   check('the bubble names the tax ID', /tax id|gstin/i.test(await bubble.innerText()), await bubble.innerText())
+  check('typing a wrong GSTIN does not make Pip worried yet',
+    (await page.locator('.pet').getAttribute('data-mood')) !== 'worried')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.waitForFunction(() => document.querySelector('.pet')?.dataset.mood === 'worried', null, { timeout: 5000 })
+  check('Pip turns worried after Next finds a wrong GSTIN check character', true)
   await taxLabel.fill(goodGstin)
   await page.waitForFunction(() => document.querySelector('.pet-bubble')?.textContent.includes('Looks good.'), null, { timeout: 5000 })
   check('fixing it makes Pip say Looks good.', true)
@@ -1152,7 +1157,7 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.goto(`${BASE}/login?next=%2Fportal`)
   await signIn(page, 'vendor', 'demo-password-vendor')
   await page.waitForURL(`${BASE}/portal`)
-  await page.getByRole('heading', { name: 'Your submissions' }).waitFor()
+  await page.getByRole('heading', { name: /Your next.*chapter starts here/i }).waitFor()
   check('a vendor signing in with next=/portal stays there', true)
   await context.close()
 }
