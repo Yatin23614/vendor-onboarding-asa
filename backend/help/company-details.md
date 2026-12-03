@@ -1,7 +1,7 @@
 # Your company details
 
 ## What company details do I need to fill in?
-You need your legal company name, your type of business, your registered address in India (street, city and postal code), and what you will supply. You also give a contact person and a contact email. Your tax ID and bank details have their own steps. Trade name, website, phone and state are optional.
+You need your country, your legal company name, your type of business, your registered address (street, city and postal code), and what you will supply. You also give a contact person and a contact email. Your tax ID and bank details have their own steps. Trade name, website, phone and state are optional.
 
 ## What is my legal company name?
 It is the name written on your registration or incorporation certificate, exactly as printed. Do not use a short name, a brand name or a logo name. If the name on the form is different from the name on your documents, we will ask you to fix it. Your trade name (the name customers know you by) goes in its own optional box.
@@ -15,8 +15,8 @@ This is your category. Choose one of five: software, professional services, good
 ## What is the expected yearly spend?
 It is your best guess of how much you will invoice us in one year, in US dollars. A rough number is fine. If it is $250,000 or more a year, we will ask for a liability insurance certificate. Leave it empty if you do not know.
 
-## Can a business outside India register?
-Not at the moment. We onboard Indian businesses only, with a GSTIN and an Indian bank account. There is no country to choose on the form, it is set for you.
+## Which country should I choose?
+Choose the country where your business is registered. We support India, the United States, the United Kingdom and Germany. It is the first box on the form, because the country decides which tax ID, which bank details and which documents we ask for. If you change the country, the tax and bank boxes and the attached documents are cleared, because they belong to the old country. Your registered address must be in the same country.
 
 ## What address do I write?
 Write your registered business address, the one on your registration papers. Fill in the street line, the city and the postal code. The state or region is optional, but please add it if you have one.

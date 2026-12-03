@@ -337,10 +337,10 @@ def train_pet_spotter():
                 "correction, so Pip can say so before the vendor sends. It is not shown to vendors as a number.",
         allowed_to="Make Pip say a step often needs a second look, only when the form rules have nothing to say about "
                    "that step. Never approves, rejects or decides, and never says why.",
-        trained_on=f"{len(train_forms)} made-up forms, each one of 6 sample vendors changed at random (a field dropped, "
-                   f"two digits swapped, a wrong check digit, a PAN typed as the GSTIN, an IFSC or account-number slip, a new "
-                   f"account holder, a free "
-                   f"email, a document left out, ...), tested on {len(test_forms)} forms built from 3 other sample "
+        trained_on=f"{len(train_forms)} made-up forms, each one of {len(pet_data.TRAIN_BASES)} sample vendors changed at random (a field dropped, "
+                   f"two digits swapped, a wrong check digit, a PAN typed as the GSTIN, an IFSC, IBAN, routing or account-number slip, "
+                   f"another country's IBAN, a new account holder, a free "
+                   f"email, a document left out, ...), tested on {len(test_forms)} forms built from {len(pet_data.HELD_OUT_BASES)} other sample "
                    f"vendors it never saw ({', '.join(pet_data.HELD_OUT_BASES)}); trained on {', '.join(pet_data.TRAIN_BASES)}. "
                    f"Inputs are raw signals, never a rule's answer. The label is whether the form rules, run on the form "
                    f"alone, find a problem with the step. How many forms have a problem is set by the weights in "

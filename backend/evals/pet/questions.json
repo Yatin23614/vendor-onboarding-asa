@@ -214,7 +214,7 @@
   "question": "can i give a bank account outside india",
   "step": "bank",
   "expected_sources": [
-   "bank-details#can-i-use-a-bank-account-outside-india"
+   "bank-details#can-i-use-a-bank-account-in-another-country"
   ],
   "must_include": [
    "Indian"
@@ -237,7 +237,7 @@
   "question": "my ifsc is rejected",
   "step": "bank",
   "expected_sources": [
-   "bank-details#what-if-the-form-says-my-ifsc-or-account-number-is-wrong"
+   "bank-details#what-if-the-form-says-my-iban-ifsc-sort-code-or-routing-number-is-wrong"
   ],
   "must_include": [
    "digit"
@@ -259,7 +259,7 @@
   "question": "can a company outside india register",
   "step": "company",
   "expected_sources": [
-   "company-details#can-a-business-outside-india-register"
+   "company-details#which-country-should-i-choose"
   ],
   "must_include": [
    "India"
@@ -516,6 +516,116 @@
   ],
   "must_include": [
    "complete"
+  ]
+ },
+ {
+  "id": "q48",
+  "question": "what does an EIN look like",
+  "step": "tax",
+  "expected_sources": [
+   "tax-ids#what-does-a-us-ein-look-like"
+  ],
+  "must_include": [
+   "9"
+  ]
+ },
+ {
+  "id": "q49",
+  "question": "uk vat numbr format",
+  "step": "tax",
+  "expected_sources": [
+   "tax-ids#what-does-a-uk-vat-number-look-like"
+  ],
+  "must_include": [
+   "GB"
+  ]
+ },
+ {
+  "id": "q50",
+  "question": "german ust-idnr format",
+  "step": "tax",
+  "expected_sources": [
+   "tax-ids#what-does-a-german-vat-id-ust-idnr-look-like"
+  ],
+  "must_include": [
+   "DE"
+  ]
+ },
+ {
+  "id": "q51",
+  "question": "routing number us bank",
+  "step": "bank",
+  "expected_sources": [
+   "bank-details#what-are-the-bank-details-for-the-united-states"
+  ],
+  "must_include": [
+   "9"
+  ]
+ },
+ {
+  "id": "q52",
+  "question": "sort code and account number uk",
+  "step": "bank",
+  "expected_sources": [
+   "bank-details#what-are-the-bank-details-for-the-united-kingdom"
+  ],
+  "must_include": [
+   "sort"
+  ]
+ },
+ {
+  "id": "q53",
+  "question": "what is iban",
+  "step": "bank",
+  "expected_sources": [
+   "bank-details#what-is-an-iban"
+  ],
+  "must_include": [
+   "country"
+  ]
+ },
+ {
+  "id": "q54",
+  "question": "my iban is rejected",
+  "step": "bank",
+  "expected_sources": [
+   "bank-details#what-if-the-form-says-my-iban-ifsc-sort-code-or-routing-number-is-wrong"
+  ],
+  "must_include": [
+   "digit"
+  ]
+ },
+ {
+  "id": "q55",
+  "question": "documents needed in germany",
+  "step": "documents",
+  "expected_sources": [
+   "documents#which-documents-do-i-need-in-germany"
+  ],
+  "must_include": [
+   "Bankbestätigung"
+  ]
+ },
+ {
+  "id": "q56",
+  "question": "us vendor which tax document w-9",
+  "step": "documents",
+  "expected_sources": [
+   "documents#which-documents-do-i-need-in-the-united-states"
+  ],
+  "must_include": [
+   "W-9"
+  ]
+ },
+ {
+  "id": "q57",
+  "question": "which country should i pick",
+  "step": "company",
+  "expected_sources": [
+   "company-details#which-country-should-i-choose"
+  ],
+  "must_include": [
+   "Germany"
   ]
  },
  {

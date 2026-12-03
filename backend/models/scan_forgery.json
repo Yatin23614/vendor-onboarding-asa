@@ -5,19 +5,19 @@
  "status": "live",
  "purpose": "Spots a piece pasted into a scanned document after it was scanned (e.g. a changed account number).",
  "allowed_to": "Ask a reviewer to look, with the suspicious area outlined. Never passes or fails a vendor.",
- "trained_on": "18 sample documents, each scanned genuinely and edited by pasting over a row; tested on 10 other documents. Synthetic edits only: not yet tested on real forgeries.",
+ "trained_on": "29 sample documents, each scanned genuinely and edited by pasting over a row; tested on 15 other documents. Synthetic edits only: not yet tested on real forgeries.",
  "metrics": {
-  "held_out_caught": 0.9,
-  "held_out_false_flags": 0.0,
-  "train_f1": 0.986,
-  "held_out_rows": 40,
+  "held_out_caught": 1.0,
+  "held_out_false_flags": 0.067,
+  "train_f1": 0.983,
+  "held_out_rows": 60,
   "sample_scans": {
    "02_happy_india_scanned/bank_letter_scan.pdf": 1.106,
    "08_edge_edited_scan/bank_letter_scan.pdf": 2.201
   }
  },
  "params": {
-  "threshold": 1.35
+  "threshold": 1.3
  },
- "trained_at": "2026-12-02"
+ "trained_at": "2026-12-03"
 }

@@ -163,14 +163,16 @@ def test_features_use_no_rule_or_validator(monkeypatch):
 
 def test_train_and_test_bases_are_disjoint_and_cover_the_samples():
     train, held = set(pet_data.TRAIN_BASES), set(pet_data.HELD_OUT_BASES)
-    assert not train & held and len(train) == 6 and len(held) == 3
+    assert not train & held and len(train) == 10 and len(held) == 4
     assert train | held == {p.parent.name for p in SAMPLES.glob("*/submission.json")}
     countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in train | held}
-    assert countries == {"IN"}
+    assert countries == {"IN", "US", "GB", "DE"}
+    held_countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in held}
+    assert held_countries - {"IN"}, "the held-out forms include a vendor outside India"
     # rows of each split come only from their own bases
     for bases in (pet_data.TRAIN_BASES, pet_data.HELD_OUT_BASES):
         legal = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in bases}
-        assert len(legal) == 3 or len(legal) == 6
+        assert len(legal) == len(bases)
     held_names = {pet_data.base_forms((b,))[0]["company"]["legal_name"] for b in held}
     assert all("Nilgiri" not in n and "Brightline" not in n for n in held_names)
 
