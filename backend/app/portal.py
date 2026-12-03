@@ -2,7 +2,7 @@
 
 A vendor sees a run only if they made it through this portal (runs.owner_user_id). Any other run id,
 including a staff run, answers 404 "Not found", never 403, so ids can't be probed. Answers hold five plain
-status words and the emails already sent to the vendor: no checks, scores, stages or reasons."""
+status words and the emails already sent to the vendor: safe progress labels, never raw checks, scores, stages or reasons."""
 
 import asyncio
 import shutil
@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, countries, db, decide, doccheck, drafts, ids, intake, reminders, site, verify
+from app import auth, bank_changes, countries, db, decide, doccheck, drafts, ids, intake, reminders, site, tracking, verify
 from app.schema import DOC_LABELS
 
 router = APIRouter(prefix="/api/portal")
@@ -207,7 +207,7 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
     return {"id": row["id"], "vendor_name": row["vendor_name"], "created_at": row["created_at"],
             "status_word": word, "status_line": status_line(dict(row)), "asks": needed,
             "asked_fields": about["fields"], "asked_documents": about["documents"], "country": country,
-            "review_requested_documents": asked_review,
+            "review_requested_documents": asked_review, "tracking": tracking.progress(dict(row)),
             "messages": [dict(m) for m in messages]}
 
 

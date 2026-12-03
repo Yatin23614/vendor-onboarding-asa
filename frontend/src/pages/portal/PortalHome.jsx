@@ -87,11 +87,12 @@ export default function PortalHome() {
           {runs.map((r) => (
             <li key={r.id} className={`sub-row panel${r.needs_you ? ' needs-you' : ''}`}>
               <div className="sub-main">
-                <Link className="vendor-name" to={`/portal/runs/${r.id}`}>{r.vendor_name}</Link>
+                <Link className="vendor-name" to={`/portal/track/${r.id}`}>{r.vendor_name}</Link>
                 <span className="sub">Sent {dateOf(r.created_at)}</span>
               </div>
               <PortalChip word={r.status_word} />
-              {r.needs_you && <Link className="button primary" to={`/portal/runs/${r.id}`}>Send the correction</Link>}
+              {!r.needs_you && <Link className="button" to={`/portal/track/${r.id}`}>Track your request</Link>}
+              {r.needs_you && <Link className="button primary" to={`/portal/track/${r.id}`}>Send the correction</Link>}
               {r.status_word === 'Not approved' && (
                 <p className="sub-next small">
                   Questions? {contact

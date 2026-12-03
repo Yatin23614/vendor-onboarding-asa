@@ -1,4 +1,4 @@
-// Where to go after signing in. Only a path on this site is allowed, never another address.
+// Validate a same-site path. Sign-in uses the fixed dashboard destinations below.
 // Control characters are refused too: browsers drop tabs and newlines, so "/\t/evil" would become "//evil".
 export function safeNext(next) {
   if (typeof next !== 'string') return '/'
@@ -7,10 +7,8 @@ export function safeNext(next) {
   return next
 }
 
-// Where a person goes after signing in or signing up. A vendor only has the portal, so a staff path
-// (or none) becomes /portal; staff keep the path they asked for.
-export function landing(user, next) {
-  const path = safeNext(next)
-  if (user?.role !== 'vendor') return path
-  return path === '/portal' || path.startsWith('/portal/') || path.startsWith('/portal?') || path === '/account' ? path : '/portal'
+// A new sign-in starts at the role's dashboard, regardless of a saved/deep-linked path.
+// Existing account guards still enforce mandatory password changes.
+export function landing(user) {
+  return user?.role === 'vendor' ? '/portal' : '/'
 }

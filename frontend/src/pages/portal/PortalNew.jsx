@@ -242,7 +242,7 @@ export default function PortalNew() {
       // every file again and never trusts what the page says about it).
       const { run_id } = await api.portalSubmit(buildBody({ ...toSubmission(form), document_reviews: documentReviews() }, (d) => files[d]))
       sent.current = true
-      navigate(`/portal/runs/${run_id}`)
+      navigate(`/portal/track/${run_id}`)
     } catch (e) {
       setSendError(e.message)
       setSending(false)

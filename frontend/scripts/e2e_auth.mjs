@@ -88,7 +88,7 @@ let runId
 }
 check('made a run to look at', !!runId)
 
-// signed out -> login with next, then back
+// Signed out -> login, then the dashboard. A run remains accessible by normal navigation.
 {
   const { context, page, allow } = await newPage()
   await page.goto(`${BASE}/runs/${runId}`)
@@ -96,8 +96,9 @@ check('made a run to look at', !!runId)
   check('signed out lands on login with next',
     new URL(page.url()).searchParams.get('next') === `/runs/${runId}`, page.url())
   await signIn(page, 'viewer')
-  await page.waitForURL(`${BASE}/runs/${runId}`)
-  check('viewer returns to the run', page.url() === `${BASE}/runs/${runId}`)
+  await page.waitForURL(`${BASE}/`)
+  check('viewer starts on the dashboard instead of the remembered run', page.url() === `${BASE}/`)
+  await page.goto(`${BASE}/runs/${runId}`)
 
   // the outside checks: a sample run is never sent out, so the sample's IFSC gives a skipped external:ifsc row
   let detail
@@ -337,7 +338,7 @@ check('made a run to look at', !!runId)
     /12 characters/.test(await page.locator('[aria-live]').first().innerText()))
   await fill('a-long-enough-password')
   await page.waitForURL(`${BASE}/portal`)
-  await page.getByRole('heading', { name: 'Your submissions' }).waitFor()
+  await page.getByRole('heading', { name: /Your next.*chapter starts here/i }).waitFor()
   check('sign-up lands on /portal', true)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portal-380.png`, fullPage: true })
 
@@ -404,7 +405,7 @@ async function clearOfPip(page, selectors, which = 'all') {
 }
 {
   const { context, page, allow } = await newPage()
-  allow(404, /^\/api\/portal\/runs\/[^/]+$/)  // an unknown submission
+  allow(404, /^\/api\/portal\/track\/[^/]+$/)  // an unknown submission
   // A quick replace can meet the server still ending the old check for a moment; the page retries (I4).
   allow(429, /^\/api\/portal\/documents\/check$/)
   await page.goto(`${BASE}/login`)
@@ -843,11 +844,11 @@ async function clearOfPip(page, selectors, which = 'all') {
   check('Stay keeps the form', (await progress()) === 'Step 6 of 6: Check and send')
 
   await page.getByRole('button', { name: 'Send for checking' }).click()
-  await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+  await page.waitForURL(/\/portal\/track\/[^/]+$/)
   const happyUrl = page.url()
   check('Send goes to the status page', true)
   await page.locator('.chip').first().waitFor()
-  await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
+  await page.locator('.status-panel .chip', { hasText: 'Accepted' }).waitFor({ timeout: 60000 })
   check('the happy submission ends as Approved', true)
   check('the status page shows a plain line', (await page.getByText(/You are approved/).count()) === 1, String(await page.getByText(/You are approved/).count()))
   check('the status page shows the messages', (await page.getByRole('heading', { name: 'Messages' }).count()) === 1)
@@ -1017,9 +1018,9 @@ async function clearOfPip(page, selectors, which = 'all') {
   await attach('03_edge_personal_bank_account', edge.documents)
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Send for checking' }).click()
-  await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+  await page.waitForURL(/\/portal\/track\/[^/]+$/)
   const edgeUrl = page.url()
-  await page.locator('.chip', { hasText: 'We need something from you' }).waitFor({ timeout: 60000 })
+  await page.locator('.status-panel .chip', { hasText: 'On hold' }).waitFor({ timeout: 60000 })
   check('a problem submission ends as We need something from you', true)
   await page.getByRole('heading', { name: 'Send the correction' }).waitFor()
   check('the correction form shows', true)
@@ -1072,9 +1073,9 @@ async function clearOfPip(page, selectors, which = 'all') {
   await page.getByLabel(L('IFSC code')).fill(fix.bank.ifsc)
   await page.getByLabel(L(DOC_NAMES.bank_letter)).setInputFiles(path.join(SAMPLES, '03_edge_personal_bank_account', fix.documents.bank_letter))
   await page.getByRole('button', { name: 'Send the correction' }).click()
-  await page.waitForFunction((old) => location.href !== old && /\/portal\/runs\//.test(location.href), edgeUrl)
+  await page.waitForFunction((old) => location.href !== old && /\/portal\/track\//.test(location.href), edgeUrl)
   check('sending the correction opens the new submission', true)
-  await page.locator('.chip', { hasText: 'Approved' }).waitFor({ timeout: 60000 })
+  await page.locator('.status-panel .chip', { hasText: 'Accepted' }).waitFor({ timeout: 60000 })
   check('the corrected submission ends as Approved', true)
 
   // ---- send for review, end to end: the vendor's request reaches staff as a review row with the note
@@ -1104,9 +1105,9 @@ async function clearOfPip(page, selectors, which = 'all') {
     check('the send carries review_requested and the note, and no check result',
       JSON.stringify(body.document_reviews) === JSON.stringify({ bank_letter: { review_requested: true, note: 'Our bank sent this as proof.' } })
       && !/needs_attention|could_not_read|"status"/.test(JSON.stringify(body)), JSON.stringify(body.document_reviews))
-    await page.waitForURL(/\/portal\/runs\/[^/]+$/)
+    await page.waitForURL(/\/portal\/track\/[^/]+$/)
     const runId = page.url().split('/').pop()
-    await page.locator('.chip', { hasText: 'We need something from you' }).waitFor({ timeout: 60000 })
+    await page.locator('.status-panel .chip', { hasText: 'On hold' }).waitFor({ timeout: 60000 })
     check('the server still checks the file itself (the invoice is asked for again)', true)
     check('the vendor never sees the review row or the note on the status page', !(await page.locator('main').innerText()).includes('Our bank sent this'))
     const staff = await browser.newContext()

@@ -144,6 +144,7 @@ export default function App() {
           <Route path="/portal" element={<RequireVendor><PortalHome /></RequireVendor>} />
           <Route path="/portal/new" element={<RequireVendor><PortalNew /></RequireVendor>} />
           <Route path="/portal/bank-change" element={<RequireVendor><BankChange /></RequireVendor>} />
+          <Route path="/portal/track/:id" element={<RequireVendor><PortalRun /></RequireVendor>} />
           <Route path="/portal/runs/:id" element={<RequireVendor><PortalRun /></RequireVendor>} />
           <Route path="/" element={<Guarded min="viewer"><Dashboard /></Guarded>} />
           <Route path="/new" element={<Guarded min="reviewer"><NewRun /></Guarded>} />

@@ -57,6 +57,8 @@ The two `-e` settings turn on the demo accounts over plain http, as in the Compo
 
 ## Signing in
 
+Successful sign-in always opens the role's dashboard: staff go to `/`, vendors to `/portal`. Previous pages and `next` links do not change that destination. Required password changes still take priority through the existing account guard.
+
 Procurement staff sign in with one of three roles, and each role can do everything the one before it can. Vendors are a fourth, separate kind of account (see "Vendors and Pip" below):
 
 - **Viewer:** reads everything (dashboard, runs, documents, models). Changes nothing. Bank account numbers show only their last 4 digits, and bank letters and the editing (ELA) map are for reviewers: the map is a crop of the scan, which on a bank letter is the account number, so it is reviewer-only for every document.
@@ -87,6 +89,8 @@ That admin then adds everyone else on the Users page. Passwords need at least 12
 - **`VO_PUBLIC_URL` and `VO_PROCUREMENT_CONTACT`.** The site's own address (default `http://localhost:8000`), used for the correction link in vendor messages, and the procurement team's email address (default `procurement@example.test`), shown to vendors on their status page, in Pip's "ask the procurement team" answers and in a "not approved" message.
 
 ## Vendors and Pip
+
+After sending company registration or a correction, vendors open **Track your request** (`/portal/track/:id`). It shows Accepted, Rejected, On hold, or In progress, with document and registration progress. Existing `/portal/runs/:id` links still work. Progress uses fixed public labels from completed checks; reasons, evidence and scores stay private. Vendors can only access their own requests.
 
 **Vendors sign up themselves.** On the sign-in page a vendor chooses "Create an account" (name, company name, email, password of at least 12 characters). They then get the vendor portal: a step-by-step form (Company, Tax, Bank, Contact and spend, Documents, Check and send), a list of their submissions, and a status page for each. Their status words are: Received, Being checked, We need something from you, Approved, Not approved. A vendor never sees internal checks, scores or reasons, and another vendor's submission answers "not found". Each vendor can have 3 submissions in progress and 10 a day. Sign-up is on by default; set `VO_VENDOR_SIGNUP=0` to close it. It is limited to 5 new accounts and 30 tries per IP address per hour, so typos alone don't block a shared office network; the refusal says roughly when to try again. A duplicate email gets "An account with this email already exists. Sign in instead.", which tells a stranger that the email is registered. I accepted that on purpose (ADR-0006). In demo mode there is a demo vendor: `vendor@example.test` / `demo-password-vendor`.
 
@@ -400,3 +404,4 @@ deploy/               Postgres role for the app (audit is insert-only)
 Dockerfile            one image: interface, API, Tesseract, models
 docker-compose.yml    the app alone (SQLite), or with Postgres + S3 (--profile full)
 ```
+

@@ -33,7 +33,7 @@ export default function Signup() {
     try {
       const { again, ...fields } = f
       const created = await signUp(fields)
-      navigate(landing(created, '/portal'), { replace: true })
+      navigate(landing(created), { replace: true })
     } catch (e) {
       fail(e.message)
       sending.current = false

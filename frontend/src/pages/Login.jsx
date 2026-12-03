@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 import useTitle from '../useTitle.js'
@@ -16,15 +16,13 @@ const DEMO = [
 export default function Login() {
   useTitle('Sign in')
   const { user, demo, signup, loading, signIn } = useAuth()
-  const [params] = useSearchParams()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const asked = params.get('next')
 
-  if (!loading && user) return <Navigate to={landing(user, asked)} replace />
+  if (!loading && user) return <Navigate to={landing(user)} replace />
 
   async function submit(event) {
     event.preventDefault()
@@ -32,7 +30,7 @@ export default function Login() {
     setError(null)
     try {
       const who = await signIn(email, password)
-      navigate(landing(who, asked), { replace: true })
+      navigate(landing(who), { replace: true })
     } catch (e) {
       setError(e.message)
       setBusy(false)

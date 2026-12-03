@@ -8,7 +8,7 @@ import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { withdrawals } from './docCheck.js'
 import { buildPatch, correctionDocLabel, correctionHint, fieldsFor, slot, slotOfPath } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
-import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
+import { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
 import useContact, { ContactLine } from '../../components/contact.jsx'
 import useFiles from './useFiles.js'
@@ -16,6 +16,7 @@ import useTitle from '../../useTitle.js'
 
 const POLL_MS = 5000
 const RUN_INTRO = 'This page updates by itself. Ask me what a status means or what happens next.'
+const awaitingOutcome = (word) => isWorking(word) || word === 'We need something from you'
 
 export default function PortalRun() {
   const { id } = useParams()
@@ -24,11 +25,11 @@ export default function PortalRun() {
   const navigate = useNavigate()
   const contact = useContact()
   const word = run?.status_word
-  useTitle(run ? `${run.vendor_name}: ${run.status_word}` : 'Your submission')
+  useTitle('Track your request')
 
   // A correction replaced this submission (a link in an older message): go on to the newest one.
   const show = (r) => {
-    if (r && typeof r.moved_to === 'string') { navigate(`/portal/runs/${encodeURIComponent(r.moved_to)}`, { replace: true }); return false }
+    if (r && typeof r.moved_to === 'string') { navigate(`/portal/track/${encodeURIComponent(r.moved_to)}`, { replace: true }); return false }
     setRun(r)
     return true
   }
@@ -43,7 +44,7 @@ export default function PortalRun() {
 
   // While we are working on it, look again every 5 seconds. Stop when the tab is hidden or the status is final.
   useEffect(() => {
-    if (!isWorking(word)) return undefined
+    if (!awaitingOutcome(word)) return undefined
     let alive = true
     let timer = null
     const stop = () => { clearTimeout(timer); timer = null }
@@ -54,7 +55,7 @@ export default function PortalRun() {
         try {
           const next = await api.portalRun(id)
           if (!alive || !show(next)) return
-          if (!isWorking(next.status_word)) return
+          if (!awaitingOutcome(next.status_word)) return
         } catch { /* try again on the next tick */ }
         if (alive) schedule(POLL_MS)
       }, delay)
@@ -85,11 +86,15 @@ export default function PortalRun() {
   return (
     <div className="page narrow has-pet">
       <Link className="back" to="/portal">Your submissions</Link>
-      <h1>{run.vendor_name}</h1>
+      <p className="eyebrow">Company registration</p>
+      <h1>Track your request</h1>
+      <p className="lede">{run.vendor_name}</p>
+      <p className="muted tracking-reference">Reference: {run.id}</p>
       <p className="muted">Sent {dateOf(run.created_at)}</p>
       <section className="panel status-panel" aria-labelledby="status-title">
         <h2 id="status-title" className="sr-only">Status</h2>
-        <PortalChip word={run.status_word} />
+        <span className={`chip chip-${run.tracking?.outcome === 'Accepted' ? 'approved' : run.tracking?.outcome === 'Rejected' ? 'rejected' : 'running'}`}>{run.tracking?.outcome || run.status_word}</span>
+        <p className="small muted">Updates automatically while your request is being checked.</p>
         {/* Only this sentence is a live region: it changes when the status does. */}
         <p role="status">{run.status_line || statusLine(run)}</p>
         {needsYou && asks.length > 0 && (
@@ -101,6 +106,14 @@ export default function PortalRun() {
         {run.status_word !== 'Not approved' && <ContactLine email={contact} />}
       </section>
 
+      {run.tracking && <section className="tracking-section" aria-labelledby="progress-title">
+        <h2 id="progress-title" className="group-title">Registration progress</h2>
+        <ProgressList items={run.tracking.steps} />
+        <h2 className="group-title">Document verification</h2>
+        <p className="muted">Each document is checked separately. Cleared items have completed their checks; the overall outcome appears above.</p>
+        <ProgressList items={run.tracking.documents} />
+        {!run.tracking.documents.length && <p className="muted">No documents were required for this request.</p>}
+      </section>}
       <h2 className="group-title">Messages</h2>
       {run.messages.length === 0 && <p className="muted">No messages yet.</p>}
       <div className="messages">
@@ -118,6 +131,12 @@ export default function PortalRun() {
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
   )
+}
+
+function ProgressList({ items }) {
+  return <ul className="tracking-list">{items.map((item) => <li key={item.key || item.label} className="panel tracking-row">
+    <span>{item.label}</span><span className={`chip chip-${item.status === 'Cleared' ? 'approved' : ['Missing', 'Needs correction'].includes(item.status) ? 'vendor' : 'running'}`}>{item.status}</span>
+  </li>)}</ul>
 }
 
 const ASKED_LINE = 'We asked about this.'
@@ -189,7 +208,7 @@ function Correction({ id, country, askedFields, askedDocuments, reviewRequested 
     setError(null)
     try {
       const { run_id } = await api.portalResubmit(id, body)
-      navigate(`/portal/runs/${run_id}`)
+      navigate(`/portal/track/${run_id}`)
     } catch (e) {
       fail(e.message)
       setSending(false)

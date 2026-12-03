@@ -236,3 +236,9 @@ tbody td { padding-top: 20px; padding-bottom: 20px; }
   .logo-image { filter: none; forced-color-adjust: none; background: #050212; padding: 4px; }
   .policy-card, .policy-article, .policy-demo { border: 1px solid CanvasText; }
 }
+.tracking-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.tracking-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px; }
+.tracking-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.tracking-row .chip { flex-shrink: 0; }
+.tracking-reference { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .tracking-row { align-items: flex-start; flex-direction: column; gap: 10px; } }
