@@ -6,6 +6,7 @@
 //   node frontend/scripts/screenshots.cjs [out-dir]
 const fs = require('fs');
 const { chromium } = require('playwright');
+const COUNTRY_TABLE = JSON.parse(fs.readFileSync(require('path').join(__dirname, '../src/countries.json'), 'utf8'));
 const OUT = process.argv[2] || 'frontend/screenshots';
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
@@ -90,7 +91,9 @@ fs.mkdirSync(OUT, { recursive: true });
   await waitWord(fixRun, 'We need something from you');
   const happy = JSON.parse(fs.readFileSync(`${SAMPLES}/01_happy_india/submission.json`, 'utf8'));
   const toReview = async (p) => {
-    const f = (label, v) => p.getByLabel(label, { exact: true }).fill(String(v));
+    // A required field's label ends in a star: match the name with or without it.
+    const f = (label, v) => p.getByLabel(new RegExp(`^${label}( \\*)?$`)).fill(String(v));
+    await p.getByLabel('Country of registration').selectOption(happy.company.country);  // first and required (ADR-0011)
     await f('Legal company name', happy.company.legal_name); await f('Registered address', happy.company.address.line1);
     await f('City', happy.company.address.city); await f('Postal code', happy.company.address.postal_code);
     await p.getByRole('button', { name: 'Next' }).click();
@@ -102,9 +105,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await f('Contact person', happy.contact.name); await f('Contact email', happy.contact.email);
     await p.getByLabel('What will you supply?').selectOption('logistics');
     await p.getByRole('button', { name: 'Next' }).click();
-    for (const [t, label] of [['tax_certificate', 'Tax registration certificate'], ['incorporation_certificate', 'Certificate of incorporation'],
-      ['bank_letter', 'Bank letter or cancelled cheque'], ['insurance_certificate', 'Liability insurance certificate']]) {
-      await p.getByLabel(label, { exact: true }).setInputFiles(`${SAMPLES}/01_happy_india/${happy.documents[t]}`);
+    // The document boxes carry the country's own names (frontend/src/countries.json).
+    for (const d of COUNTRY_TABLE[happy.company.country].documents) {
+      await p.getByLabel(new RegExp(`^${d.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*)?$`)).setInputFiles(`${SAMPLES}/01_happy_india/${happy.documents[d.key]}`);
     }
     await p.getByRole('button', { name: 'Next' }).click();
   };

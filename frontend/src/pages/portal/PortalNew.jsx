@@ -278,9 +278,6 @@ export default function PortalNew() {
             {step === 'company' && (
               <>
                 <CountrySelect country={country} onCountry={pickCountry} error={errors.country} />
-                <p className="field-hint wide-row" id="country-why">
-                  Where your company is registered. The tax ID, bank details and documents we ask for depend on it.
-                </p>
                 <CompanyFields country={country}
                   bind={(k) => ({ ...bind(k), required: isRequired(k, country),
                     ...(k === 'legal_name' && prefill && form.legal_name === prefill
