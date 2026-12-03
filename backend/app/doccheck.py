@@ -34,7 +34,7 @@ import signal
 import time
 from pathlib import Path
 
-from app import checks, confirm, extract, scan
+from app import checks, confirm, countries, extract, scan
 from app.schema import DOC_LABELS
 
 log = logging.getLogger(__name__)
@@ -95,19 +95,26 @@ def _valid_detail(detail) -> bool:
     return isinstance(missing, list) and all(m in FIELD_WORDS for m in missing)
 
 
-def _text(code: str, detail: dict | None) -> str:
-    """The sentence for one reason, filled only from the fixed lists. Without detail it is the plain sentence."""
+def _field_words(key: str, country: str) -> str:
+    if key == "tax_id":
+        return f"the tax ID ({countries.tax_label(country)})"
+    return FIELD_WORDS[key]
+
+
+def _text(code: str, detail: dict | None, country: str = countries.DEFAULT) -> str:
+    """The sentence for one reason, filled only from the fixed lists (the document names are the vendor's
+    country's, from app/countries.py). Without detail it is the plain sentence."""
     detail = detail or {}
-    chosen = DOC_LABELS.get(detail.get("chosen") or "")
-    found = DOC_LABELS.get(detail.get("found") or "")
+    chosen = countries.doc_label(country, detail["chosen"]) if detail.get("chosen") in DOC_LABELS else None
+    found = countries.doc_label(country, detail["found"]) if detail.get("found") in DOC_LABELS else None
     if code == "wrong_type" and chosen:
         if found and found != chosen:
-            return (f"This looks like a {found.lower()}, but you attached it as the {chosen.lower()}. "
-                    f"Please attach the {chosen.lower()} here.")
-        return (f"We couldn't tell that this is a {chosen.lower()}. Please check it is the right file: it should "
-                f"be the {chosen.lower()} itself.")
+            return (f"This looks like {checks._a(found)}, but you attached it as the {checks._lower(chosen)}. "
+                    f"Please attach the {checks._lower(chosen)} here.")
+        return (f"We couldn't tell that this is {checks._a(chosen)}. Please check it is the right file: it should "
+                f"be the {checks._lower(chosen)} itself.")
     if code == "page_missing" and detail.get("missing"):
-        names = [FIELD_WORDS[m] for m in dict.fromkeys(detail["missing"])]
+        names = [_field_words(m, country) for m in dict.fromkeys(detail["missing"])]
         listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
         return f"We couldn't find {listed} on this document. A page may be missing, or the scan may be cut off."
     if code == "looks_expired" and detail.get("chosen") in EXPIRED:
@@ -115,13 +122,14 @@ def _text(code: str, detail: dict | None) -> str:
     return REASONS[code]
 
 
-def answer(status: str, codes: list[str], detail: dict | None = None) -> dict:
+def answer(status: str, codes: list[str], detail: dict | None = None, country: str = countries.DEFAULT) -> dict:
     """The whole response: a status and reasons from REASONS (filled from the fixed lists). Built here only, so
     nothing else can slip in."""
     assert status in STATUSES
     assert _valid_detail(detail)
+    assert country in countries.CODES
     unique = list(dict.fromkeys(codes))
-    return {"status": status, "reasons": [{"code": c, "text": _text(c, detail)} for c in unique]}
+    return {"status": status, "reasons": [{"code": c, "text": _text(c, detail, country)} for c in unique]}
 
 
 def _scan_reasons(image: dict) -> list[str]:
@@ -153,9 +161,9 @@ def check_parts(path: Path, doc_type: str, today: datetime.date | None = None) -
         return COULD_NOT_READ, ["cant_read_text"], None
 
 
-def check(path: Path, doc_type: str, today: datetime.date | None = None) -> dict:
-    """The advisory answer for one PDF on disk, declared as `doc_type`."""
-    return answer(*check_parts(path, doc_type, today))
+def check(path: Path, doc_type: str, today: datetime.date | None = None, country: str = countries.DEFAULT) -> dict:
+    """The advisory answer for one PDF on disk, declared as `doc_type`, in the words of the vendor's country."""
+    return answer(*check_parts(path, doc_type, today), country=country)
 
 
 def _check(path: Path, doc_type: str, today: datetime.date) -> tuple[str, list[str], dict | None]:
@@ -234,16 +242,16 @@ def _kill(process) -> None:
     process.join(timeout=2)
 
 
-def _rebuilt(message) -> dict:
+def _rebuilt(message, country: str = countries.DEFAULT) -> dict:
     """The child's answer, rebuilt from the fixed lists: anything else becomes "couldn't read"."""
     if (isinstance(message, dict) and message.get("status") in STATUSES and isinstance(message.get("codes"), list)
             and all(c in REASONS for c in message["codes"]) and _valid_detail(message.get("detail"))):
-        return answer(message["status"], message["codes"], message.get("detail"))
-    return answer(COULD_NOT_READ, ["cant_read_text"])
+        return answer(message["status"], message["codes"], message.get("detail"), country=country)
+    return answer(COULD_NOT_READ, ["cant_read_text"], country=country)
 
 
 async def run_isolated(path: Path, doc_type: str, gone=None, seconds: float | None = None,
-                       memory: int | None = None) -> dict:
+                       memory: int | None = None, country: str = countries.DEFAULT) -> dict:
     """`check` in a child process with a memory limit and a time limit. Waits on the event loop (no worker thread).
     `gone` is an async callable that says the vendor went away: the child is then killed at once. On a timeout, a
     kill, a crash or running out of memory the answer is "couldn't read"."""
@@ -274,4 +282,4 @@ async def run_isolated(path: Path, doc_type: str, gone=None, seconds: float | No
     finally:
         _kill(process)
         receiver.close()
-    return _rebuilt(message)
+    return _rebuilt(message, country)

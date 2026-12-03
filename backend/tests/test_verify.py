@@ -74,11 +74,16 @@ def test_off_mode_makes_no_calls(monkeypatch):
     assert verify.lookup("ifsc", "HDFC0CAGSBK").outcome == "unknown"
 
 
-def test_only_gleif_and_the_ifsc_directory_are_asked():
-    """India-only (ADR-0009): the EU VAT and UK company services are gone."""
-    assert set(verify.SERVICES) == {"gleif", "ifsc"}
+def test_the_four_services_and_which_country_asks_which():
+    """ADR-0011: VIES for a German VAT ID, Companies House for a UK company number, the IFSC directory for an
+    Indian bank branch, GLEIF for any LEI. Nothing else is a service."""
+    from app import countries
+
+    assert set(verify.SERVICES) == {"vies", "companies_house", "gleif", "ifsc"}
+    assert {c: countries.COUNTRIES[c].verifiers for c in countries.CODES} == {
+        "IN": ("ifsc",), "US": (), "GB": ("companies_house",), "DE": ("vies",)}
     with pytest.raises(ValueError):
-        verify.lookup("vies", "DE123456789")
+        verify.lookup("handelsregister", "HRB1")
 
 
 # ---------------------------------------------------------------- GLEIF and the IFSC directory

@@ -54,7 +54,7 @@ def test_hint_on_empty_form(as_role):
         assert all(h["source"] == "rule" for h in body["hints"])
     fields = {h["field"] for h in client.post("/api/pet/hint", json={"step": "company", "form": {}}).json()["hints"]}
     assert {"company.legal_name", "category"} <= fields
-    assert "company.country" not in fields  # India only (ADR-0009): nothing to choose
+    assert "company.country" in fields  # the country comes first (ADR-0011): the form always sends one
 
 
 def test_hint_mood_follows_the_hints(as_role):

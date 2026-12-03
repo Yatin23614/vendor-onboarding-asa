@@ -206,10 +206,18 @@ def test_an_account_number_that_is_not_9_to_18_digits_needs_the_vendor(as_role):
     assert "9 to 18 digits" in rows["bank_format:account_number"]["request"]
 
 
-def test_bank_fields_from_other_countries_are_not_kept(as_role):
-    _, _, change_id = created(as_role, {**NEW_BANK, "iban": "GB82 TEST 1234 5698 7654 32", "sort_code": "20-00-00",
-                                        "bank_country": "GB"})
-    assert set(json.loads(change_row(change_id)["bank"])) == {"account_holder", "bank_name", "account_number", "ifsc"}
+def test_bank_fields_from_other_countries_are_refused_in_plain_words(as_role):
+    """ADR-0011: an Indian vendor's new bank is an account number and IFSC; a UK sort code or an IBAN is a 422
+    that names the field, and no request is made. A key no form has (bank_country) is still just dropped."""
+    vendor, _ = approved_vendor(as_role)
+    response = request_change(vendor, {**NEW_BANK, "iban": "GB82 TEST 1234 5698 7654 32", "sort_code": "20-00-00"})
+    assert response.status_code == 422
+    assert "A sort code is not used for a company registered in India" in response.json()["detail"]
+    assert "An IBAN is not used" in response.json()["detail"]
+    assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 0
+    kept = request_change(vendor, {**NEW_BANK, "bank_country": "GB"})
+    assert kept.status_code == 201, kept.text
+    assert set(json.loads(change_row(kept.json()["id"])["bank"])) == {"account_holder", "bank_name", "account_number", "ifsc"}
 
 
 def test_ifsc_not_found_goes_to_a_person(as_role, monkeypatch):

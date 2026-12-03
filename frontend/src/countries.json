@@ -1,0 +1,290 @@
+{
+  "IN": {
+    "code": "IN",
+    "name": "India",
+    "name_in_text": "India",
+    "company": [],
+    "tax": [
+      {
+        "key": "tax_id",
+        "path": "tax.tax_id",
+        "label": "GSTIN",
+        "hint": "15 characters, on your GST registration certificate.",
+        "required": true,
+        "validator": "gstin",
+        "example": "27AAPCB1234F1Z5 (15 characters)"
+      },
+      {
+        "key": "pan",
+        "path": "tax.pan",
+        "label": "PAN",
+        "hint": "10 characters, like AAPCB1234F. It is also characters 3 to 12 of your GSTIN.",
+        "required": true,
+        "validator": "pan",
+        "example": "AAPCB1234F"
+      }
+    ],
+    "bank": [
+      {
+        "key": "account_number",
+        "path": "bank.account_number",
+        "label": "Account number",
+        "hint": "9 to 18 digits.",
+        "required": true,
+        "validator": "account_number"
+      },
+      {
+        "key": "ifsc",
+        "path": "bank.ifsc",
+        "label": "IFSC code",
+        "hint": "11 characters, like SFHB0001234.",
+        "required": true,
+        "validator": "ifsc"
+      }
+    ],
+    "documents": [
+      {
+        "key": "tax_certificate",
+        "label": "GST registration certificate",
+        "hint": "Form GST REG-06, as downloaded from the GST portal.",
+        "when": "always"
+      },
+      {
+        "key": "incorporation_certificate",
+        "label": "Certificate of incorporation",
+        "hint": "Issued by the Registrar of Companies (MCA). Needed for a company or an LLP.",
+        "when": "entity",
+        "entities": [
+          "company",
+          "llp"
+        ]
+      },
+      {
+        "key": "bank_letter",
+        "label": "Bank letter or cancelled cheque",
+        "hint": "On the bank's letterhead, from the last 12 months, showing the account holder, account number and IFSC.",
+        "when": "always"
+      },
+      {
+        "key": "insurance_certificate",
+        "label": "Liability insurance certificate",
+        "hint": "Needed for logistics and facilities vendors, or an expected spend of $250,000 a year or more.",
+        "when": "insurance"
+      }
+    ]
+  },
+  "US": {
+    "code": "US",
+    "name": "United States",
+    "name_in_text": "the United States",
+    "company": [],
+    "tax": [
+      {
+        "key": "tax_id",
+        "path": "tax.tax_id",
+        "label": "EIN",
+        "hint": "Employer Identification Number: 9 digits, like 12-3456789.",
+        "required": true,
+        "validator": "ein",
+        "example": "12-3456789 (9 digits)"
+      }
+    ],
+    "bank": [
+      {
+        "key": "account_number",
+        "path": "bank.account_number",
+        "label": "Account number",
+        "hint": "4 to 17 digits.",
+        "required": true,
+        "validator": "account_number"
+      },
+      {
+        "key": "routing_number",
+        "path": "bank.routing_number",
+        "label": "ABA routing number",
+        "hint": "9 digits, printed at the bottom left of a check.",
+        "required": true,
+        "validator": "routing_number"
+      }
+    ],
+    "documents": [
+      {
+        "key": "tax_certificate",
+        "label": "Form W-9 or IRS EIN letter",
+        "hint": "A signed Form W-9, or the IRS letter that gave you your EIN (CP 575).",
+        "when": "always"
+      },
+      {
+        "key": "incorporation_certificate",
+        "label": "Articles of incorporation or organization",
+        "hint": "Filed with your state (a certificate of formation is fine). Needed for a company or an LLC.",
+        "when": "entity",
+        "entities": [
+          "company",
+          "llp"
+        ]
+      },
+      {
+        "key": "bank_letter",
+        "label": "Bank letter or voided check",
+        "hint": "From the last 12 months, showing the account holder, account number and routing number.",
+        "when": "always"
+      },
+      {
+        "key": "insurance_certificate",
+        "label": "Certificate of insurance (COI)",
+        "hint": "Needed for logistics and facilities vendors, or an expected spend of $250,000 a year or more.",
+        "when": "insurance"
+      }
+    ]
+  },
+  "GB": {
+    "code": "GB",
+    "name": "United Kingdom",
+    "name_in_text": "the United Kingdom",
+    "company": [
+      {
+        "key": "registration_number",
+        "path": "company.registration_number",
+        "label": "Company number (Companies House)",
+        "hint": "8 characters, on your certificate of incorporation, e.g. 00000006 or SC123456.",
+        "required": false,
+        "validator": "uk_company_number"
+      }
+    ],
+    "tax": [
+      {
+        "key": "tax_id",
+        "path": "tax.tax_id",
+        "label": "UK VAT number",
+        "hint": "GB and 9 digits, on your VAT registration certificate.",
+        "required": true,
+        "validator": "gb_vat",
+        "example": "GB 123 4567 89 (GB + 9 digits)"
+      }
+    ],
+    "bank": [
+      {
+        "key": "account_number",
+        "path": "bank.account_number",
+        "label": "Account number",
+        "hint": "8 digits.",
+        "required": true,
+        "validator": "account_number",
+        "required_unless": "iban"
+      },
+      {
+        "key": "sort_code",
+        "path": "bank.sort_code",
+        "label": "Sort code",
+        "hint": "6 digits, like 20-00-00.",
+        "required": true,
+        "validator": "sort_code",
+        "required_unless": "iban"
+      },
+      {
+        "key": "iban",
+        "path": "bank.iban",
+        "label": "IBAN (optional)",
+        "hint": "GB, 2 check digits and 18 letters and digits.",
+        "required": false,
+        "validator": "iban"
+      }
+    ],
+    "documents": [
+      {
+        "key": "tax_certificate",
+        "label": "VAT registration certificate",
+        "hint": "The certificate HMRC sent you (VAT4).",
+        "when": "always"
+      },
+      {
+        "key": "incorporation_certificate",
+        "label": "Certificate of incorporation",
+        "hint": "From Companies House. Needed for a limited company or an LLP.",
+        "when": "entity",
+        "entities": [
+          "company",
+          "llp"
+        ]
+      },
+      {
+        "key": "bank_letter",
+        "label": "Bank letter",
+        "hint": "On the bank's letterhead, from the last 12 months, showing the account name, sort code and account number.",
+        "when": "always"
+      },
+      {
+        "key": "insurance_certificate",
+        "label": "Public liability insurance certificate",
+        "hint": "Needed for logistics and facilities vendors, or an expected spend of $250,000 a year or more.",
+        "when": "insurance"
+      }
+    ]
+  },
+  "DE": {
+    "code": "DE",
+    "name": "Germany",
+    "name_in_text": "Germany",
+    "company": [],
+    "tax": [
+      {
+        "key": "tax_id",
+        "path": "tax.tax_id",
+        "label": "German VAT ID (USt-IdNr.)",
+        "hint": "DE and 9 digits, like DE123456789.",
+        "required": true,
+        "validator": "de_vat",
+        "example": "DE123456789 (DE + 9 digits)"
+      }
+    ],
+    "bank": [
+      {
+        "key": "iban",
+        "path": "bank.iban",
+        "label": "IBAN",
+        "hint": "DE, 2 check digits and 18 digits (22 characters).",
+        "required": true,
+        "validator": "iban"
+      },
+      {
+        "key": "swift",
+        "path": "bank.swift",
+        "label": "BIC / SWIFT",
+        "hint": "8 or 11 letters and digits.",
+        "required": false
+      }
+    ],
+    "documents": [
+      {
+        "key": "tax_certificate",
+        "label": "VAT ID confirmation letter",
+        "hint": "The letter from the Federal Central Tax Office (BZSt) that gave you your USt-IdNr.",
+        "when": "always"
+      },
+      {
+        "key": "incorporation_certificate",
+        "label": "Commercial register extract (Handelsregisterauszug)",
+        "hint": "A current extract from the Handelsregister. Needed for a GmbH, an AG, a partnership or a PartG.",
+        "when": "entity",
+        "entities": [
+          "company",
+          "llp",
+          "partnership"
+        ]
+      },
+      {
+        "key": "bank_letter",
+        "label": "Bank confirmation letter (Bankbestätigung)",
+        "hint": "From the last 12 months, showing the account holder and the IBAN.",
+        "when": "always"
+      },
+      {
+        "key": "insurance_certificate",
+        "label": "Liability insurance certificate (Betriebshaftpflicht)",
+        "hint": "Needed for logistics and facilities vendors, or an expected spend of $250,000 a year or more.",
+        "when": "insurance"
+      }
+    ]
+  }
+}

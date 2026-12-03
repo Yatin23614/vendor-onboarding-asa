@@ -7,16 +7,16 @@ should answer "here is what's missing", not fail with a validation error.
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
-# India only (ADR-0009): the form takes a GSTIN and a PAN. Rows stored before that may name another country; they
+# The four countries we onboard (ADR-0011, app/countries.py). An empty country is India, as in the India-only
+# release (ADR-0009), so its clients and stored drafts still read the same. Rows stored with no country at all
 # are read as stored (never through these models), so they still open.
-Country = Literal["IN"]
+Country = Literal["IN", "US", "GB", "DE"]
 EntityType = Literal["company", "llp", "partnership", "sole_proprietor"]
 Category = Literal["software", "professional_services", "goods", "logistics", "facilities"]
 DocType = Literal["tax_certificate", "incorporation_certificate", "bank_letter", "insurance_certificate"]
 
-# Names for showing a run's country, including the countries of rows stored before ADR-0009.
 COUNTRY_NAMES = {"IN": "India", "US": "United States", "GB": "United Kingdom", "DE": "Germany"}
 DOC_LABELS = {
     "tax_certificate": "Tax registration certificate",
@@ -31,12 +31,12 @@ class Address(BaseModel):
     city: str | None = None
     state: str | None = None
     postal_code: str | None = None
-    country: Country = "IN"  # the registered address is in India too (review M9); old rows open as stored
+    country: Country | None = None  # the registered address is in the country of registration (review M9)
 
     @field_validator("country", mode="before")
     @classmethod
-    def _india(cls, value):
-        return "IN" if value is None or value == "" else value
+    def _empty(cls, value):
+        return None if value == "" else value
 
 
 class Company(BaseModel):
@@ -51,21 +51,36 @@ class Company(BaseModel):
 
     @field_validator("country", mode="before")
     @classmethod
-    def _india(cls, value):
-        return "IN" if value is None or value == "" else value  # empty means India; any other country is a 422
+    def _default(cls, value):
+        return "IN" if value is None or value == "" else value  # empty means India (ADR-0011)
+
+    @model_validator(mode="after")
+    def _address_in_country(self):
+        if self.address.country is None:
+            self.address.country = self.country
+        elif self.address.country != self.country:
+            raise ValueError(f"The registered address must be in the country of registration "
+                             f"({COUNTRY_NAMES[self.country]}).")
+        return self
 
 
 class Tax(BaseModel):
     tax_id: str | None = None
-    pan: str | None = None  # the PAN is also embedded inside the GSTIN
+    pan: str | None = None  # India only: the PAN is also embedded inside the GSTIN
 
 
 class Bank(BaseModel):
-    """An Indian bank account: the account number and the branch's IFSC code."""
+    """A bank account. Which fields a country uses is in app/countries.py: India the account number and IFSC,
+    the US the account and ABA routing numbers, the UK the account number and sort code (or an IBAN), Germany
+    the IBAN and BIC."""
     account_holder: str | None = None
     bank_name: str | None = None
     account_number: str | None = None
     ifsc: str | None = None
+    routing_number: str | None = None
+    sort_code: str | None = None
+    iban: str | None = None
+    swift: str | None = None
 
 
 def tidy_phone(value):
@@ -113,3 +128,14 @@ class Submission(BaseModel):
     document_reviews: dict[DocType, DocumentReview] = Field(default_factory=dict)
     # Filled by the server: declared document type -> stored document id.
     documents: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _fields_of_the_country(self):
+        """A tax or bank field of another country's form is refused (ADR-0011): a German company can't send an
+        IFSC code, an Indian one can't send an IBAN. The vendor reads the message, so it names only the field."""
+        from app import countries
+
+        problems = countries.foreign_fields(self.company.country, self.model_dump(include={"tax", "bank"}))
+        if problems:
+            raise ValueError(" ".join(dict.fromkeys(problems)))
+        return self

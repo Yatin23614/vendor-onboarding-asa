@@ -244,14 +244,28 @@ def fetch_verdicts(sub: dict, *, sample: bool = False) -> list[verify.Verdict]:
     if verify.mode() == "off":
         return []
     company = sub.get("company") or {}
+    from app import countries
+
+    country = countries.get(company.get("country"))
+    services = country.verifiers if country else ()
     wanted: list[tuple[str, str]] = []
+    tax_id = (sub.get("tax") or {}).get("tax_id")
+    if "vies" in services and tax_id:
+        value, problem = ids.validate_de_vat(tax_id)
+        if not problem:
+            wanted.append(("vies", ids.tax_key(value)))
+    number = company.get("registration_number")
+    if "companies_house" in services and number and number.strip():
+        value, problem = ids.validate_uk_company_number(number)
+        if not problem:
+            wanted.append(("companies_house", value))
     lei = company.get("lei")
     if lei and lei.strip():
         value, problem = ids.validate_lei(lei)
         if not problem:
             wanted.append(("gleif", value))
     ifsc = (sub.get("bank") or {}).get("ifsc")
-    if ifsc and ifsc.strip():
+    if "ifsc" in services and ifsc and ifsc.strip():
         value, problem = ids.validate_ifsc(ifsc)
         if not problem:
             wanted.append(("ifsc", value))

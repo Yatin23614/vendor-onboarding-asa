@@ -53,23 +53,25 @@ SYSTEM = (
 
 TITLE_KEYWORDS = [
     ("invoice", ["tax invoice", "invoice no", "invoice number", "proforma invoice"]),
-    ("bank_letter", ["bank account confirmation", "account confirmation", "cancelled cheque"]),
+    ("bank_letter", ["bank account confirmation", "account confirmation", "cancelled cheque", "bankbestätigung"]),
     ("insurance_certificate", ["certificate of insurance", "certificate of liability insurance"]),
-    ("incorporation_certificate", ["certificate of incorporation", "registrar of companies"]),
-    ("tax_certificate", ["registration certificate", "goods and services tax"]),
+    ("incorporation_certificate", ["certificate of incorporation", "handelsregister", "registrar of companies"]),
+    ("tax_certificate", ["registration certificate", "form w-9", "w-9", "vat registration", "umsatzsteuer",
+                         "goods and services tax"]),
 ]
 
 LABELS = {
-    "tax_id": ["gstin", "gstin / uin"],
+    "tax_id": ["gstin", "gstin / uin", "employer identification number", "ein", "vat registration number",
+               "vat number", "ust-idnr", "umsatzsteuer-identifikationsnummer"],
     "legal_name": ["legal name", "legal name of business", "name of company", "company name", "name"],
     "trade_name": ["trade name", "business name"],
     "address": ["address", "principal place of business", "registered office"],
     "registration_status": ["status"],
     "issue_date": ["date of issue", "issue date", "date of registration", "effective date", "date"],
-    "registration_number": ["corporate identity number", "cin", "registration number"],
+    "registration_number": ["corporate identity number", "cin", "company number", "registration number", "hrb"],
     "incorporation_date": ["date of incorporation", "incorporated on"],
-    "jurisdiction": ["jurisdiction"],
-    "account_holder": ["account holder", "account name", "beneficiary"],
+    "jurisdiction": ["jurisdiction", "state of incorporation", "register court"],
+    "account_holder": ["account holder", "account name", "beneficiary", "kontoinhaber"],
     "bank_name": ["bank", "bank name"],
     "account_number": ["account number", "a/c no", "account no"],
     "iban": ["iban"],

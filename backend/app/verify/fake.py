@@ -3,6 +3,8 @@
 from .base import Verdict
 
 NAMES = {
+    ("vies", "DE100000001"): "Beispiel Handels GmbH",
+    ("companies_house", "00000006"): "Example Trading Limited",
     ("gleif", "5493001KJTIIGC8Y1R12"): "Example Holdings plc",
     ("ifsc", "HDFC0CAGSBK"): "HDFC Bank – Example Branch",
 }

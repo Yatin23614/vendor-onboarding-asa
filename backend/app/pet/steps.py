@@ -8,22 +8,25 @@ The hints are vendor-facing, so none of them names an internal check or says why
 import re
 
 from app import checks, ids, names
-from app.schema import DOC_LABELS
+from app.schema import COUNTRY_NAMES, DOC_LABELS
 
 STEPS = ("company", "tax", "bank", "contact", "documents")
 
 FIELDS: dict[str, list[str]] = {
-    "company": ["company.legal_name", "company.trade_name", "company.entity_type", "company.registration_number", "company.address.line1", "company.address.city",
+    "company": ["company.country", "company.legal_name", "company.trade_name", "company.entity_type",
+                "company.registration_number", "company.address.line1", "company.address.city",
                 "company.address.state", "company.address.postal_code", "company.website", "category",
                 "annual_spend_usd"],
     "tax": ["tax.tax_id", "tax.pan"],
-    "bank": ["bank.account_holder", "bank.bank_name", "bank.account_number", "bank.ifsc"],
+    "bank": ["bank.account_holder", "bank.bank_name", "bank.account_number", "bank.iban", "bank.ifsc",
+             "bank.routing_number", "bank.sort_code", "bank.swift"],
     "contact": ["contact.name", "contact.email", "contact.phone"],
     "documents": ["documents"],
 }
 STEP_OF_FIELD = {path: step for step, paths in FIELDS.items() for path in paths}
 
 MAX_TEXT = 200
+COUNTRIES = tuple(COUNTRY_NAMES)
 ENTITY_TYPES = ("company", "llp", "partnership", "sole_proprietor")
 CATEGORIES = ("software", "professional_services", "goods", "logistics", "facilities")
 SECTION_OF_STEP = {"company": "your company details", "tax": "your tax details", "bank": "your bank details",
@@ -77,7 +80,9 @@ def normalize_form(form) -> dict:
                 _set(out, path, float(number))
             continue
         text = _text(value)
-        if path == "company.entity_type" and text not in ENTITY_TYPES:
+        if path == "company.country" and text:
+            text = text.upper() if text.upper() in COUNTRIES else None
+        elif path == "company.entity_type" and text not in ENTITY_TYPES:
             text = None
         elif path == "category" and text not in CATEGORIES:
             text = None
@@ -116,7 +121,7 @@ def _analysis(form: dict) -> dict[str, list[dict]]:
             continue
         if item["id"] == "required_fields":
             for path in item["evidence"]["missing"]:
-                add(STEP_OF_FIELD[path], path, f"Please fill in: {checks.FIELD_LABELS.get(path, path)}.")
+                add(STEP_OF_FIELD[path], path, f"Please fill in: {checks.field_label(path, ctx.country)}.")
         elif item["id"].startswith("doc_present:"):
             add("documents", "documents", item["request"])
 
@@ -208,18 +213,26 @@ def _tax_prefix(text: str | None) -> str:
     clean = re.sub(r"[\s\-./]", "", text or "").upper()
     if not clean:
         return "none"
+    if clean[:2] in ("GB", "DE"):
+        return clean[:2]
     return "digits" if clean[:2].isdigit() else "other"  # a GSTIN starts with its 2-digit state code; a PAN doesn't
+
+
+def _iban_prefix(text: str | None) -> str:
+    clean = re.sub(r"[\s\-./]", "", text or "").upper()
+    return "none" if not clean else clean[:2] if clean[:2] in ("DE", "GB") else "other"
 
 
 def _company(form: dict) -> dict[str, float]:
     g = lambda p: checks.get(form, p)  # noqa: E731
     return {
         **{f"has_{n}": _flag(g(p)) for n, p in (("legal_name", "company.legal_name"), ("entity_type", "company.entity_type"),
-                                                  ("address_line1", "company.address.line1"),
+                                                  ("country", "company.country"), ("address_line1", "company.address.line1"),
                                                   ("city", "company.address.city"), ("postal_code", "company.address.postal_code"),
                                                   ("category", "category"))},
         **_shape("legal_name", g("company.legal_name"), 60), "postal_code_length": min(len(g("company.address.postal_code") or "") / 10, 1.0),
-        **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES), **_one_hot("category", g("category"), CATEGORIES),
+        **_one_hot("country", g("company.country"), COUNTRIES), **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES),
+        **_one_hot("category", g("category"), CATEGORIES),
     }
 
 
@@ -229,7 +242,8 @@ def _tax(form: dict) -> dict[str, float]:
     clean = re.sub(r"[\s\-./]", "", tax_id or "")
     state = (g("company.address.state") or "").lower()
     return {
-        **_shape("tax_id", tax_id, 20), **_one_hot("tax_prefix", _tax_prefix(tax_id), ("none", "digits", "other")),
+        **_one_hot("country", g("company.country"), COUNTRIES), **_shape("tax_id", tax_id, 20),
+        **_one_hot("tax_prefix", _tax_prefix(tax_id), ("none", "GB", "DE", "digits", "other")),
         "tax_prefix_number": int(clean[:2]) / 100 if clean[:2].isdigit() else 0.0,
         **{k: v for k, v in _shape("pan", g("tax.pan"), 12).items() if k != "pan_spaces"},
         "has_pan": _flag(g("tax.pan")),
@@ -241,15 +255,20 @@ def _bank(form: dict) -> dict[str, float]:
     g = lambda p: checks.get(form, p)  # noqa: E731
     holder, bank = g("bank.account_holder"), form.get("bank") or {}
     return {
+        **_one_hot("country", g("company.country"), COUNTRIES),
+        **_one_hot("iban_prefix", _iban_prefix(bank.get("iban")), ("DE", "GB", "other")),
         "has_holder": _flag(holder), "holder_length": min(len(holder or "") / 60, 1.0), "holder_words": min(len(_words(holder)) / 8, 1.0),
         "holder_overlap_legal_name": _overlap(holder, g("company.legal_name")),
         "holder_overlap_contact_name": _overlap(holder, g("contact.name")),
         "is_sole_proprietor": _flag(g("company.entity_type") == "sole_proprietor"),
-        "ifsc_length": min(len(bank.get("ifsc") or "") / 11, 1.0),
+        "iban_length": min(len(bank.get("iban") or "") / 34, 1.0), "ifsc_length": min(len(bank.get("ifsc") or "") / 11, 1.0),
         "ifsc_fifth_is_zero": _flag((bank.get("ifsc") or "")[4:5] == "0"),
         "account_number_length": min(len(bank.get("account_number") or "") / 18, 1.0),
         "account_number_digits": min(sum(c.isdigit() for c in bank.get("account_number") or "") / 18, 1.0),
         "account_number_letters": min(sum(c.isalpha() for c in bank.get("account_number") or "") / 18, 1.0),
+        "routing_length": min(len(bank.get("routing_number") or "") / 9, 1.0),
+        "sort_code_length": min(len(bank.get("sort_code") or "") / 8, 1.0),
+        "iban_digits": min(sum(c.isdigit() for c in bank.get("iban") or "") / 34, 1.0),
     }
 
 
@@ -272,7 +291,7 @@ def _documents(form: dict) -> dict[str, float]:
     attached = set(form["documents"])
     return {
         "attached_count": len(attached) / 4, **{f"attached_{d}": _flag(d in attached) for d in DOC_LABELS},
-        **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES), **_one_hot("category", g("category"), CATEGORIES),
+        **_one_hot("country", g("company.country"), COUNTRIES), **_one_hot("entity", g("company.entity_type"), ENTITY_TYPES), **_one_hot("category", g("category"), CATEGORIES),
         **_one_hot("spend", _spend_band(form), [name for _, name in SPEND_BANDS]),
     }
 
