@@ -18,13 +18,13 @@ Constraints:
 
 ## Decision
 
-**A vendor-only route, `POST /api/portal/documents/check`** (multipart: `file` and `doc_type`). It answers `ok`, `needs_attention` or `could_not_read`, with reasons from a fixed list (`doccheck.REASONS`): blurry or too dark, cut off or turned, not the kind of document chosen, can't read the text, looks out of date, a page may be missing, larger than 10 MB, not a PDF. The answer holds nothing else: no field values, no detected type, no filename, no scores.
+**A vendor-only route, `POST /api/portal/documents/check`** (multipart: `file` and `doc_type`). It answers `ok`, `needs_attention` or `could_not_read`, with reasons from a fixed list (`doccheck.REASONS`): blurry or too dark, cut off or turned, not the kind of document chosen, can't read the text, looks out of date, a page may be missing, larger than 10 MB, not a PDF. The sentences are filled only from fixed lists: the kind of document the reader found ("This looks like a tax registration certificate, but you attached it as the bank letter"), and the names of missing details ("We couldn't find the account number"). A file the reader can't place gets "We couldn't tell that this is a bank letter". The vendor needs this to fix their own file, and it is no risk signal. The answer holds nothing else: no field values, no filename, no scores, and still nothing about edited-looking scans.
 
 **Local readers only.** The text layer and the label reader, local OCR for scans, the scan-quality model, and the same limits the full checks use (insurance expired before today, bank letter older than 365 days, `confirm.REQUIRED` fields present, OCR confidence of at least 0.75). No LLM:
 - an LLM answer is cached (`extraction_cache`), so fields read from a file the vendor has not sent would be stored;
 - every call spends the free-tier quota that real runs share;
 - ADR-0002's rule "re-read with the LLM before a check fails" protects decisions, and this check makes none.
-The cost is that an odd layout the label reader can't place may get "doesn't look like the kind of document you chose". The vendor can still send it, and the full checks (with the LLM) decide.
+The cost is that an odd layout the label reader can't place may get "We couldn't tell that this is a ...". The vendor can still send it, and the full checks (with the LLM) decide.
 
 **Nothing is kept.** The bytes go to a private temporary folder (mode 700) for the length of the check and are deleted after, with Starlette's own spooled copy of a large upload. For a scan, Tesseract also gets the page image in its own private temporary folder, deleted when the OCR call ends. No file store, no answer cache, no draft, no run, no audit line (like Pip's hints, it is advice, not an action on a record). The browser keeps the result in React state only.
 

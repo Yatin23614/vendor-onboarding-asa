@@ -48,12 +48,16 @@ def test_a_blurry_photo_could_not_be_read(vendor):
 
 def test_the_wrong_kind_of_document_needs_attention(vendor):
     body = check(vendor, "bank_letter", sample("07_edge_wrong_document", "bank_proof.pdf")).json()
-    assert body == doccheck.answer("needs_attention", ["wrong_type"])
+    assert body["status"] == "needs_attention" and [r["code"] for r in body["reasons"]] == ["wrong_type"]
+    assert body["reasons"][0]["text"].startswith("We couldn't tell that this is a bank letter or cancelled cheque")
 
 
 def test_a_good_document_in_the_wrong_slot_needs_attention(vendor):
     body = check(vendor, "insurance_certificate", sample("01_happy_india", "gst_certificate.pdf")).json()
     assert body["status"] == "needs_attention" and body["reasons"][0]["code"] == "wrong_type"
+    assert body["reasons"][0]["text"] == ("This looks like a tax registration certificate, but you attached it as "
+                                          "the liability insurance certificate. Please attach the liability "
+                                          "insurance certificate here.")
 
 
 def test_a_scan_nothing_can_read_could_not_be_read(vendor, monkeypatch):
@@ -71,13 +75,15 @@ def test_a_broken_pdf_could_not_be_read_and_nothing_leaks_into_the_log(vendor, c
 def test_expired_insurance_needs_attention(vendor, monkeypatch):
     monkeypatch.setenv("VO_TODAY", "2027-07-15")  # the sample policy ends 2027-06-30
     body = check(vendor, "insurance_certificate", sample("01_happy_india", "insurance_certificate.pdf")).json()
-    assert body == doccheck.answer("needs_attention", ["looks_expired"])
+    assert body == doccheck.answer("needs_attention", ["looks_expired"], {"chosen": "insurance_certificate"})
+    assert "insurance certificate looks out of date" in body["reasons"][0]["text"]
 
 
 def test_an_old_bank_letter_looks_expired(vendor, monkeypatch):
     monkeypatch.setenv("VO_TODAY", "2028-01-01")  # the letter is dated 2026-11-03: more than 365 days before
     body = check(vendor, "bank_letter", sample("01_happy_india", "bank_confirmation.pdf")).json()
-    assert body == doccheck.answer("needs_attention", ["looks_expired"])
+    assert body == doccheck.answer("needs_attention", ["looks_expired"], {"chosen": "bank_letter"})
+    assert "more than 12 months old" in body["reasons"][0]["text"]
 
 
 def test_a_bank_letter_dated_in_the_future_says_nothing(vendor, monkeypatch):
@@ -93,7 +99,29 @@ def test_missing_details_suggest_a_missing_page(tmp_path, monkeypatch):
         "detected_type": "bank_letter", "readable": True, "fields": {"bank_name": "A Bank"}})
     path = tmp_path / "d.pdf"
     path.write_bytes(sample("01_happy_india", "bank_confirmation.pdf"))
-    assert doccheck.check(path, "bank_letter") == doccheck.answer("needs_attention", ["page_missing"])
+    body = doccheck.check(path, "bank_letter")
+    assert body["status"] == "needs_attention"
+    assert body["reasons"][0]["text"] == (
+        "We couldn't find the account holder's name, the date of the letter and the account number on this "
+        "document. A page may be missing, or the scan may be cut off.")
+
+
+def test_a_file_the_reader_cannot_place_says_so_without_naming_a_type(tmp_path, monkeypatch):
+    from app import extract
+
+    monkeypatch.setattr(extract, "read_local", lambda path, text: {
+        "detected_type": "unknown", "readable": True, "fields": {"legal_name": "X"}})
+    path = tmp_path / "d.pdf"
+    path.write_bytes(sample("01_happy_india", "bank_confirmation.pdf"))
+    text = doccheck.check(path, "tax_certificate")["reasons"][0]["text"]
+    assert text.startswith("We couldn't tell that this is a tax registration certificate")
+
+
+def test_a_forged_detail_from_the_child_becomes_could_not_read():
+    bad = {"status": "needs_attention", "codes": ["wrong_type"], "detail": {"chosen": "bank_letter", "found": "../../etc/passwd"}}
+    assert doccheck._rebuilt(bad) == doccheck.answer("could_not_read", ["cant_read_text"])
+    extra = {"status": "needs_attention", "codes": ["page_missing"], "detail": {"missing": ["secret"]}}
+    assert doccheck._rebuilt(extra) == doccheck.answer("could_not_read", ["cant_read_text"])
 
 
 # ------------------------------------------------------------------ nothing internal reaches the vendor
@@ -124,6 +152,26 @@ def test_no_reason_can_carry_an_internal_or_banned_word():
                 assert not BANNED.search(text) and not internal.search(text), text
                 assert set(body) == {"status", "reasons"}
                 assert all(set(r) == {"code", "text"} for r in body["reasons"])
+
+
+def test_every_filled_sentence_is_vendor_safe():
+    import re
+
+    internal = re.compile(INTERNAL, re.I)
+    from app.schema import DOC_LABELS
+
+    texts = []
+    for chosen in DOC_LABELS:
+        texts.append(doccheck._text("looks_expired", {"chosen": chosen}))
+        texts.append(doccheck._text("wrong_type", {"chosen": chosen}))
+        for found in DOC_LABELS:
+            texts.append(doccheck._text("wrong_type", {"chosen": chosen, "found": found}))
+        for size in range(1, len(doccheck.FIELD_WORDS) + 1):
+            for missing in itertools.combinations(doccheck.FIELD_WORDS, size):
+                texts.append(doccheck._text("page_missing", {"chosen": chosen, "missing": list(missing)}))
+    assert texts
+    for text in texts:
+        assert not BANNED.search(text) and not internal.search(text), text
 
 
 def test_the_answer_never_names_the_file_or_what_was_read(vendor):
