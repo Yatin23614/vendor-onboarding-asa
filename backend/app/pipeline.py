@@ -15,7 +15,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from app import checks as rules
-from app import db, decide, drafts, extract, files, ids, registry, risk, verify
+from app import authenticity, db, decide, drafts, extract, files, ids, registry, risk, verify
 from app.schema import COUNTRY_NAMES, DOC_LABELS, Bank, Contact, Submission, tidy_phone
 
 METHOD_WORDS = {"local_text": "read locally", "llm_text": "read by the LLM", "llm_vision": "read from a scan by the LLM",
@@ -207,7 +207,7 @@ def _load_docs(sub: dict) -> dict:
     for doc_type, doc_id in (sub.get("documents") or {}).items():
         row = db.conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
         if row:
-            out[doc_type] = {"id": row["id"], "filename": row["filename"], "path": row["path"]}
+            out[doc_type] = {"id": row["id"], "filename": row["filename"], "path": row["path"], "sha256": row["sha256"]}
     return out
 
 
@@ -317,9 +317,12 @@ def _execute(run_id: str) -> None:
         for doc_type, doc in docs.items():
             result = extract.extract(files.local_path(doc["path"]), doc_type, sub=sub, today=ctx.today)
             ctx.docs[doc_type]["extraction"] = result
+            # The file's own traces (ADR-0012): signature, editing software, reuse by another vendor, learned score.
+            facts = authenticity.inspect_document(c, files.local_path(doc["path"]), run_id, doc["id"], doc["sha256"])
+            ctx.docs[doc_type]["authenticity"] = facts
             extractions.append({"type": doc_type, "label": DOC_LABELS[doc_type], "filename": doc["filename"],
-                                "document_id": doc["id"], **result})
-        items = rules.check_documents(ctx)
+                                "document_id": doc["id"], **result, "authenticity": authenticity.staff_view(facts)})
+        items = rules.check_documents(ctx) + rules.check_authenticity(ctx)
         all_checks.extend(items)
         counts: dict[str, int] = {}
         for e in extractions:
