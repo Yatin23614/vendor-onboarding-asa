@@ -381,6 +381,19 @@ def seed_demo_users() -> None:
                     company_name=DEMO_VENDOR_COMPANY if role == VENDOR else None)
 
 
+def seed_admin_from_env() -> None:
+    """For hosts with no shell (a free web service): VO_ADMIN_EMAIL and VO_ADMIN_PASSWORD make one admin at start-up.
+    It does nothing when either is missing or the account already exists, and a bad password is logged, not fatal.
+    Set both as secret environment variables on the host; never commit them."""
+    email, password = os.environ.get("VO_ADMIN_EMAIL"), os.environ.get("VO_ADMIN_PASSWORD")
+    if not email or not password or find_user(email) is not None:
+        return
+    try:
+        create_user(email, os.environ.get("VO_ADMIN_NAME") or "Admin", "admin", password, actor="env-seed")
+    except AuthError as error:
+        logging.getLogger(__name__).warning("VO_ADMIN_EMAIL was not made an account: %s", error)
+
+
 def demo_mode() -> bool:
     return os.environ.get("VO_DEMO_USERS") == "1"
 

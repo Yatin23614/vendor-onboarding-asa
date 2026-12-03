@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 @contextlib.asynccontextmanager
 async def lifespan(_app):
     auth.seed_demo_users()  # does nothing unless VO_DEMO_USERS=1
+    auth.seed_admin_from_env()  # does nothing unless VO_ADMIN_EMAIL and VO_ADMIN_PASSWORD are set
     auth.warn_about_demo_accounts()  # outside demo mode, demo accounts can't sign in
     warn_about_verifiers()
     yield
