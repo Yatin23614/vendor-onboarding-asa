@@ -51,6 +51,31 @@ def _format_cases():
         "account_number": ["123456789", "1234", "12345678", "123456789012345678", "1234567890123456789",
                            "12345a789", "5020 0041 8733", *bad],
         "lei": [lei, lei[:-1] + "0", "ABC", *bad],
+        **_foreign_cases(bad),
+    }
+
+
+def _foreign_cases(bad):
+    """The US, UK and German rules (ADR-0011): `name:country` runs the rule for that country."""
+    from app import ids
+
+    gb = "GB1234567" + f"{(-sum(int(d) * w for d, w in zip('1234567', range(8, 1, -1)))) % 97:02d}"
+    de = "DE13579246" + str(ids.de_vat_check_digit("13579246"))
+    de_iban = f"DE{ids.iban_check_digits('DE', '370400440532013000')}370400440532013000"
+    gb_iban = f"GB{ids.iban_check_digits('GB', 'NWBK60161331926819')}NWBK60161331926819"
+    routing = "07100001" + ids.routing_check_digit("07100001")
+    return {
+        "ein": ["12-3456789", "123456789", "00-3456789", "1234567", "12-345678a", *bad],
+        "gb_vat": [gb, gb.lower(), f"GB {gb[2:5]} {gb[5:9]} {gb[9:]}", gb[:-1] + ("0" if gb[-1] != "0" else "1"),
+                   "GB12345", "DE123456789", *bad],
+        "de_vat": [de, de.lower(), de[:-1] + str((int(de[-1]) + 1) % 10), "DE012345678", "DE12345678", "GB123456789", *bad],
+        "iban": [de_iban, gb_iban, " ".join(de_iban[i:i + 4] for i in range(0, 22, 4)), de_iban[:-1] + "9",
+                 de_iban[:-2], "XX00ABCDEFGH", *bad],
+        "routing_number": [routing, routing[:-1] + str((int(routing[-1]) + 1) % 10), "12345678", *bad],
+        "sort_code": ["20-00-00", "200000", "20 00 00", "2000000", "20-00-0a", *bad],
+        "uk_company_number": ["00000006", "SC123456", "sc123456", "1234567", "SC12345A", *bad],
+        "account_number:US": ["1234", "123", "12345678901234567", "123456789012345678", *bad],
+        "account_number:GB": ["12345678", "1234567", "123456789", *bad],
     }
 
 
@@ -59,10 +84,10 @@ OTHER_IDS = ["AAPCB1234F", "aapcb 1234f", "U63030MH2019PTC324519", "UDYAM-MH-27-
 
 
 def _python_problem(name, value):
-    from app import ids
+    from app import countries, ids
 
-    return {"gstin": ids.validate_gstin, "pan": ids.validate_pan, "ifsc": ids.validate_ifsc,
-            "account_number": ids.validate_account_number, "lei": ids.validate_lei}[name](value)[1]
+    rules = {**countries.VALIDATORS, "account_number": countries.VALIDATORS["account_number:IN"], "lei": ids.validate_lei}
+    return rules[name](value)[1]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -70,7 +95,8 @@ def test_the_interface_format_rules_match_the_server():
     cases = _format_cases()
     script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{VALIDATORS, detectOtherId}}) => {{"
               f"const cases = {json.dumps(cases)}; const out = {{}};"
-              f"for (const [k, vs] of Object.entries(cases)) out[k] = vs.map((v) => VALIDATORS[k](v));"
+              f"for (const [k, vs] of Object.entries(cases)) {{ const [n, c] = k.split(':');"
+              f" out[k] = vs.map((v) => (c ? VALIDATORS[n](v, c) : VALIDATORS[n](v))) }}"
               f"out.other = {json.dumps(OTHER_IDS)}.map(detectOtherId);"
               f"out.names = Object.keys(VALIDATORS).sort();"
               f"console.log(JSON.stringify(out)) }})")
@@ -83,7 +109,12 @@ def test_the_interface_format_rules_match_the_server():
         assert out[name] == expected, name
         assert any(p is None for p in expected), name
     assert out["other"] == [ids.detect_other_id(v) for v in OTHER_IDS]
-    assert out["names"] == sorted(cases)  # India only (ADR-0009): no IBAN, sort code, routing or foreign VAT rule
+    assert out["names"] == sorted({name.split(":")[0] for name in cases})
+    # every rule the country table names has a twin in formats.js
+    from app import countries
+
+    named = {f.validator.split(":")[0] for c in countries.COUNTRIES.values() for f in c.company + c.tax + c.bank if f.validator}
+    assert named <= set(out["names"])
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -111,6 +142,51 @@ def test_the_interface_flags_exactly_what_the_server_asks_to_fix():
     out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
                                     timeout=30, check=True).stdout)
     assert out == [r[2] for r in rows], [r for r, o in zip(rows, out) if o != r[2]]
+
+
+FOREIGN_BASE = {  # one valid vendor per country, made-up numbers with right check digits
+    "US": {"tax": {"tax_id": "12-3456789"}, "bank": {"account_number": "4471902266", "routing_number": "071000013"}},
+    "GB": {"tax": {"tax_id": "GB123456782"}, "bank": {"account_number": "31926819", "sort_code": "60-16-13"}},
+    "DE": {"tax": {"tax_id": "DE135792460"}, "bank": {"iban": "DE44500105175407324931"}},
+}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("country", ["US", "GB", "DE"])
+def test_the_interface_flags_exactly_what_the_server_asks_to_fix_in_each_country(country):
+    """The same promise outside India: formatProblem(key, value, country) hints exactly when check_formats asks."""
+    from app import checks, countries
+    from tests.test_rules import BASE, ctx
+    import copy
+
+    table = countries.get(country)
+    fields = {"tax_id": ("tax", "tax_id", "tax_id_format")}
+    for f in table.bank:
+        if f.validator:
+            fields[f.key] = ("bank", f.key, f"bank_format:{f.key}")
+    if country == "GB":
+        fields["registration_number"] = ("company", "registration_number", "company_number_format")
+    cases = _foreign_cases([])
+    values = ["BADTAX", "123", "abc", "12345678", "1234567890123456789", "27AAPCB4821K1ZC", "AAPCB1234F",
+              "00000006", "SC123456", *cases["ein"][:3], *cases["gb_vat"][:4], *cases["de_vat"][:3], *cases["iban"][:4],
+              *cases["routing_number"][:2], *cases["sort_code"][:3]]
+    rows = []
+    for key, (group, field, check_id) in fields.items():
+        for value in values:
+            sub = copy.deepcopy(BASE)
+            sub["company"]["country"] = country
+            sub["company"]["address"]["country"] = country
+            sub["tax"] = dict(FOREIGN_BASE[country]["tax"])
+            sub["bank"] = {"account_holder": sub["bank"]["account_holder"], **FOREIGN_BASE[country]["bank"]}
+            sub.setdefault(group, {})[field] = value
+            got = [c for c in checks.check_formats(ctx(sub)) if c["id"] == check_id and c["result"] == "failed"]
+            rows.append([key, value, bool(got)])
+    script = (f"import('{(SRC / 'formats.js').as_uri()}').then(({{formatProblem}}) => "
+              f"console.log(JSON.stringify({json.dumps(rows)}.map(([k, v]) => !!formatProblem(k, v, {json.dumps(country)})))))")
+    out = json.loads(subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                                    timeout=30, check=True).stdout)
+    assert out == [r[2] for r in rows], [r for r, o in zip(rows, out) if o != r[2]]
+    assert any(r[2] for r in rows) and not all(r[2] for r in rows)
 
 
 def test_the_review_form_greys_out_approve_from_the_same_list_the_server_checks():

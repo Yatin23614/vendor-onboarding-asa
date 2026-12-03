@@ -6,7 +6,7 @@ import { api, DOC_LABELS } from '../../api.js'
 import { CATEGORIES, ENTITY_TYPES, Field, FileField, Select } from '../../components/VendorFields.jsx'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { withdrawals } from './docCheck.js'
-import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from './patch.js'
+import { buildPatch, correctionDocLabel, correctionHint, fieldsFor, slot, slotOfPath } from './patch.js'
 import { PHONE_HINT } from '../../phone.js'
 import PortalChip, { dateOf, isWorking, NEEDS_YOU_LINE, NotApprovedNext, STATUS_LINE } from '../../components/PortalStatus.jsx'
 import Pet from '../../pet/Pet.jsx'
@@ -113,16 +113,7 @@ export default function PortalRun() {
         ))}
       </div>
 
-      {/* A submission stored before the app became India-only (ADR-0009) opens, but can't be corrected here. */}
-      {needsYou && run.country && run.country !== 'IN' && (
-        <section className="step-card correction" aria-labelledby="fix-title">
-          <h2 id="fix-title">Send the correction</h2>
-          <p className="lede">This submission is for a business registered outside India, so it can't be corrected
-            here. Please write to the procurement team instead.</p>
-          <ContactLine email={contact} />
-        </section>
-      )}
-      {needsYou && (!run.country || run.country === 'IN') && <Correction id={run.id} askedFields={run.asked_fields || []}
+      {needsYou && <Correction id={run.id} country={run.country || 'IN'} askedFields={run.asked_fields || []}
                                askedDocuments={run.asked_documents || []} reviewRequested={run.review_requested_documents || []} />}
       <Pet step={null} intro={RUN_INTRO} payload={null} />
     </div>
@@ -132,7 +123,7 @@ export default function PortalRun() {
 const ASKED_LINE = 'We asked about this.'
 const inputId = (group, key) => `f-fix_${group.replace('.', '_')}_${key}`
 
-function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
+function Correction({ id, country, askedFields, askedDocuments, reviewRequested = [] }) {
   // Documents the vendor earlier asked a person to check. A file kept as it is keeps its request unless withdrawn.
   const [withdrawn, setWithdrawn] = useState({})
   const [values, setValues] = useState({})
@@ -140,7 +131,7 @@ function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
   const [error, setError] = useState(null)
   const [hints, setHints] = useState({})  // {slot: format hint}, as on the first form: hints only, the server decides
   const warned = useRef('')
-  const { files, fileErrors, choose, remove, clearError, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true })
+  const { files, fileErrors, choose, remove, clearError, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true, country })
   const navigate = useNavigate()
 
   const alertRef = useRef(null)
@@ -151,17 +142,19 @@ function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
 
   const asked = new Set(askedFields.map(slotOfPath))
   // The fields we asked about come first, in the form's own order; then everything else.
-  const fields = [...FIELDS.filter(([g, k]) => asked.has(slot(g, k))), ...FIELDS.filter(([g, k]) => !asked.has(slot(g, k)))]
+  const own = fieldsFor(country)
+  const fields = [...own.filter(([g, k]) => asked.has(slot(g, k))), ...own.filter(([g, k]) => !asked.has(slot(g, k)))]
+  const labelOfDoc = (doc) => correctionDocLabel(country, doc)
   const docs = [...askedDocuments.filter((d) => d in DOC_LABELS), ...Object.keys(DOC_LABELS).filter((d) => !askedDocuments.includes(d))]
   const pointers = [
-    ...FIELDS.filter(([g, k]) => asked.has(slot(g, k))).map(([g, k, label]) => [inputId(g, k), label]),
-    ...askedDocuments.filter((d) => d in DOC_LABELS).map((d) => [`f-${d}`, DOC_LABELS[d]]),
+    ...own.filter(([g, k]) => asked.has(slot(g, k))).map(([g, k, label]) => [inputId(g, k), label]),
+    ...askedDocuments.filter((d) => d in DOC_LABELS).map((d) => [`f-${d}`, labelOfDoc(d)]),
   ]
 
-  const hintFor = (group, key, value) => correctionHint(group, key, value)
+  const hintFor = (group, key, value) => correctionHint(group, key, value, country)
   const problems = () => {
     const out = {}
-    for (const [group, key] of FIELDS) {
+    for (const [group, key] of own) {
       const hint = hintFor(group, key, values[slot(group, key)])
       if (hint) out[slot(group, key)] = hint
     }
@@ -246,7 +239,7 @@ function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
                         }} {...bind} />
         })}
         {docs.map((doc) => (
-          <FileField key={doc} name={doc} label={DOC_LABELS[doc]} error={fileErrors[doc]} chosen={files[doc]?.name}
+          <FileField key={doc} name={doc} label={labelOfDoc(doc)} error={fileErrors[doc]} chosen={files[doc]?.name}
                      asked={askedDocuments.includes(doc) ? ASKED_LINE : undefined}
                      describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}
                      onChange={(e) => choose(doc, e)} onRemove={() => { remove(doc); clearError(doc) }}>
@@ -256,7 +249,7 @@ function Correction({ id, askedFields, askedDocuments, reviewRequested = [] }) {
               <p className="doc-check doc-check-line" aria-live="polite">
                 {withdrawn[doc] ? 'You withdrew your request for a person to check this document.' : 'You asked a person to check this document.'}
                 <button type="button" className="link" onClick={() => setWithdrawn((w) => ({ ...w, [doc]: !w[doc] }))}>
-                  {withdrawn[doc] ? 'Undo' : 'Withdraw'}<span className="sr-only"> the request for {DOC_LABELS[doc].toLowerCase()}</span>
+                  {withdrawn[doc] ? 'Undo' : 'Withdraw'}<span className="sr-only"> the request for {labelOfDoc(doc).toLowerCase()}</span>
                 </button>
               </p>
             )}

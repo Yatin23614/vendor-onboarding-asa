@@ -4,22 +4,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router-dom'
-import { api, DOC_LABELS } from '../../api.js'
+import { api } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
-import { BANK_FIELDS, BankFields, buildBody, CompanyFields, ContactFields, FileField, INDIA_ONLY, isRequired, TaxFields } from '../../components/VendorFields.jsx'
+import { BankFields, buildBody, CompanyFields, ContactFields, CountrySelect, FileField, isRequired, labelOf, legalNameHint, TaxFields } from '../../components/VendorFields.jsx'
+import { bankFields, companyFields, countryName, docHint, docLabel, taxFields } from '../../countries.js'
 import DocCheck, { checkId } from '../../components/DocCheck.jsx'
 import { attentionList } from './docCheck.js'
 import { formatProblem, formatProblems } from '../../formats.js'
 import Pet from '../../pet/Pet.jsx'
-import { clock, EMPTY_FORM, fromSubmission, hasValues, hintPayload, insuranceReason, missing, requiredDocuments, savedAt, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
+import { changeCountry, clock, documentSlots, EMPTY_FORM, fromSubmission, hasValues, hintPayload, insuranceReason, introFor, missing, requiredDocuments, savedAt, STEP_IDS, STEPS, summary, toSubmission } from './steps.js'
 import useFiles from './useFiles.js'
 import useTitle from '../../useTitle.js'
 
 const AUTOSAVE_MS = 2000
-// The fields of each step whose format the server checks (formats.js mirrors those rules).
-const formatKeys = (step) => ({
-  company: ['lei'], tax: ['tax_id', 'pan'], contact: ['email', 'phone'], bank: BANK_FIELDS.map(([k]) => k),
-}[step] || [])
+// The fields of each step whose format the server checks (formats.js mirrors those rules), for the country.
+const COMMON_FORMAT_KEYS = { company: ['lei'], contact: ['email', 'phone'] }
+const OWN_FIELDS = { company: companyFields, tax: taxFields, bank: bankFields }
+const formatKeys = (step, country) =>
+  [...(COMMON_FORMAT_KEYS[step] || []), ...(OWN_FIELDS[step]?.(country) || []).map((f) => f.key)]
 
 export default function PortalNew() {
   const { user } = useAuth()
@@ -33,7 +35,9 @@ export default function PortalNew() {
   const warned = useRef('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState(null)
-  const { files, fileErrors, choose, remove, clearError, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true })
+  const { files, fileErrors, choose, remove, clearError, clearAll, checks, reviews, askReview, undoReview, setNote, documentReviews, announcement } = useFiles({ live: true, country: form.country })
+  // The short notice after a country change cleared fields or files.
+  const [countryNote, setCountryNote] = useState('')
   const navigate = useNavigate()
   const heading = useRef(null)
   const sent = useRef(false)
@@ -161,7 +165,7 @@ export default function PortalNew() {
   }
   // On leaving a field, its format hint (or none). A "Required" error stays until the vendor types.
   const checkFormat = (key) => {
-    const problem = formatProblem(key, formRef.current[key])
+    const problem = formatProblem(key, formRef.current[key], formRef.current.country)
     setErrors((e) => {
       if (problem) return e[key] === problem ? e : { ...e, [key]: problem }
       if (!e[key] || e[key] === 'Required') return e
@@ -174,7 +178,27 @@ export default function PortalNew() {
   // would miss it. Next checks every field anyway.
   const bind = (key) => ({ value: form[key] ?? '', onChange: (e) => set(key, e.target.value), error: errors[key],
     onBlur: (e) => { if (!e.relatedTarget?.closest?.('.step-actions')) checkFormat(key) } })
-  const go = (id) => { setErrors({}); setSendError(null); setFormatNote(false); setStep(id) }
+  const go = (id) => { setErrors({}); setSendError(null); setFormatNote(false); setCountryNote(''); setStep(id) }
+
+  // A new country: its own tax, bank and company-number fields, and its own documents. What was typed for the old
+  // country is cleared (it could not be sent: the server refuses another country's fields), and the vendor is told.
+  const pickCountry = (code) => {
+    const before = formRef.current
+    const { form: next, cleared } = changeCountry(before, code)
+    const hadFiles = Object.keys(files).length > 0
+    if (next === before) return
+    setForm(next)
+    setErrors((e) => { const n = { ...e }; delete n.country; for (const k of cleared) delete n[k]; return n })
+    if (hadFiles) clearAll()
+    if (before.country && (cleared.length || hadFiles)) {
+      const what = [cleared.length && `${cleared.map((k) => labelOf(k, before.country).replace(' (optional)', '')).join(', ')}`,
+        hadFiles && 'the attached documents'].filter(Boolean).join(' and ')
+      setCountryNote(`You changed the country to ${countryName(code) || 'none'}, so we cleared ${what}. ` +
+        'They are different in each country: please fill them in again.')
+    } else {
+      setCountryNote('')
+    }
+  }
 
   function next() {
     // A file just refused is the problem to fix first: don't bury it under every empty box turning "Required".
@@ -184,8 +208,9 @@ export default function PortalNew() {
       setFocusTick((t) => t + 1)
       return
     }
-    const formats = formatProblems(formatKeys(step), form)
-    const key = `${step}:${JSON.stringify(formats)}:${formatKeys(step).map((k) => form[k]).join('|')}`
+    const keys = formatKeys(step, form.country)
+    const formats = formatProblems(keys, form)
+    const key = `${step}:${JSON.stringify(formats)}:${keys.map((k) => form[k]).join('|')}`
     if (Object.keys(formats).length && warned.current !== key) {
       warned.current = key
       setErrors(formats)
@@ -215,7 +240,8 @@ export default function PortalNew() {
   }
 
   const required = requiredDocuments(form)
-  const attention = attentionList(files, checks, reviews)
+  const country = form.country
+  const attention = attentionList(files, checks, reviews, form.country)
   const why = insuranceReason(form)
 
   return (
@@ -247,21 +273,30 @@ export default function PortalNew() {
         {step !== 'review' && (
           <form className="step-fields" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
             {step !== 'documents' && <p className="req-legend wide-row"><span aria-hidden="true">*</span> Required</p>}
-            {step === 'company' && <CompanyFields
-              bind={(k) => ({ ...bind(k), required: isRequired(k),
-                ...(k === 'legal_name' && prefill && form.legal_name === prefill
-                  ? { hint: `Filled in from your account. Change it if your legal name is different. ${INDIA_ONLY}` } : {}) })} />}
-            {step === 'tax' && <TaxFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
-            {step === 'bank' && <BankFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} lookupIfsc={api.portalIfsc} />}
+            {countryNote && <p className="banner country-note wide-row" role="status">{countryNote}</p>}
+            {step === 'company' && (
+              <>
+                <CountrySelect country={country} onCountry={pickCountry} error={errors.country} />
+                <p className="field-hint wide-row" id="country-why">
+                  Where your company is registered. The tax ID, bank details and documents we ask for depend on it.
+                </p>
+                <CompanyFields country={country}
+                  bind={(k) => ({ ...bind(k), required: isRequired(k, country),
+                    ...(k === 'legal_name' && prefill && form.legal_name === prefill
+                      ? { hint: `Filled in from your account. Change it if your legal name is different. ${legalNameHint(country)}` } : {}) })} />
+              </>
+            )}
+            {step === 'tax' && <TaxFields country={country} bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} />}
+            {step === 'bank' && <BankFields country={country} bind={(k) => ({ ...bind(k), required: isRequired(k, country) })} lookupIfsc={api.portalIfsc} />}
             {step === 'contact' && <ContactFields bind={(k) => ({ ...bind(k), required: isRequired(k) })} />}
             {step === 'documents' && (
               <>
-                <p className="lede wide-row">PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>
+                <p className="lede wide-row">The documents for a company registered in {countryName(country)}. PDF files only, up to 10 MB each. Documents marked * must be attached to go on.</p>
                 <p className="lede wide-row">Files aren't saved in drafts. Attach them again before you send.</p>
                 <p className="lede wide-row">We take a quick look at each file as you attach it. It's only advice: you can always go on.</p>
-                {[...required, ...Object.keys(DOC_LABELS).filter((d) => !required.includes(d))].map((doc) => (
-                  <FileField key={doc} name={doc} label={DOC_LABELS[doc]} required={required.includes(doc)}
-                             note={required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'}
+                {documentSlots(form).map((doc) => (
+                  <FileField key={`${country}-${doc}`} name={doc} label={docLabel(country, doc)} required={required.includes(doc)}
+                             note={`${required.includes(doc) ? (doc === 'insurance_certificate' ? `Needed. ${why}` : 'Needed.') : 'Optional.'} ${docHint(country, doc)}`.trim()}
                              error={fileErrors[doc] || errors[doc]} chosen={files[doc]?.name}
                              describedBy={files[doc] && checks[doc] ? checkId(doc) : undefined}
                              onChange={(e) => { choose(doc, e); setErrors((x) => { const n = { ...x }; delete n[doc]; return n }) }}
@@ -327,7 +362,7 @@ export default function PortalNew() {
 
       {/* Outside the step body, so a check result that arrives after Next is still announced. */}
       <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
-      <Pet step={step} intro={STEPS[index].intro} payload={step === 'review' ? null : hintPayload(step, form, files)} />
+      <Pet step={step} intro={introFor(step, form.country)} payload={step === 'review' ? null : hintPayload(step, form, files)} />
 
       {blocker.state === 'blocked' && <LeaveDialog onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />}
     </div>

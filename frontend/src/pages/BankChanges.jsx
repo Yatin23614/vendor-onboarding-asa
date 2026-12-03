@@ -88,7 +88,7 @@ export default function BankChanges() {
   )
 }
 
-// Requests made before the app became India-only (ADR-0009) may hold these; they are shown as stored.
+// The bank fields of the US, UK and Germany (ADR-0011), by their usual names.
 const OLD_LABELS = { routing_number: 'ABA routing number', sort_code: 'Sort code', iban: 'IBAN', swift: 'BIC / SWIFT' }
 
 function BankBlock({ title, bank }) {

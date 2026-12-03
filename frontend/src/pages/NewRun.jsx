@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, DOC_LABELS } from '../api.js'
+import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { BankFields, buildBody, buildSubmission, CompanyFields, ContactFields, FileField, TaxFields } from '../components/VendorFields.jsx'
+import { BankFields, buildBody, buildSubmission, CompanyFields, ContactFields, CountrySelect, FileField, TaxFields } from '../components/VendorFields.jsx'
+import { countryName, docLabel, documentsOf } from '../countries.js'
 import useTitle from '../useTitle.js'
 
 export default function NewRun() {
@@ -78,12 +79,15 @@ function Sample({ s, busy, onRun }) {
 export function OwnForm({ onDone }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState(null)
+  // The country of registration picks the tax, bank and document fields. The fieldsets that depend on it are keyed
+  // on it, so a new country starts them empty (the form is not controlled: FormData reads it on send).
+  const [country, setCountry] = useState('')
 
   async function submit(event) {
     event.preventDefault()
     const f = new FormData(event.currentTarget)
     const v = (k) => (f.get(k) || '').toString().trim() || null
-    const body = buildBody(buildSubmission(v), (docType) => f.get(docType))
+    const body = buildBody(buildSubmission(v, country || null), (docType) => f.get(docType))
     setSending(true)
     setError(null)
     try {
@@ -102,24 +106,32 @@ export function OwnForm({ onDone }) {
       </p>
       <fieldset>
         <legend>Company</legend>
-        <CompanyFields />
+        <CountrySelect country={country} onCountry={setCountry} />
+        <CompanyFields country={country} />
       </fieldset>
-      <fieldset>
-        <legend>Tax</legend>
-        <TaxFields />
-      </fieldset>
-      <fieldset>
-        <legend>Bank account for payments</legend>
-        <BankFields lookupIfsc={api.staffIfsc} />
-      </fieldset>
+      {!country && <p className="muted small">Choose the country of registration to see its tax, bank and document fields.</p>}
+      {country && (
+        <>
+          <fieldset key={`tax-${country}`}>
+            <legend>Tax ({countryName(country)})</legend>
+            <TaxFields country={country} />
+          </fieldset>
+          <fieldset key={`bank-${country}`}>
+            <legend>Bank account for payments</legend>
+            <BankFields country={country} lookupIfsc={api.staffIfsc} />
+          </fieldset>
+        </>
+      )}
       <fieldset>
         <legend>Contact and scope</legend>
         <ContactFields />
       </fieldset>
-      <fieldset>
-        <legend>Documents (PDF)</legend>
-        {Object.entries(DOC_LABELS).map(([key, label]) => <FileField key={key} name={key} label={label} />)}
-      </fieldset>
+      {country && (
+        <fieldset key={`docs-${country}`}>
+          <legend>Documents (PDF)</legend>
+          {documentsOf(country).map((d) => <FileField key={d.key} name={d.key} label={docLabel(country, d.key)} note={d.hint} />)}
+        </fieldset>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary" disabled={sending}>{sending ? 'Sending…' : 'Run onboarding checks'}</button>
     </form>

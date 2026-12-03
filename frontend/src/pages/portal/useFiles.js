@@ -9,7 +9,9 @@ import { api } from '../../api.js'
 import { announce, CHECK_TIMEOUT_MS, checkWithRetry, documentReviews as reviewsFor, pause, readAnswer } from './docCheck.js'
 import { fileProblem } from './steps.js'
 
-export default function useFiles({ live = false } = {}) {
+export default function useFiles({ live = false, country = null } = {}) {
+  const countryRef = useRef(country)  // the vendor's country of registration: the check reads its document names
+  countryRef.current = country
   const [files, setFiles] = useState({})
   const [fileErrors, setFileErrors] = useState({})
   const [checks, setChecks] = useState({})    // doc -> {state: checking | done | unavailable, status, reasons}
@@ -42,7 +44,7 @@ export default function useFiles({ live = false } = {}) {
       const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
       let result
       try {
-        result = readAnswer(await checkWithRetry((signal) => api.portalCheckDocument(doc, file, signal), controller.signal, pause))
+        result = readAnswer(await checkWithRetry((signal) => api.portalCheckDocument(doc, file, signal, countryRef.current), controller.signal, pause))
       } catch {
         result = { state: 'unavailable' }  // a 429, a failed request or a timeout: a quiet note, never an error
       } finally {
@@ -51,7 +53,7 @@ export default function useFiles({ live = false } = {}) {
       }
       if (generation.current[doc] !== mine) return
       setChecks((c) => ({ ...c, [doc]: result }))
-      setAnnouncement(announce(doc, result))
+      setAnnouncement(announce(doc, result, countryRef.current))
     }
     queue.current = queue.current.then(run, run)
   }
@@ -78,6 +80,18 @@ export default function useFiles({ live = false } = {}) {
     setFileErrors((e) => { const next = { ...e }; delete next[doc]; return next })
   }, [])
 
+  // A new country: every file, check and review goes (its documents are different).
+  const clearAll = useCallback(() => {
+    for (const doc of Object.keys(generation.current)) forget(doc)
+    for (const c of Object.values(controllers.current)) c.abort()
+    controllers.current = {}
+    setFiles({})
+    setFileErrors({})
+    setChecks({})
+    setReviews({})
+    setAnnouncement('')
+  }, [])
+
   const askReview = useCallback((doc) => setReviews((r) => ({ ...r, [doc]: { note: '' } })), [])
   const undoReview = useCallback((doc) => setReviews((r) => { const next = { ...r }; delete next[doc]; return next }), [])
   const setNote = useCallback((doc, note) => setReviews((r) => (r[doc] ? { ...r, [doc]: { note } } : r)), [])
@@ -85,7 +99,7 @@ export default function useFiles({ live = false } = {}) {
   const documentReviews = () => reviewsFor(reviews, files)
 
   return {
-    files, fileErrors, choose, remove,
+    files, fileErrors, choose, remove, clearAll,
     clearError: (doc) => setFileErrors((e) => { const n = { ...e }; delete n[doc]; return n }),
     checks, reviews, askReview, undoReview, setNote, documentReviews, announcement,
   }

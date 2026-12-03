@@ -97,7 +97,7 @@ def test_another_countrys_tax_id_is_recognised_and_explained():
     sub["tax"]["tax_id"] = "GB284917518"
     row = failing(checks.check_formats(ctx(sub)))["tax_id_format"]
     assert row["evidence"]["detected_country"] == "GB"
-    assert "United Kingdom number" in row["request"] and "registered in Germany" in row["request"]
+    assert "is from the United Kingdom. As a company registered in Germany" in row["request"]
     assert "correct your country" not in row["request"]  # the correction form has no country field
 
 

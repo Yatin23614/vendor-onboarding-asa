@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, DOC_LABELS } from '../../api.js'
+import { bankFields, docLabel, taxLabel } from '../../countries.js'
 import { can, useAuth } from '../../auth.jsx'
 import { Email, PERCENT } from './shared.jsx'
 import { PHONE_HINT } from '../../phone.js'
@@ -66,11 +67,7 @@ export default function Verdict({ run, decision, onChange }) {
         </details>
       )}
       {canAct && !run.superseded_by && run.status === 'pending' && run.pending_kind === 'vendor_action' && (
-        // A run stored before the app became India-only (ADR-0009) can't be corrected; the server refuses it too.
-        run.country && run.country !== 'IN'
-          ? <p className="muted small outside-india">This vendor is registered outside India, so this submission can't
-              be corrected here any more. Contact the vendor directly if anything needs to change.</p>
-          : <VendorFix run={run} />
+        <VendorFix run={run} />
       )}
       {canAct && run.status === 'pending' && run.pending_kind === 'internal_review' && <ReviewForm run={run} onDone={onChange} />}
     </section>
@@ -95,6 +92,7 @@ function VendorFix({ run }) {
   const [error, setError] = useState(null)
   // The canned corrections exist only for sample vendors, and only in demo mode (a live site has no samples).
   const isSample = demo && ((run.source || '').startsWith('sample:') || run.parent_id)
+  const country = run.country || 'IN'  // the run's country picks the bank fields and names (a run with none is India's)
 
   async function go(promise) {
     setBusy(true)
@@ -115,7 +113,7 @@ function VendorFix({ run }) {
     const patch = {}
     if (v('tax_id')) patch.tax = { tax_id: v('tax_id') }
     const bank = {}
-    for (const k of ['account_holder', 'account_number', 'ifsc']) if (v(k)) bank[k] = v(k)
+    for (const k of ['account_holder', ...bankFields(country).map((f) => f.key)]) if (v(k)) bank[k] = v(k)
     if (Object.keys(bank).length) patch.bank = bank
     if (v('phone')) patch.contact = { phone: v('phone') }
     const body = new FormData()
@@ -139,13 +137,14 @@ function VendorFix({ run }) {
       {open && (
         <form className="form compact-form" onSubmit={upload}>
           <p className="muted small">Only fill in what changed. Everything else carries over from this attempt.</p>
-          <label><span>Corrected GSTIN</span><input name="tax_id" /></label>
+          <label><span>Corrected {taxLabel(country)}</span><input name="tax_id" /></label>
           <label><span>Account holder</span><input name="account_holder" /></label>
-          <label><span>Account number</span><input name="account_number" /></label>
-          <label><span>IFSC code</span><input name="ifsc" /></label>
+          {bankFields(country).map((f) => (
+            <label key={f.key}><span>{f.label.replace(' (optional)', '')}</span><input name={f.key} /></label>
+          ))}
           <label><span>Contact phone</span><input name="phone" type="tel" maxLength={40} aria-describedby="fix-phone-hint" /></label>
           <p className="muted small wide" id="fix-phone-hint">Phone: {PHONE_HINT} If you change the bank or contact details, someone else must approve the run.</p>
-          {Object.entries(DOC_LABELS).map(([k, label]) => (
+          {Object.keys(DOC_LABELS).map((k) => [k, docLabel(country, k)]).map(([k, label]) => (
             <label key={k} className="wide"><span>Replace: {label}</span><input type="file" name={k} accept="application/pdf" /></label>
           ))}
           <button className="button primary" disabled={busy}>Run checks again</button>
