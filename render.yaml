@@ -1,0 +1,40 @@
+# Render blueprint: one web service built from the Dockerfile.
+# Render dashboard > New > Blueprint > pick this repo. Then fill in the three "sync: false" values.
+# Free plan: sleeps after ~15 min idle and loses /data (database, uploads) on every restart or deploy.
+# For a lasting demo use plan: starter and add the disk below.
+services:
+  - type: web
+    name: vendor-onboarding
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    # Starter plan only: keep the database and uploaded files across restarts.
+    # disk:
+    #   name: data
+    #   mountPath: /data
+    #   sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8000"
+      # Render's proxy is the only way in, so trusting its forwarded address is safe here.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: VO_COOKIE_SECURE
+        value: "1"
+      - key: VO_DEMO_USERS
+        value: "0"
+      - key: VO_LLM
+        value: "off"
+      - key: VO_VERIFIERS
+        value: fake
+      # Your service address, for example https://vendor-onboarding.onrender.com
+      - key: VO_PUBLIC_URL
+        sync: false
+      - key: VO_PROCUREMENT_CONTACT
+        sync: false
+      # An admin account made at start-up. The password is never stored in the repo.
+      - key: VO_ADMIN_EMAIL
+        sync: false
+      - key: VO_ADMIN_PASSWORD
+        sync: false

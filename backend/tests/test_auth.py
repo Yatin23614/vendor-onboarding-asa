@@ -53,6 +53,29 @@ def test_demo_users_only_in_demo_mode(monkeypatch):
     assert auth.verify_password("demo-password-viewer", auth.find_user("viewer@example.test")["password_hash"])
 
 
+def test_admin_from_env_is_made_once_and_only_when_both_are_set(monkeypatch):
+    monkeypatch.delenv("VO_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("VO_ADMIN_PASSWORD", raising=False)
+    auth.seed_admin_from_env()
+    assert auth.db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+    monkeypatch.setenv("VO_ADMIN_EMAIL", "boss@example.test")
+    auth.seed_admin_from_env()  # no password: nothing is made
+    assert auth.find_user("boss@example.test") is None
+    monkeypatch.setenv("VO_ADMIN_PASSWORD", "a long enough pw")
+    auth.seed_admin_from_env()
+    boss = auth.find_user("boss@example.test")
+    assert boss["role"] == "admin" and auth.verify_password("a long enough pw", boss["password_hash"])
+    auth.seed_admin_from_env()  # again: still one account, no error
+    assert auth.db.conn().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
+
+
+def test_admin_from_env_with_a_short_password_is_skipped_not_fatal(monkeypatch):
+    monkeypatch.setenv("VO_ADMIN_EMAIL", "boss@example.test")
+    monkeypatch.setenv("VO_ADMIN_PASSWORD", "short")
+    auth.seed_admin_from_env()
+    assert auth.find_user("boss@example.test") is None
+
+
 # ---------------------------------------------------------------- sessions and login
 
 import hashlib  # noqa: E402

@@ -407,3 +407,7 @@ Dockerfile            one image: interface, API, Tesseract, models
 docker-compose.yml    the app alone (SQLite), or with Postgres + S3 (--profile full)
 ```
 
+
+## Deploy on Render
+
+`render.yaml` describes one Docker web service. In Render choose New > Blueprint, pick this repo, and fill in `VO_PUBLIC_URL` (your `https://<name>.onrender.com` address), `VO_PROCUREMENT_CONTACT`, `VO_ADMIN_EMAIL` and `VO_ADMIN_PASSWORD` (12 characters or more). The admin account is made at start-up if it does not exist. The free plan sleeps when idle and loses `/data` on every restart; use the starter plan with the disk in `render.yaml` to keep data.
