@@ -153,8 +153,8 @@ def test_good_and_missing_optional_ids():
 
 
 def test_the_registration_number_has_no_format_row():
-    """The UK company-number rule went with the UK (ADR-0009); a CIN on the form is compared with the
-    certificate of incorporation when one is read, never format-checked on its own."""
+    """The company-number format rule is for UK vendors only (ADR-0011); for an Indian vendor a CIN on the form is
+    compared with the certificate of incorporation when one is read, never format-checked on its own."""
     ids_seen = set(formats({"registration_number": "anything at all"}))
     assert "company_number_format" not in ids_seen
 

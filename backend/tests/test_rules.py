@@ -96,8 +96,8 @@ def test_sole_proprietor_may_be_paid_into_own_name():
 
 
 def test_there_is_no_bank_country_rule_any_more():
-    """Every vendor and every account is Indian (ADR-0009): the IFSC names an Indian branch, so the old "bank
-    account abroad" row is gone, whatever a stray bank_country says."""
+    """The old "bank account abroad" row read a typed bank_country; that field is gone (the bank country now
+    comes from an IBAN, ADR-0011), so a stray bank_country on an Indian form makes no row."""
     sub = copy.deepcopy(BASE)
     sub["bank"]["bank_country"] = "AE"
     assert "bank_country" not in by_id(checks.check_cross(ctx(sub)))

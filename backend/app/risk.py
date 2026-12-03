@@ -20,8 +20,8 @@ from app.ml.metrics import platt
 
 CARD = "vendor_risk"
 CHALLENGER_CARD = "vendor_risk_challenger"
-# Every vendor is Indian and paid into an Indian account (ADR-0009), so the country and "bank abroad" facts
-# the earlier model had are gone.
+# No country or "bank abroad" fact (they went with ADR-0009 and were not brought back with ADR-0011): foreign
+# vendors are scored on the same signals as Indian ones. Adding them needs new history and a retrain.
 GROUPS = ("category", "entity", "spend", "age", "email", "scanned", "website")
 FREE_MAIL = rules.FREE_MAIL
 MIN_REASON_PUSH = 0.15  # log-odds; smaller pushes are noise, not reasons a reviewer can act on
