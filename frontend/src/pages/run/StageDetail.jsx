@@ -140,6 +140,7 @@ function Extractions({ items }) {
           <ReaderNote d={d} />
           {d.notes && !d.confirmed_by?.length && !d.escalated_because?.length && <p className="muted small">{d.notes}</p>}
           {d.scan && <ScanFacts scan={d.scan} />}
+          {d.authenticity && <FileTraces a={d.authenticity} />}
         </article>
       ))}
     </div>
@@ -172,6 +173,45 @@ function ScanFacts({ scan }) {
           <img src={`/api/ela/${scan.ela_map}`} alt="The scan with the areas that look pasted in outlined in red" />
           <figcaption className="muted small">Outlined in red: parts of the image that were compressed differently from the rest of the page.</figcaption>
         </figure>
+      )}
+    </div>
+  )
+}
+
+const SIGNATURE = {
+  intact: ['good', 'signed, and unchanged since signing'],
+  changed: ['bad', 'signed, but changed after signing'],
+  invalid: ['bad', 'signature does not match the file'],
+  untrusted: ['bad', 'signed by an issuer we do not trust'],
+  not_checked: ['muted', 'signed, not checked here'],
+}
+
+// What the file itself says (ADR-0012): signature, editing software, reuse by another vendor and the learned
+// score. Staff only: the run page is a staff page, and the vendor never sees any of it.
+function FileTraces({ a }) {
+  if (a.error) return <div className="scan-facts"><p className="muted small">File traces could not be read.</p></div>
+  const sig = SIGNATURE[a.signature?.status]
+  const model = a.model || {}
+  return (
+    <div className="scan-facts">
+      <p className="scan-title">The file itself</p>
+      <p className="small">
+        Digital signature:{' '}
+        {sig ? <b className={sig[0]}>{sig[1]}</b> : <span className="muted">none (normal for a scan)</span>}
+        {a.signature?.signer && <span className="muted"> ({a.signature.signer})</span>}
+      </p>
+      <p className="small">
+        Made with:{' '}
+        {a.editors?.length ? <b className="bad">{a.editors.join(', ')}</b> : <span>{a.producer || 'not stated'}</span>}
+        {a.saved_again > 1 && <b className="bad"> · saved {a.saved_again} times</b>}
+      </p>
+      {a.reused_by?.length > 0 && (
+        <p className="small"><b className="bad">Also sent by another applicant</b> <span className="muted">(run {a.reused_by.join(', ')})</span></p>
+      )}
+      {model.chance != null && (
+        <Meter label={model.status === 'shadow' ? 'Learned authenticity score (shadow, changes nothing)' : 'Learned authenticity score'}
+               value={model.chance} bad={model.flagged}
+               note={model.reasons?.length ? model.reasons.join(', ') : 'nothing stands out'} />
       )}
     </div>
   )
