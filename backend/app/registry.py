@@ -113,9 +113,9 @@ def screen_sanctions(name: str | None) -> tuple[str, dict] | None:
 
 
 def bank_key(bank: dict, country: str | None) -> str | None:
-    """One string per real bank account, whatever way it was written down. New accounts are Indian (IFSC and
-    account number). The IBAN, ABA and sort-code forms are kept so the rows stored before ADR-0009 give the
-    same key as before, and an account shared with an old vendor is still found."""
+    """One string per real bank account, whatever way it was written down. Each country writes it its own way
+    (ADR-0011): an IBAN, an ABA routing number, a sort code or an IFSC, each with the account number. The same
+    account always gives the same key, so an account shared with another vendor is found."""
     iban = ids._clean(bank.get("iban")) if bank.get("iban") else ""
     if iban:
         return f"IBAN:{iban}"
