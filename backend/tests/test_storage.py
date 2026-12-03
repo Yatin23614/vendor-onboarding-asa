@@ -138,7 +138,9 @@ def test_recheck_reproduces_an_old_decision_and_shows_what_changed_since(monkeyp
 
 def test_similar_vendor_names_are_found():
     found = registry.vendors_similar(db.conn(), "Summit Stationary Pvt Ltd")
-    assert found and found[0]["legal_name"].startswith("SUMMIT STATIONERY")
+    # Two vendors share the name since ADR-0011 (V-1017 in India, V-1031 in the US); both are found, on both stores
+    assert {f["id"] for f in found} >= {"V-1017", "V-1031"}
+    assert found[0]["legal_name"].upper().startswith("SUMMIT STATIONERY")
 
 
 @pytest.mark.skipif(not analytics.available(), reason="duckdb not installed")
