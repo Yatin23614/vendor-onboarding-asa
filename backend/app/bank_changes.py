@@ -21,7 +21,7 @@ import uuid
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app import auth, db, decide, extract, files, pipeline, registry, site
+from app import auth, countries, db, decide, extract, files, pipeline, registry, site
 from app import checks as rules
 from app.schema import Bank
 
@@ -46,21 +46,18 @@ SELF_CONFIRM = "You approved this; another person must confirm it."
 NOT_WAITING = "This request is no longer waiting for confirmation."
 NOW_SHARED = "This bank account is now on file for another vendor, so the change can't be applied."
 NOT_ACTIVE = "This vendor record is no longer active, so the change can't be applied."
-OUTSIDE_INDIA_STAFF = ("This vendor is registered outside India, so its bank can no longer be changed here "
-                       "(ADR-0009). Reject the request; the old bank stays in use.")
 
 
-def _refuse_outside_india(vendor: dict) -> None:
-    """A request made for a UK, German or US vendor before ADR-0009 can't be approved or applied (review M2):
-    old records cannot change. Rejecting stays open, because it never moves money."""
-    if (vendor.get("country") or "IN") != "IN":
-        raise Conflict(OUTSIDE_INDIA_STAFF)
+def vendor_country(vendor: dict) -> str:
+    """The country the vendor record's bank fields follow (ADR-0011). A record with none is Indian."""
+    return countries.get(vendor.get("country")).code if countries.get(vendor.get("country")) else countries.DEFAULT
 
 
-def outside_india() -> str:
-    """For a vendor record made before the app became India-only (ADR-0009): its bank can't change online."""
-    return (f"Bank details can be changed here only for vendors registered in India. Please contact "
-            f"{site.procurement_contact()} to change yours.")
+class Invalid(Exception):
+    """Bank fields of another country's form (a German vendor sending an IFSC code): 422, in plain words."""
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
 
 
 class NotFound(Exception):
@@ -156,13 +153,15 @@ def _check_limits(c, user_id: int, vendor_id: str) -> None:
 def _run_checks(vendor: dict, bank: dict, filename: str, key: str) -> list[dict]:
     """The onboarding rules on the new details. The letter is read like any onboarding document (local readers
     first, the LLM last), against the approved submission with the new bank laid over it."""
+    country = vendor_country(vendor)
     sub = {**vendor["submission"], "bank": bank}
+    sub["company"] = {**(sub.get("company") or {}), "country": country}
     reading = extract.extract(files.local_path(key), "bank_letter", sub=sub, today=rules.today())
     ctx = rules.Ctx(sub=sub, docs={"bank_letter": {"id": None, "filename": filename, "extraction": reading}},
                     conn=db.conn())
     items = rules.check_documents(ctx)
-    verdicts = pipeline.fetch_verdicts({"bank": bank})  # the IFSC only
-    items += rules.check_bank_change(bank, ctx.fields("bank_letter"), verdicts, sub=vendor["submission"],
+    verdicts = pipeline.fetch_verdicts({"company": {"country": country}, "bank": bank})  # India: the IFSC only
+    items += rules.check_bank_change(bank, country, ctx.fields("bank_letter"), verdicts, sub=vendor["submission"],
                                      conn=db.conn())
     return items
 
@@ -200,8 +199,9 @@ def create(user: dict, bank: dict, letter: tuple[str, bytes]) -> dict:
     vendor = approved_vendor(user["id"])
     if vendor is None:
         raise NotFound()
-    if (vendor.get("country") or "IN") != "IN":
-        raise Conflict(outside_india())
+    problems = countries.foreign_fields(vendor_country(vendor), {"bank": bank})
+    if problems:
+        raise Invalid(" ".join(dict.fromkeys(problems)))
     _check_limits(db.conn(), user["id"], vendor["id"])  # early, before any file is stored or read
 
     filename, content = letter
@@ -301,7 +301,6 @@ def approve(change_id: str, user: dict, note: str, called_number: str | None = N
     With no number on file, they must say which number they called and where it came from (Ruling BO). Either
     way the number goes into the audit line, so the trail shows which number was called and why we trusted it."""
     vendor = _vendor_for(_row(change_id))
-    _refuse_outside_india(vendor)
     phone = on_file(vendor)["contact_phone"]
     if phone:
         called, source = phone, "on_file"  # a number sent as well is ignored: the run's number is the one
@@ -324,7 +323,6 @@ def confirm(change_id: str, user: dict) -> dict:
     """The second approver, never the first: the new details replace the old ones on the vendor record."""
     row = _row(change_id)
     vendor = _vendor_for(row)
-    _refuse_outside_india(vendor)
     bank = db.loads(row["bank"])
     key = registry.bank_key(bank, vendor.get("country")) or ""
     email, name = _contact(vendor["submission"])
@@ -563,7 +561,7 @@ def letter(change_id: str) -> bytes:
     return data
 
 
-ERRORS = (NotFound, Conflict, TooMany)
+ERRORS = (NotFound, Conflict, TooMany, Invalid)
 
 
 def http_error(error: Exception) -> HTTPException:
@@ -572,4 +570,6 @@ def http_error(error: Exception) -> HTTPException:
         return HTTPException(404, NOT_FOUND)
     if isinstance(error, Conflict):
         return HTTPException(409, error.message)
+    if isinstance(error, Invalid):
+        return HTTPException(422, error.message)
     return HTTPException(429, TOO_MANY)

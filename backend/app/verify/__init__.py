@@ -1,4 +1,6 @@
-"""Free official checks on business identifiers: GLEIF (the optional LEI) and the IFSC directory.
+"""Free official checks on business identifiers: EU VIES (German VAT IDs), Companies House (UK company
+numbers), GLEIF (the optional LEI) and the IFSC directory (Indian bank branches). Which apply to a vendor is in
+app/countries.py.
 
 `lookup()` checks the cache, calls the service and stores the answer unless it is `unknown`.
 VO_VERIFIERS is off | live | fake. Empty or unset means "choose": off when VO_LLM=off, fake in demo mode
@@ -10,11 +12,11 @@ import datetime
 import os
 
 from .. import db
-from . import base, fake, gleif, ifsc
+from . import base, companies_house, fake, gleif, ifsc, vies
 from .base import Verdict
 
 CACHE_HOURS = 24
-SERVICES = {"gleif": gleif, "ifsc": ifsc}
+SERVICES = {"vies": vies, "companies_house": companies_house, "gleif": gleif, "ifsc": ifsc}
 _last: dict[str, dict] = {}  # the latest outcome per service in this process, unknown included
 
 

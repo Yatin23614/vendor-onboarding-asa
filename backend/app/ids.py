@@ -1,4 +1,6 @@
-"""Format and checksum rules for Indian tax IDs (GSTIN, PAN) and bank identifiers (IFSC, account number).
+"""Format and checksum rules for tax IDs and bank identifiers of the four countries we onboard (ADR-0011):
+India (GSTIN, PAN, IFSC), the United States (EIN, ABA routing number), the United Kingdom (VAT number, sort
+code, company number) and Germany (USt-IdNr.), plus the IBAN and the optional LEI.
 
 Every validator returns (normalised value, problem code or None). Problem codes are turned into
 plain-language reasons in checks.py.
@@ -22,6 +24,11 @@ PAN_PATTERN = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 PAN_HOLDER = {"C": "company", "P": "individual", "F": "partnership", "H": "huf", "A": "aop",
               "T": "trust", "B": "boi", "L": "local_authority", "J": "artificial_person", "G": "government"}
 IFSC_PATTERN = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+
+# EIN prefixes the IRS has never issued.
+EIN_BAD_PREFIXES = {"00", "07", "08", "09", "17", "18", "19", "28", "29", "49", "69", "70", "78", "79", "89", "96", "97"}
+
+IBAN_LENGTHS = {"DE": 22, "GB": 22, "FR": 27, "NL": 18, "ES": 24, "IT": 27, "IE": 22, "CH": 21, "AE": 23}
 
 # GST state codes for the states the sample data uses; anything else is not cross-checked.
 GST_STATES = {
@@ -66,9 +73,107 @@ def validate_pan(raw: str | None) -> tuple[str, str | None]:
     return value, None
 
 
+def validate_ein(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not re.fullmatch(r"[0-9]{9}", value):
+        return value, "pattern"
+    if value[:2] in EIN_BAD_PREFIXES:
+        return value, "prefix"
+    return f"{value[:2]}-{value[2:]}", None
+
+
+def validate_gb_vat(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not value.startswith("GB"):
+        return value, "prefix"
+    digits = value[2:]
+    if not re.fullmatch(r"[0-9]{9}", digits):
+        return value, "pattern"
+    total = sum(int(d) * w for d, w in zip(digits[:7], range(8, 1, -1)))
+    check = int(digits[7:])
+    if (total + check) % 97 != 0 and (total + check + 55) % 97 != 0:
+        return value, "checksum"
+    return value, None
+
+
+def validate_de_vat(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not value.startswith("DE"):
+        return value, "prefix"
+    digits = value[2:]
+    if not re.fullmatch(r"[1-9][0-9]{8}", digits):
+        return value, "pattern"
+    if de_vat_check_digit(digits[:8]) != int(digits[8]):
+        return value, "checksum"
+    return value, None
+
+
+def de_vat_check_digit(first8: str) -> int:
+    """ISO 7064 MOD 11,10, as used by the German USt-IdNr."""
+    product = 10
+    for d in first8:
+        total = (int(d) + product) % 10 or 10
+        product = (2 * total) % 11
+    check = 11 - product
+    return 0 if check == 10 else check
+
+
+def validate_iban(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}", value):
+        return value, "pattern"
+    expected = IBAN_LENGTHS.get(value[:2])
+    if expected and len(value) != expected:
+        return value, "length"
+    if iban_mod97(value) != 1:
+        return value, "checksum"
+    return value, None
+
+
+def iban_mod97(iban: str) -> int:
+    rearranged = iban[4:] + iban[:4]
+    return int("".join(str(ALPHABET.index(c)) for c in rearranged)) % 97
+
+
+def iban_check_digits(country: str, bban: str) -> str:
+    return f"{98 - iban_mod97(country + '00' + bban):02d}"
+
+
 def validate_ifsc(raw: str | None) -> tuple[str, str | None]:
     value = _clean(raw)
     return value, None if IFSC_PATTERN.match(value) else "pattern"
+
+
+UK_COMPANY_NUMBER_PATTERN = re.compile(r"^([0-9]{8}|[A-Z]{2}[0-9]{6})$")
+
+
+def validate_uk_company_number(raw: str | None) -> tuple[str, str | None]:
+    """A Companies House number: 8 digits, or 2 letters and 6 digits (e.g. SC123456)."""
+    value = (raw or "").strip().upper()
+    return value, None if UK_COMPANY_NUMBER_PATTERN.match(value) else "pattern"
+
+
+def validate_routing(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not re.fullmatch(r"[0-9]{9}", value):
+        return value, "pattern"
+    d = [int(c) for c in value]
+    if (3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + (d[2] + d[5] + d[8])) % 10:
+        return value, "checksum"
+    return value, None
+
+
+def routing_check_digit(first8: str) -> str:
+    d = [int(c) for c in first8]
+    partial = 3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + (d[2] + d[5])
+    return str((10 - partial % 10) % 10)
+
+
+def validate_sort_code(raw: str | None) -> tuple[str, str | None]:
+    value = _clean(raw)
+    if not re.fullmatch(r"[0-9]{6}", value):
+        return value, "pattern"
+    return f"{value[:2]}-{value[2:4]}-{value[4:]}", None
 
 
 LEI_PATTERN = re.compile(r"^[A-Z0-9]{20}$")
@@ -84,12 +189,15 @@ def validate_lei(raw: str | None) -> tuple[str, str | None]:
     return value, None
 
 
-ACCOUNT_DIGITS = (9, 18)  # Indian bank account numbers: digits only, 9 to 18 of them
+# Account numbers: digits only, this many of them. India 9 to 18; the US 4 to 17; the UK always 8. (A German
+# account is given as an IBAN.)
+ACCOUNT_LENGTHS = {"IN": (9, 18), "US": (4, 17), "GB": (8, 8)}
+ACCOUNT_DIGITS = ACCOUNT_LENGTHS["IN"]
 
 
-def validate_account_number(raw: str | None) -> tuple[str, str | None]:
+def validate_account_number(raw: str | None, country: str = "IN") -> tuple[str, str | None]:
     value = _clean(raw)
-    low, high = ACCOUNT_DIGITS
+    low, high = ACCOUNT_LENGTHS.get(country, (4, 34))
     if not re.fullmatch(r"[0-9]+", value) or not low <= len(value) <= high:  # ASCII only, like formats.js
         return value, "pattern"
     return value, None
@@ -118,6 +226,39 @@ def expected_account_lengths(ifsc: str | None) -> frozenset[int] | None:
 
 TAX_LABEL = "GSTIN"
 TAX_EXAMPLE = "27AAPCB1234F1Z5 (15 characters)"
+
+TAX_VALIDATORS = {
+    "IN": ("GSTIN", validate_gstin),
+    "US": ("EIN", validate_ein),
+    "GB": ("UK VAT number", validate_gb_vat),
+    "DE": ("German VAT ID (USt-IdNr.)", validate_de_vat),
+}
+
+TAX_EXAMPLES = {
+    "IN": TAX_EXAMPLE,
+    "US": "12-3456789 (9 digits)",
+    "GB": "GB 123 4567 89 (GB + 9 digits)",
+    "DE": "DE123456789 (DE + 9 digits)",
+}
+
+
+def validate_tax_id(raw: str | None, country: str) -> tuple[str, str | None]:
+    _, validator = TAX_VALIDATORS[country]
+    return validator(raw)
+
+
+def tax_id_valid(raw: str | None, country: str | None) -> bool:
+    """Whether a tax ID has the right format and check digit for its country. False with no (or an unknown)
+    country: a run stored with no country had no format rule, and still has none."""
+    return country in TAX_VALIDATORS and validate_tax_id(raw, country)[1] is None
+
+
+def detect_tax_country(raw: str | None) -> str | None:
+    """Which country's tax ID format this value fully matches, if any."""
+    for country, (_, validator) in TAX_VALIDATORS.items():
+        if validator(raw)[1] is None:
+            return country
+    return None
 
 # Other Indian numbers that are sometimes typed where the GSTIN goes. The CIN is the company's registration
 # number (21 characters); the Udyam number is the MSME registration (UDYAM-XX-00-0000000).

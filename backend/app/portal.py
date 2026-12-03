@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, bank_changes, db, decide, doccheck, drafts, ids, intake, reminders, site, verify
+from app import auth, bank_changes, countries, db, decide, doccheck, drafts, ids, intake, reminders, site, verify
 from app.schema import DOC_LABELS
 
 router = APIRouter(prefix="/api/portal")
@@ -75,16 +75,17 @@ def asks(result: dict | None) -> list[str]:
 # test_portal keeps the two lists equal.
 CORRECTION_FIELDS = (
     "company.legal_name", "company.trade_name", "company.entity_type", "company.address.line1",
-    "company.address.city", "company.address.state", "company.address.postal_code", "tax.tax_id", "tax.pan",
-    "bank.account_holder", "bank.bank_name", "bank.account_number", "bank.ifsc", "contact.name", "contact.email", "contact.phone", "category",
-    "annual_spend_usd")
+    "company.address.city", "company.address.state", "company.address.postal_code", "company.registration_number",
+    "tax.tax_id", "tax.pan", "bank.account_holder", "bank.bank_name", "bank.account_number", "bank.ifsc",
+    "bank.routing_number", "bank.sort_code", "bank.iban", "bank.swift", "contact.name", "contact.email",
+    "contact.phone", "category", "annual_spend_usd")
 
 # A fixable check and the form fields and documents its ask is about. Keys ending in ":" match by prefix, and the
-# rest of the id is the document type (doc_present:bank_letter) or the bank field (bank_format:ifsc).
+# rest of the id is the document type (doc_present:bank_letter) or the bank field (bank_format:iban).
 _ASKED = {
     "tax_id_format": (["tax.tax_id"], []), "pan_format": (["tax.pan"], []),
     "phone": (["contact.phone"], []), "email": (["contact.email"], []),
-    "lei_format": (["company.lei"], []),
+    "company_number_format": (["company.registration_number"], []), "lei_format": (["company.lei"], []),
     "name:tax_certificate": (["company.legal_name"], ["tax_certificate"]),
     "name:incorporation_certificate": (["company.legal_name"], ["incorporation_certificate"]),
     "name:insurance_certificate": ([], ["insurance_certificate"]),
@@ -100,7 +101,7 @@ def asked_about(result: dict | None) -> dict:
     """{"fields": [...], "documents": [...]}: the correction-form fields and documents the asks are about, so the
     form can point at them (walkthrough 13). Built from the same rows as `asks` (failed and fixable) and nothing
     else, so it never hints at a review, blocker or outside check. Fields the correction form doesn't have
-    (the LEI) are left out; the ask's own words still name them."""
+    (the LEI, the country) are left out; the ask's own words still name them."""
     fields, documents = [], []
     for check in (result or {}).get("checks") or []:
         if check.get("result") != "failed" or check.get("severity") != "fixable":
@@ -197,8 +198,7 @@ def get_run(run_id: str, user: dict = Depends(auth.require_vendor)):
         found = db.conn().execute("SELECT result, submission FROM runs WHERE id = ?", (run_id,)).fetchone()
         result = db.loads(found["result"]) if found["result"] else None
         needed, about = asks(result), asked_about(result)
-        # The vendor's own country: "IN", or another for a run stored before the app became India-only
-        # (ADR-0009). Such a run can't be corrected here, and the page says so instead of showing the form.
+        # The vendor's own country, so the correction form shows that country's fields, hints and documents.
         submitted = db.loads(found["submission"]) or {}
         country = (submitted.get("company") or {}).get("country") or "IN"
         # The vendor's own "please have a person look" requests, so the correction form can withdraw them.
@@ -281,14 +281,13 @@ async def request_bank_change(request: Request, user: dict = Depends(auth.requir
 
 @router.get("/bank-record")
 def bank_record(user: dict = Depends(auth.require_vendor)):
-    """Whether this account has an approved vendor record, and its country ("IN"; another only for a record made
-    before ADR-0009, whose bank can't be changed here). It names no
+    """Whether this account has an approved vendor record, and the country its bank fields follow. It names no
     bank detail. Always 200, so the portal's home page makes no failing request for a vendor with no approved
     record (it then hides "Change bank details")."""
     vendor = bank_changes.approved_vendor(user["id"])
     if vendor is None:
         return {"approved": False}
-    return {"approved": True, "legal_name": vendor["legal_name"], "country": vendor["country"]}
+    return {"approved": True, "legal_name": vendor["legal_name"], "country": bank_changes.vendor_country(vendor)}
 
 
 @router.get("/notices")
@@ -370,14 +369,14 @@ async def _take_slot() -> None:
         await asyncio.sleep(0.05)
 
 
-async def _check_file(content: bytes, doc_type: str, request: Request) -> dict:
+async def _check_file(content: bytes, doc_type: str, request: Request, country: str = countries.DEFAULT) -> dict:
     """Write the bytes to a private temp folder, check them in a child process, and delete the folder, whatever
     happens. A vendor who goes away (a closed tab, a replaced file) stops the child at once."""
     folder = tempfile.mkdtemp(prefix="vo-check-")  # mode 700; the name we give the file is ours, not the vendor's
     try:
         path = Path(folder) / "document.pdf"
         path.write_bytes(content)
-        return await doccheck.run_isolated(path, doc_type, gone=request.is_disconnected)
+        return await doccheck.run_isolated(path, doc_type, gone=request.is_disconnected, country=country)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -395,7 +394,10 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
         slot = True
         form = await request.form()
         doc_type = form.get("doc_type")
-        if not isinstance(doc_type, str) or doc_type not in DOC_LABELS:
+        country = form.get("country") or countries.DEFAULT  # the form's country: its document names and slots
+        if not isinstance(country, str) or country not in countries.CODES:
+            raise HTTPException(422, "Choose the country your company is registered in.")
+        if not isinstance(doc_type, str) or doc_type not in countries.doc_types(country):
             raise HTTPException(422, "Choose which document this is.")
         try:
             found = await intake.read_pdf(form, "file")
@@ -407,7 +409,7 @@ async def check_document(request: Request, user: dict = Depends(auth.require_ven
             raise
         if found is None:
             raise HTTPException(422, "Choose a file to check.")
-        return await _check_file(found[1], doc_type, request)
+        return await _check_file(found[1], doc_type, request, country)
     finally:
         if form is not None:
             await form.close()  # deletes the copy Starlette spooled to disk for a large upload

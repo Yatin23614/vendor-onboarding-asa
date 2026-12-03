@@ -16,8 +16,8 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from app import ids, legacy, names, registry
-from app.schema import DOC_LABELS, tidy_phone
+from app import countries, ids, names, registry
+from app.schema import COUNTRY_NAMES, DOC_LABELS, tidy_phone
 
 FREE_MAIL = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "rediffmail.com", "icloud.com", "proton.me"}
 BANK_LETTER_MAX_AGE_DAYS = 365
@@ -30,19 +30,35 @@ OCR_MIN_CONFIDENCE = 0.75
 FIELD_LABELS = {
     "company.legal_name": "Legal company name",
     "company.entity_type": "Type of business (company, LLP, partnership, sole proprietor)",
+    "company.country": "Country of registration",
     "company.address.line1": "Registered address",
     "company.address.city": "City",
     "company.address.postal_code": "Postal code",
-    "tax.tax_id": "GSTIN",
+    "tax.tax_id": "Tax ID",
     "tax.pan": "PAN",
     "bank.account_holder": "Bank account holder name",
     "bank.account_number": "Bank account number",
     "bank.ifsc": "IFSC code",
+    "bank.routing_number": "ABA routing number",
+    "bank.sort_code": "Sort code",
+    "bank.iban": "IBAN",
     "contact.name": "Contact person",
     "contact.email": "Contact email",
     "category": "What you will supply (category)",
 }
-TAX_LABEL = ids.TAX_LABEL
+TAX_LABEL = ids.TAX_LABEL  # India's; checks name each country's own (countries.tax_label)
+
+
+def field_label(path: str, country: str | None) -> str:
+    """A field's name as the vendor's form shows it: the tax ID is the country's own ("GSTIN", "EIN" ...)."""
+    if path == "tax.tax_id":
+        return countries.tax_label(country)
+    return FIELD_LABELS.get(path, path)
+
+
+def doc_label(country: str | None, doc_type: str) -> str:
+    """A document's name in the vendor's country ("GST registration certificate", "Form W-9 or IRS EIN letter")."""
+    return countries.doc_label(country, doc_type)
 TAX_PROBLEMS = {
     "length": "has the wrong number of characters",
     "pattern": "is not in the right format",
@@ -145,19 +161,33 @@ class Checks:
 # ---------------------------------------------------------------- completeness
 
 def required_fields(sub: dict) -> list[str]:
-    """Every vendor is registered in India (ADR-0009), so there is no country to ask for."""
-    return ["company.legal_name", "company.entity_type", "company.address.line1", "company.address.city",
-            "company.address.postal_code", "tax.tax_id", "tax.pan", "bank.account_holder", "bank.account_number",
-            "bank.ifsc", "contact.name", "contact.email", "category"]
+    """The fields every vendor fills, then the tax and bank fields of its country (app/countries.py). A run
+    stored with no country is asked for one (new submissions always carry one: schema.Company)."""
+    country = get(sub, "company.country")
+    needed = ["company.legal_name", "company.entity_type", "company.country", "company.address.line1",
+              "company.address.city", "company.address.postal_code", "tax.tax_id", "bank.account_holder"]
+    for path in countries.required_paths(country, sub):
+        if path not in needed:
+            needed.append(path)
+    return needed + ["contact.name", "contact.email", "category"]
+
+
+def needs_insurance(sub: dict) -> bool:
+    spend = get(sub, "annual_spend_usd") or 0
+    return get(sub, "category") in INSURANCE_CATEGORIES or spend >= INSURANCE_SPEND_USD
 
 
 def required_documents(sub: dict) -> list[str]:
-    docs = ["tax_certificate", "bank_letter"]
-    if get(sub, "company.entity_type") in {"company", "llp"}:
-        docs.insert(1, "incorporation_certificate")
-    spend = get(sub, "annual_spend_usd") or 0
-    if get(sub, "category") in INSURANCE_CATEGORIES or spend >= INSURANCE_SPEND_USD:
-        docs.append("insurance_certificate")
+    """The documents this vendor must attach, in the country's order: some always, some for its type of business
+    (a German partnership is in the commercial register too), insurance for some categories or a large spend.
+    A country we don't know follows India's list."""
+    country = countries.get(get(sub, "company.country")) or countries.COUNTRIES[countries.DEFAULT]
+    entity = get(sub, "company.entity_type")
+    docs = []
+    for d in country.documents:
+        if (d.when == "always" or (d.when == "entity" and entity in d.entities)
+                or (d.when == "insurance" and needs_insurance(sub))):
+            docs.append(d.key)
     return docs
 
 
@@ -170,7 +200,7 @@ def insurance_reason(sub: dict) -> str:
 def _check_required(c: Checks, sub: dict, paths: list[str]):
     missing = [p for p in paths if not get(sub, p)]
     if missing:
-        labels = [FIELD_LABELS.get(p, p) for p in missing]
+        labels = [field_label(p, get(sub, "company.country")) for p in missing]
         c.fix("required_fields", "All required fields filled in",
               f"{len(missing)} required field(s) are empty: {', '.join(labels)}.",
               "Please fill in: " + ", ".join(labels) + ".", missing=missing)
@@ -183,14 +213,21 @@ def check_completeness(ctx: Ctx) -> list[dict]:
     _check_required(c, ctx.sub, required_fields(ctx.sub))
 
     for doc_type in required_documents(ctx.sub):
-        title = f"{DOC_LABELS[doc_type]} attached"
+        label = doc_label(ctx.country, doc_type)
+        title = f"{label} attached"
         if doc_type in ctx.docs:
             c.ok(f"doc_present:{doc_type}", title, filename=ctx.docs[doc_type]["filename"])
         else:
             why = f" (needed because {insurance_reason(ctx.sub)})" if doc_type == "insurance_certificate" else ""
-            c.fix(f"doc_present:{doc_type}", title, f"No {DOC_LABELS[doc_type].lower()} was attached{why}.",
-                  f"Please upload your {DOC_LABELS[doc_type].lower()}{why}.")
+            c.fix(f"doc_present:{doc_type}", title, f"No {_lower(label)} was attached{why}.",
+                  f"Please upload your {_lower(label)}{why}.")
     return c.items
+
+
+def _lower(label: str) -> str:
+    """A label inside a sentence: the first letter lower case, unless the first word is an abbreviation (GST, VAT)."""
+    first = label.split(" ", 1)[0]
+    return label if first.isupper() or first.startswith("Form") else label[0].lower() + label[1:]
 
 
 # ---------------------------------------------------------------- documents
@@ -199,11 +236,11 @@ def check_documents(ctx: Ctx) -> list[dict]:
     c = Checks("documents")
     for doc_type, doc in ctx.docs.items():
         ext = doc["extraction"]
-        label = DOC_LABELS.get(doc_type, doc_type)
+        label = doc_label(ctx.country, doc_type)
         if _too_poor_to_read(ext):
             # Nothing usable came out of a scan the quality model calls unreadable: what it "is" is a guess,
             # so the only fair ask is a clearer copy (added by _check_scan).
-            _check_scan(c, doc_type, doc, ext)
+            _check_scan(c, doc_type, doc, ext, label)
             continue
         if not ext["readable"]:
             c.review(f"readable:{doc_type}", f"{label} could be read",
@@ -212,17 +249,25 @@ def check_documents(ctx: Ctx) -> list[dict]:
             continue
         detected = ext["detected_type"]
         if detected != doc_type:
-            what = DOC_LABELS.get(detected, "an " + detected if detected == "invoice" else "a different document")
+            what = (_a(doc_label(ctx.country, detected)) if detected in DOC_LABELS
+                    else "an invoice" if detected == "invoice" else "a different document")
             c.fix(f"doc_type:{doc_type}", f"{label} is the right document",
-                  f"'{doc['filename']}' was uploaded as a {label.lower()} but is {what.lower()}.",
-                  f"The file '{doc['filename']}' you sent as your {label.lower()} looks like {what.lower()}. "
-                  f"Please upload your {label.lower()} instead.", detected=detected)
+                  f"'{doc['filename']}' was uploaded as {_a(label)} but is {what}.",
+                  f"The file '{doc['filename']}' you sent as your {_lower(label)} looks like {what}. "
+                  f"Please upload your {_lower(label)} instead.", detected=detected)
         else:
             c.ok(f"doc_type:{doc_type}", f"{label} is the right document", method=ext["method"])
         if ext.get("scan"):
-            _check_scan(c, doc_type, doc, ext)
+            _check_scan(c, doc_type, doc, ext, label)
     _check_review_requests(c, ctx)
     return c.items
+
+
+def _a(label: str) -> str:
+    """"a bank letter", "an IRS ...", "a GST registration certificate"."""
+    text = _lower(label)
+    vowel = text[0].lower() in "aeiou" or text.split(" ", 1)[0] in ("IRS", "MCA")
+    return ("an " if vowel else "a ") + text
 
 
 def _check_review_requests(c: Checks, ctx: Ctx):
@@ -231,7 +276,7 @@ def _check_review_requests(c: Checks, ctx: Ctx):
     for doc_type, request in sorted((ctx.sub.get("document_reviews") or {}).items()):
         if doc_type not in ctx.docs or not isinstance(request, dict) or request.get("review_requested") is not True:
             continue
-        label = DOC_LABELS.get(doc_type, doc_type)
+        label = doc_label(ctx.country, doc_type)
         note = request.get("note")
         # The reason is our own words only. The vendor's note is free text, so it stays in `evidence.note`, which
         # the run page shows apart, labelled as the vendor's words, never as if the app had said it.
@@ -247,11 +292,11 @@ def _too_poor_to_read(ext: dict) -> bool:
     return chance is not None and chance >= scan.unreadable_limit() and (not ext["readable"] or not ext["fields"])
 
 
-def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict):
+def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict, label: str | None = None):
     """The learned image checks. They can ask for a clearer copy or for a person; never pass or fail a vendor."""
     from app import scan
 
-    label = DOC_LABELS.get(doc_type, doc_type)
+    label = label or DOC_LABELS.get(doc_type, doc_type)
     image = ext["scan"]
     chance = image.get("unreadable_chance")
     if chance is not None:
@@ -263,7 +308,7 @@ def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict):
             c.fix(f"scan_quality:{doc_type}", title,
                   f"The scan model gives '{doc['filename']}' a {chance:.0%} chance of being unreadable ({problems}), "
                   "and nothing could be read from it.",
-                  f"The copy of your {label.lower()} ('{doc['filename']}') is too hard to read ({problems}). "
+                  f"The copy of your {_lower(label)} ('{doc['filename']}') is too hard to read ({problems}). "
                   "Please upload a clear scan or a PDF from your bank or the issuing authority.",
                   unreadable_chance=chance)
         else:
@@ -293,8 +338,17 @@ def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict):
 
 # ---------------------------------------------------------------- formats
 
-def _check_optional_ids(c: Checks, sub: dict):
-    """The LEI is optional: no row when missing, a fixable row when malformed."""
+def _check_optional_ids(c: Checks, sub: dict, country: str | None):
+    """The UK company number and the LEI are optional: no row when missing, a fixable row when malformed."""
+    number = get(sub, "company.registration_number")
+    if country == "GB" and number and number.strip():
+        value, problem = ids.validate_uk_company_number(number)
+        if problem:
+            c.fix("company_number_format", "Company number format",
+                  "The company number given is not in the right format (it should be 8 characters).",
+                  "Please check your company number; it should be 8 characters.", problem=problem)
+        else:
+            c.ok("company_number_format", "Company number format", value=value)
     lei = get(sub, "company.lei")
     if lei and lei.strip():
         value, problem = ids.validate_lei(lei)
@@ -309,15 +363,31 @@ def _check_optional_ids(c: Checks, sub: dict):
 
 def check_formats(ctx: Ctx) -> list[dict]:
     c = Checks("formats")
-    _check_optional_ids(c, ctx.sub)
+    country = ctx.country
+    _check_optional_ids(c, ctx.sub, country)
+    if country not in ids.TAX_VALIDATORS:
+        # Only a run stored with no country: new submissions always carry one (schema.Company).
+        c.skip("tax_id_format", "Tax ID format", "Country not given, so the tax ID format can't be checked.")
+        return c.items
 
     tax_id = get(ctx.sub, "tax.tax_id")
-    label = TAX_LABEL
+    label = countries.tax_label(country)
+    example = ids.TAX_EXAMPLES[country]
     if tax_id:
-        value, problem = ids.validate_gstin(tax_id)
-        other = ids.detect_other_id(tax_id) if problem else None
+        value, problem = ids.validate_tax_id(tax_id, country)
+        other_country = ids.detect_tax_country(tax_id) if problem else None
+        other = ids.detect_other_id(tax_id) if problem and country == "IN" and not other_country else None
         if problem is None:
             c.ok("tax_id_format", f"{label} format and check digit", value=value)
+        elif other_country and other_country != country:
+            # The correction form has no country field, so the ask is for the right number; a vendor who chose
+            # the wrong country starts a new submission.
+            c.fix("tax_id_format", f"{label} format and check digit",
+                  f"Vendor says it is registered in {COUNTRY_NAMES[country]}, but '{tax_id}' is a valid "
+                  f"{ids.TAX_VALIDATORS[other_country][0]} ({COUNTRY_NAMES[other_country]}), not a {label}.",
+                  f"The tax ID you gave ({tax_id}) is a {COUNTRY_NAMES[other_country]} number. As a company "
+                  f"registered in {countries.COUNTRIES[country].name_in_text}, please give your {label}, e.g. "
+                  f"{example}.", detected_country=other_country)
         elif other:
             what = ids.OTHER_ID_NAMES[other]
             c.fix("tax_id_format", f"{label} format and check digit",
@@ -330,9 +400,9 @@ def check_formats(ctx: Ctx) -> list[dict]:
             c.fix("tax_id_format", f"{label} format and check digit",
                   f"'{tax_id}' {TAX_PROBLEMS.get(problem, 'is not valid')} for a {label}.",
                   f"Please check your {label} ({tax_id}): it {TAX_PROBLEMS.get(problem, 'is not valid')}. "
-                  f"It should look like {ids.TAX_EXAMPLE}.", problem=problem)
+                  f"It should look like {example}.", problem=problem)
 
-    if get(ctx.sub, "tax.pan"):
+    if country == "IN" and get(ctx.sub, "tax.pan"):
         pan, problem = ids.validate_pan(get(ctx.sub, "tax.pan"))
         entity = get(ctx.sub, "company.entity_type")
         if problem:
@@ -350,7 +420,7 @@ def check_formats(ctx: Ctx) -> list[dict]:
             else:
                 c.ok("pan_format", "PAN format and holder type", pan=pan)
 
-    _check_bank_formats(c, ctx.sub)
+    _check_bank_formats(c, ctx.sub, country)
 
     phone = get(ctx.sub, "contact.phone")
     if phone and not phone_ok(phone):
@@ -370,14 +440,28 @@ def check_formats(ctx: Ctx) -> list[dict]:
     return c.items
 
 
-def _check_bank_formats(c: Checks, sub: dict):
+BANK_HINTS = {  # the vendor's hint after a format problem, by country and field
+    ("IN", "ifsc"): "It is 11 characters, like SFHB0001234.",
+    ("IN", "account_number"): "It should be 9 to 18 digits.",
+    ("US", "account_number"): "It should be 4 to 17 digits.",
+    ("US", "routing_number"): "It is 9 digits, printed at the bottom left of a check.",
+    ("GB", "account_number"): "It should be 8 digits.",
+    ("GB", "sort_code"): "It is 6 digits, like 20-00-00.",
+    ("GB", "iban"): "It should be GB, 2 check digits and the account (e.g. GB29 NWBK 6016 ...).",
+    ("DE", "iban"): "It should be DE, 2 check digits and the account (e.g. DE89 3704 ...).",
+}
+
+
+def _check_bank_formats(c: Checks, sub: dict, country: str | None = None):
+    """The format of each bank field the vendor's country uses (app/countries.py), plus India's account-length
+    review. A field of another country never gets here: the submission model refuses it."""
     bank = sub.get("bank") or {}
+    country = country or get(sub, "company.country") or countries.DEFAULT
     checks = []
-    if bank.get("ifsc"):
-        checks.append(("ifsc", "IFSC code", ids.validate_ifsc, bank["ifsc"], "It is 11 characters, like SFHB0001234."))
-    if bank.get("account_number"):
-        checks.append(("account_number", "Account number", ids.validate_account_number, bank["account_number"],
-                       "It should be 9 to 18 digits."))
+    for f in (countries.get(country).bank if countries.get(country) else ()):
+        if f.validator and bank.get(f.key):
+            label = f.label.replace(" (optional)", "")
+            checks.append((f.key, label, countries.VALIDATORS[f.validator], bank[f.key], BANK_HINTS.get((country, f.key), "")))
     for key, label, validator, value, hint in checks:
         normalised, problem = validator(value)
         if problem:
@@ -386,7 +470,8 @@ def _check_bank_formats(c: Checks, sub: dict):
                   f"Please check your {label} ({value}): it {what}. {hint}", problem=problem)
         else:
             c.ok(f"bank_format:{key}", f"{label} format", value=normalised)
-    _check_account_length(c, bank)
+    if country == "IN":
+        _check_account_length(c, bank)
 
 
 def _check_account_length(c: Checks, bank: dict):
@@ -455,12 +540,15 @@ def check_cross(ctx: Ctx) -> list[dict]:
                     "The name on your certificate of incorporation doesn't match the name on your form. Please "
                     "use your exact registered legal name.")
 
-    _check_india(c, ctx)
+    if ctx.country == "IN":
+        _check_india(c, ctx)
 
     _check_bank_holder(c, ctx, get(sub, "bank.account_holder"), "the form", "holder:form")
     if bank_doc:
         _check_bank_holder(c, ctx, bank_doc.get("account_holder"), "the bank letter", "holder:bank_letter")
         _check_bank_letter_matches(c, ctx, bank_doc)
+
+    _check_bank_country(c, ctx)
 
     if ins_doc:
         _name_check(c, "name:insurance_certificate", "Insured name matches form", ins_doc.get("insured_name"),
@@ -468,6 +556,22 @@ def check_cross(ctx: Ctx) -> list[dict]:
                     "The insurance certificate is not in your company's name. Please upload a certificate that "
                     "names your company as the insured.")
     return c.items
+
+
+def _check_bank_country(c: Checks, ctx: Ctx):
+    """An IBAN names its country in its first two letters. A UK or German vendor paid into an account in another
+    country is a review (it can be a group treasury), never a request."""
+    iban = get(ctx.sub, "bank.iban")
+    if not iban or not ctx.country:
+        return
+    bank_country = ids._clean(iban)[:2]
+    if bank_country != ctx.country:
+        c.review("bank_country", "Bank account is in the vendor's country",
+                 f"The vendor is registered in {COUNTRY_NAMES.get(ctx.country, ctx.country)} but wants to be paid "
+                 f"into an account in {bank_country}. Can be legitimate (group treasury), but it is a common "
+                 "payment-fraud pattern, so a reviewer should confirm why.", bank_country=bank_country)
+    else:
+        c.ok("bank_country", "Bank account is in the vendor's country")
 
 
 def _check_india(c: Checks, ctx: Ctx):
@@ -530,7 +634,8 @@ def _check_bank_holder(c: Checks, ctx: Ctx, holder: str | None, where: str, chec
 def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):
     bank = ctx.sub.get("bank") or {}
     compared, differences = 0, []
-    for key, label in (("account_number", "account number"), ("ifsc", "IFSC")):
+    for key, label in (("iban", "IBAN"), ("account_number", "account number"), ("ifsc", "IFSC"),
+                       ("routing_number", "routing number"), ("sort_code", "sort code")):
         form_value, letter_value = bank.get(key), bank_doc.get(key)
         if form_value and letter_value:
             compared += 1
@@ -551,27 +656,28 @@ def _check_bank_letter_matches(c: Checks, ctx: Ctx, bank_doc: dict):
 
 # ---------------------------------------------------------------- bank-detail changes
 
-def check_bank_change(bank: dict, letter_fields: dict, verdicts, *, sub: dict | None = None,
+def check_bank_change(bank: dict, country: str, letter_fields: dict, verdicts, *, sub: dict | None = None,
                       conn=None) -> list[dict]:
-    """A request to change an approved (Indian) vendor's bank details, under the same rules as onboarding: the
-    bank fields, their formats, the account holder (form and letter), the letter's details and date, sanctions
-    screening of the holder, an account another vendor already uses, and the IFSC directory's answer
-    (`verdicts`). `sub` is the vendor's approved submission (its name, type and contact); its bank is replaced
-    by `bank`. The same check ids as onboarding, so reviewers read the same rows."""
+    """A request to change an approved vendor's bank details, under the same rules as onboarding: the bank fields
+    its country needs, their formats, the account holder (form and letter), the letter's details and date, the
+    IBAN's country, sanctions screening of the holder, an account another vendor already uses, and (India) the
+    IFSC directory's answer (`verdicts`). `sub` is the vendor's approved submission (its name, type and
+    contact); its bank is replaced by `bank`. The same check ids as onboarding, so reviewers read the same rows."""
     base = dict(sub or {})
-    company = {**(base.get("company") or {}), "country": "IN"}
+    company = {**(base.get("company") or {}), "country": country}
     ctx = Ctx(sub={**base, "company": company, "bank": dict(bank)},
               docs={"bank_letter": {"id": None, "filename": "bank letter",
                                     "extraction": {"detected_type": "bank_letter", "fields": letter_fields or {}}}},
               conn=conn)
     c = Checks("bank_change")
     _check_required(c, ctx.sub, [p for p in required_fields(ctx.sub) if p.startswith("bank.")])
-    _check_bank_formats(c, ctx.sub)
+    _check_bank_formats(c, ctx.sub, country)
     _check_bank_holder(c, ctx, get(ctx.sub, "bank.account_holder"), "the form", "holder:form")
     if letter_fields:
         _check_bank_holder(c, ctx, letter_fields.get("account_holder"), "the bank letter", "holder:bank_letter")
         _check_bank_letter_matches(c, ctx, letter_fields)
     _check_bank_letter_date(c, letter_fields or {}, ctx.today)
+    _check_bank_country(c, ctx)
     _screen_sanctions(c, "account holder", get(ctx.sub, "bank.account_holder"))
     if conn is not None:
         _check_shared_bank(c, ctx)
@@ -602,8 +708,8 @@ def check_risk(ctx: Ctx) -> list[dict]:
     return c.items
 
 
-EXTERNAL_NAMES = {"gleif": "GLEIF", "ifsc": "IFSC directory"}
-ACTIVE_STATUS = {"gleif": {"issued"}}  # the IFSC directory gives no status
+EXTERNAL_NAMES = {"vies": "EU VIES", "companies_house": "Companies House", "gleif": "GLEIF", "ifsc": "IFSC directory"}
+ACTIVE_STATUS = {"companies_house": {"active"}, "gleif": {"issued"}}  # VIES and the IFSC directory give no status
 
 
 SAMPLE_EXTERNAL_REASON = "Sample data — not checked against outside services."
@@ -695,11 +801,9 @@ def check_registry(ctx: Ctx) -> list[dict]:
     if not tax_id:
         c.skip("tax_registry", "Tax registry lookup", "No tax ID given.")
     elif record is None:
-        # A run stored before ADR-0009 may be for a UK, German or US vendor, or have no country at all: its old
-        # format rule still decides here (none for no country), so a recheck reproduces what it recorded. New
-        # submissions always carry "IN" (schema.Company).
-        valid = (ids.validate_gstin(tax_id)[1] is None if country == "IN"
-                 else legacy.tax_id_well_formed(tax_id, country))
+        # The country's own format rule decides "valid but not listed" (review) from "not valid" (skipped). A run
+        # stored with no country has no rule, as before, so a recheck reproduces what it recorded.
+        valid = ids.tax_id_valid(tax_id, country)
         if valid:
             c.review("tax_registry", "Tax registry lookup",
                      f"'{tax_id}' is a valid format but isn't in the tax registry. New registrations can take a "

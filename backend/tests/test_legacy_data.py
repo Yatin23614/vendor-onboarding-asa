@@ -1,4 +1,5 @@
-"""Rows stored before the app became India-only (ADR-0009) still open.
+"""Rows stored before the app became India-only (ADR-0009) still open, and since ADR-0011 (country-aware
+onboarding) they can be corrected, and their bank changed, like any other run.
 
 tests/fixtures/legacy_rows.json holds what the earlier app stored for a UK vendor (approved, with a bank-change
 request by sort code), a German vendor waiting on itself, a German run waiting on a person, a rejected US run, a
@@ -114,31 +115,24 @@ def test_an_old_bank_change_opens_for_staff(legacy, staff):
     assert detail.json()["checks"]
 
 
-def test_an_old_pending_bank_change_cannot_be_approved_or_applied_but_can_be_rejected(legacy, staff):
-    """Review M2, decided in ADR-0009 §6: old records cannot change, so an open request made for a UK vendor
-    before the change is refused at both steps. Rejecting stays open (it never moves money)."""
-    from app import bank_changes
-
+def test_an_old_pending_bank_change_can_be_approved_and_applied_again(legacy, staff):
+    """ADR-0011: the UK is onboarded again, so an open request made for a UK vendor before ADR-0009 goes through
+    the usual two people (review M2's refusal is gone). The old bank stays in use until it is applied."""
     change = IDS["uk_change"]
-    before = db.conn().execute("SELECT bank_key FROM vendors WHERE id = ?", (FIXTURE["vendors"][0]["id"],)).fetchone()
-    assert before[0] == FIXTURE["vendors"][0]["bank_key"]
+    vendor_id = FIXTURE["vendors"][0]["id"]
+    key = lambda: db.conn().execute("SELECT bank_key FROM vendors WHERE id = ?", (vendor_id,)).fetchone()[0]
+    assert key() == FIXTURE["vendors"][0]["bank_key"]
     approve = staff.post(f"/api/bank-changes/{change}/approve",
                          json={"called_vendor": True, "note": "Called the number on file."})
-    assert approve.status_code == 409 and approve.json()["detail"] == bank_changes.OUTSIDE_INDIA_STAFF
+    assert approve.status_code == 200, approve.text
     status = lambda: db.conn().execute("SELECT status FROM bank_changes WHERE id = ?", (change,)).fetchone()[0]
-    assert status() == "awaiting_first"
+    assert status() == "awaiting_second" and key() == FIXTURE["vendors"][0]["bank_key"]
 
     other = db.conn().execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()[0]
-    db.conn().execute("UPDATE bank_changes SET status = 'awaiting_second', first_by = ? WHERE id = ?", (other, change))
+    db.conn().execute("UPDATE bank_changes SET first_by = ? WHERE id = ?", (other, change))  # a second person
     confirm = staff.post(f"/api/bank-changes/{change}/confirm")
-    assert confirm.status_code == 409 and confirm.json()["detail"] == bank_changes.OUTSIDE_INDIA_STAFF
-    assert status() == "awaiting_second"
-    vendor_key = db.conn().execute("SELECT bank_key FROM vendors WHERE id = ?", (FIXTURE["vendors"][0]["id"],))
-    assert vendor_key.fetchone()[0] == FIXTURE["vendors"][0]["bank_key"]  # the old bank stays in use
-
-    rejected = staff.post(f"/api/bank-changes/{change}/reject", json={"note": "Vendor is outside India now."})
-    assert rejected.status_code == 200, rejected.text
-    assert status() == "rejected"
+    assert confirm.status_code == 200, confirm.text
+    assert status() == "applied" and key() != FIXTURE["vendors"][0]["bank_key"]
 
 
 @pytest.mark.real_auth
@@ -181,53 +175,76 @@ def test_staff_can_still_decide_an_old_run_waiting_on_a_person(legacy, staff):
     assert vendor["country"] == "DE" and vendor["bank_key"].startswith("IBAN:DE")
 
 
-# ------------------------------------------------------------------ new input is India-only
+# ------------------------------------------------------------------ new input follows the country (ADR-0011)
 
 @pytest.mark.real_auth
-def test_an_old_run_cannot_be_corrected_and_the_vendor_is_told_whom_to_contact(legacy):
+def test_an_old_run_can_be_corrected_by_its_vendor(legacy):
     vendor = vendor_client("legacy-de@example.test")
     sent = vendor.post(f"/api/portal/runs/{IDS['de_pending']}/resubmit",
                        data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})})
-    assert sent.status_code == 409, sent.text
-    assert "outside India" in sent.json()["detail"] and "contact" in sent.json()["detail"]
-    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"])  # nothing made
+    assert sent.status_code == 201, sent.text
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"]) + 1
+    row = db.conn().execute("SELECT country, submission FROM runs WHERE id = ?", (sent.json()["run_id"],)).fetchone()
+    assert row["country"] == "DE" and json.loads(row["submission"])["tax"]["tax_id"] == "DE293577185"
 
 
-def test_staff_cannot_correct_an_old_run_either(legacy, staff):
+@pytest.mark.real_auth
+def test_a_correction_cannot_change_the_country(legacy):
+    vendor = vendor_client("legacy-de@example.test")
+    sent = vendor.post(f"/api/portal/runs/{IDS['de_pending']}/resubmit",
+                       data={"submission": json.dumps({"company": {"country": "GB"}})})
+    assert sent.status_code == 422 and "can't be changed in a correction" in sent.json()["detail"]
+    assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"])
+
+
+def test_staff_can_correct_an_old_run_too(legacy, staff):
     sent = staff.post(f"/api/runs/{IDS['de_pending']}/resubmit",
                       data={"submission": json.dumps({"tax": {"tax_id": "DE293577185"}})})
-    assert sent.status_code == 409 and "outside India" in sent.json()["detail"]
+    assert sent.status_code == 200, sent.text
 
 
-def test_the_sample_correction_of_an_old_run_is_a_plain_409(legacy, staff):
-    """Review M3: sample 03 kept its folder name but is Indian now. An old UK run of it gets the plain message,
-    not a raw validation error at company.country."""
+def test_the_sample_correction_of_an_old_run_of_another_country_is_a_plain_409(legacy, staff):
+    """Review M3: sample 03 kept its folder name but is Indian now. An old German run of it gets a plain message,
+    not a merge of German company details with Indian bank fields."""
     db.conn().execute("UPDATE runs SET source = 'sample:03_edge_personal_bank_account' WHERE id = ?",
                       (IDS["de_pending"],))
     sent = staff.post(f"/api/runs/{IDS['de_pending']}/resubmit-sample")
-    assert sent.status_code == 409 and "outside India" in sent.json()["detail"], sent.text
+    assert sent.status_code == 409 and "another country" in sent.json()["detail"], sent.text
     assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == len(FIXTURE["runs"])
 
 
 @pytest.mark.real_auth
-def test_an_old_vendor_cannot_ask_for_a_bank_change(legacy):
+def test_an_old_uk_vendor_asks_for_a_bank_change_with_uk_fields_only(legacy):
     from scripts.make_samples import cheque_letter
 
     vendor = vendor_client("legacy-uk@example.test")
     db.conn().execute("UPDATE bank_changes SET status = 'rejected' WHERE id = ?", (IDS["uk_change"],))  # none open
-    bank = {"account_holder": "Kestrel Facility Services Ltd", "account_number": "50200099887766",
-            "ifsc": "SFHB0000456"}
-    pdf = cheque_letter("Saffron Harbour Bank", "KESTREL FACILITY SERVICES LTD", bank["account_number"], bank["ifsc"],
-                        "2026-11-01", "Thane West Branch")
-    sent = vendor.post("/api/portal/bank-changes", data={"bank": json.dumps(bank)},
+    pdf = cheque_letter("Mersey Commercial Bank", "KESTREL FACILITY SERVICES LTD", "83310457", "-", "2026-11-01",
+                        "Manchester")
+    indian = {"account_holder": "Kestrel Facility Services Ltd", "account_number": "50200099887766",
+              "ifsc": "SFHB0000456"}
+    sent = vendor.post("/api/portal/bank-changes", data={"bank": json.dumps(indian)},
                        files={"bank_letter": ("letter.pdf", pdf, "application/pdf")})
-    assert sent.status_code == 409, sent.text
-    assert "registered in India" in sent.json()["detail"]
-    assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 1
+    assert sent.status_code == 422, sent.text
+    assert "An IFSC code is not used for a company registered in the United Kingdom" in sent.json()["detail"]
+    uk = {"account_holder": "Kestrel Facility Services Ltd", "account_number": "83310457", "sort_code": "99-47-84"}
+    sent = vendor.post("/api/portal/bank-changes", data={"bank": json.dumps(uk)},
+                       files={"bank_letter": ("letter.pdf", pdf, "application/pdf")})
+    assert sent.status_code == 201, sent.text
+    assert db.conn().execute("SELECT COUNT(*) FROM bank_changes").fetchone()[0] == 2
 
 
-@pytest.mark.parametrize("country", ["GB", "DE", "US", "FR", "in"])
-def test_a_new_submission_from_another_country_is_refused(staff, country):
+@pytest.mark.parametrize("country", ["GB", "DE", "US"])
+def test_a_new_submission_from_each_country_is_taken(staff, country):
+    sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {"legal_name": "Example Ltd",
+                                                                                 "country": country}})})
+    assert sent.status_code == 200, sent.text
+    row = db.conn().execute("SELECT country, submission FROM runs WHERE id = ?", (sent.json()["run_id"],)).fetchone()
+    assert row["country"] == country and json.loads(row["submission"])["company"]["address"]["country"] == country
+
+
+@pytest.mark.parametrize("country", ["FR", "in", "XX"])
+def test_a_country_we_dont_onboard_is_refused(staff, country):
     sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {"legal_name": "Example Ltd",
                                                                                  "country": country}})})
     assert sent.status_code == 422, sent.text
@@ -235,13 +252,13 @@ def test_a_new_submission_from_another_country_is_refused(staff, country):
     assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
 
 
-@pytest.mark.parametrize("country", ["DE", "GB", "in"])
-def test_a_registered_address_outside_india_is_refused(staff, country):
-    """Review M9: the address country follows the company country, India only for new input."""
+@pytest.mark.parametrize("country", ["DE", "GB"])
+def test_a_registered_address_in_another_country_is_refused(staff, country):
+    """Review M9: the address country follows the company country."""
     sent = staff.post("/api/runs", data={"submission": json.dumps({"company": {
         "legal_name": "Example Pvt Ltd", "address": {"city": "Pune", "country": country}}})})
     assert sent.status_code == 422, sent.text
-    assert sent.json()["detail"][0]["loc"][-2:] == ["address", "country"]
+    assert "must be in the country of registration (India)" in sent.json()["detail"][0]["msg"]
     assert db.conn().execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 0
 
 
@@ -255,16 +272,16 @@ def test_a_submission_without_a_country_is_indian(staff):
 
 
 @pytest.mark.real_auth
-def test_a_draft_from_another_country_is_refused_and_the_old_one_kept(legacy):
+def test_a_draft_follows_its_country(legacy):
     vendor = vendor_client("legacy-draft@example.test")
-    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"country": "GB"}}})
-    assert saved.status_code == 422
-    assert vendor.get("/api/portal/draft").json()["data"]["company"]["country"] == "GB"  # untouched
-    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"legal_name": "Nordwerk Software Pvt Ltd"},
-                                                           "bank": {"sort_code": "20-00-00", "ifsc": "SFHB0000123"}}})
+    saved = vendor.put("/api/portal/draft", json={"data": {"company": {"country": "GB"},
+                                                           "bank": {"sort_code": "20-00-00"}}})
     assert saved.status_code == 200, saved.text
-    data = vendor.get("/api/portal/draft").json()["data"]
-    assert data["company"]["country"] == "IN" and "sort_code" not in data["bank"]  # old bank fields are dropped
+    assert vendor.get("/api/portal/draft").json()["data"]["bank"]["sort_code"] == "20-00-00"
+    refused = vendor.put("/api/portal/draft", json={"data": {"company": {"legal_name": "Nordwerk Software Pvt Ltd"},
+                                                             "bank": {"sort_code": "20-00-00", "ifsc": "SFHB0000123"}}})
+    assert refused.status_code == 422  # an Indian draft (no country) with a UK sort code
+    assert vendor.get("/api/portal/draft").json()["data"]["company"]["country"] == "GB"  # untouched
 
 
 @pytest.mark.parametrize("tax_id, country, result", [

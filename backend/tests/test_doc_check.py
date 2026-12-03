@@ -55,9 +55,24 @@ def test_the_wrong_kind_of_document_needs_attention(vendor):
 def test_a_good_document_in_the_wrong_slot_needs_attention(vendor):
     body = check(vendor, "insurance_certificate", sample("01_happy_india", "gst_certificate.pdf")).json()
     assert body["status"] == "needs_attention" and body["reasons"][0]["code"] == "wrong_type"
-    assert body["reasons"][0]["text"] == ("This looks like a tax registration certificate, but you attached it as "
+    assert body["reasons"][0]["text"] == ("This looks like a GST registration certificate, but you attached it as "
                                           "the liability insurance certificate. Please attach the liability "
                                           "insurance certificate here.")
+
+
+def test_the_answer_names_the_documents_of_the_vendors_country(vendor):
+    """ADR-0011: the same file, checked for a German form, is named with Germany's document names."""
+    pdf = sample("01_happy_india", "gst_certificate.pdf")
+    response = vendor.post("/api/portal/documents/check", data={"doc_type": "insurance_certificate", "country": "DE"},
+                           files={"file": ("doc.pdf", pdf, "application/pdf")})
+    text = response.json()["reasons"][0]["text"]
+    assert text == ("This looks like a VAT ID confirmation letter, but you attached it as the liability insurance "
+                    "certificate (Betriebshaftpflicht). Please attach the liability insurance certificate "
+                    "(Betriebshaftpflicht) here.")
+    for country in ("XX", "in"):
+        bad = vendor.post("/api/portal/documents/check", data={"doc_type": "bank_letter", "country": country},
+                          files={"file": ("doc.pdf", pdf, "application/pdf")})
+        assert bad.status_code == 422 and bad.json()["detail"] == "Choose the country your company is registered in."
 
 
 def test_a_scan_nothing_can_read_could_not_be_read(vendor, monkeypatch):
@@ -114,7 +129,7 @@ def test_a_file_the_reader_cannot_place_says_so_without_naming_a_type(tmp_path, 
     path = tmp_path / "d.pdf"
     path.write_bytes(sample("01_happy_india", "bank_confirmation.pdf"))
     text = doccheck.check(path, "tax_certificate")["reasons"][0]["text"]
-    assert text.startswith("We couldn't tell that this is a tax registration certificate")
+    assert text.startswith("We couldn't tell that this is a GST registration certificate")
 
 
 def test_a_forged_detail_from_the_child_becomes_could_not_read():

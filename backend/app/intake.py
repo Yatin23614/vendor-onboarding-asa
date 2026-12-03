@@ -7,7 +7,7 @@ from fastapi import HTTPException, Request
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
-from app import pipeline, site, upload_guard
+from app import countries, pipeline, upload_guard
 from app.schema import DOC_LABELS, Submission
 
 MAX_FILE_BYTES = upload_guard.MAX_FILE_BYTES
@@ -64,11 +64,6 @@ async def read_files(request: Request) -> tuple[dict, dict[str, tuple[str, bytes
     return data, files
 
 
-def outside_india() -> str:
-    return (f"This submission is for a vendor registered outside India. It can't be corrected here any more; "
-            f"please contact {site.procurement_contact()}.")
-
-
 def safe_errors(errors: list[dict]) -> list[dict]:
     """Validation errors without what the person sent: each keeps only loc, msg and type. (Pydantic's own
     list carries `input`, which would echo bank details or a password back into responses, logs and proxies.)"""
@@ -83,6 +78,20 @@ def submission(data: dict) -> Submission:
                                                           include_context=False)))
 
 
+def check_slots(sub: Submission, files: dict) -> None:
+    """Every file goes in a document slot of the vendor's country (app/countries.py), or it is refused."""
+    allowed = countries.doc_types(sub.company.country)
+    for doc_type in list(files) + list(sub.document_reviews):
+        if doc_type not in allowed:
+            raise HTTPException(422, f"A {countries.doc_label(None, doc_type).lower()} is not one of the documents "
+                                     f"we take from a company registered in "
+                                     f"{countries.COUNTRIES[sub.company.country].name_in_text}.")
+
+
+COUNTRY_FIXED = ("The country of registration can't be changed in a correction. If it is wrong, please start a new "
+                 "submission.")
+
+
 async def new_run(request: Request, *, actor: str, owner_user_id: int | None = None,
                   default_legal_name: str | None = None) -> str:
     """A first submission from a form. `default_legal_name` fills an empty legal name."""
@@ -93,20 +102,19 @@ async def new_run(request: Request, *, actor: str, owner_user_id: int | None = N
             company = data["company"] = {}
         if not str(company.get("legal_name") or "").strip():
             company["legal_name"] = default_legal_name
-    return pipeline.create_run(submission(data), files, source="form", actor=actor, owner_user_id=owner_user_id)
-
-
-def refuse_outside_india(parent: dict) -> None:
-    """A run stored before the app became India-only (ADR-0009) opens, but it can't be corrected online."""
-    if (((parent.get("submission") or {}).get("company") or {}).get("country") or "IN") != "IN":
-        raise HTTPException(409, outside_india())
+    sub = submission(data)
+    check_slots(sub, files)
+    return pipeline.create_run(sub, files, source="form", actor=actor, owner_user_id=owner_user_id)
 
 
 async def correction(request: Request, parent: dict, *, actor: str) -> str:
     """A correction to `parent`: the new run keeps the parent's owner (create_run copies it)."""
     patch, files = await read_files(request)
-    refuse_outside_india(parent)
     base = dict(parent["submission"])
+    stored = ((base.get("company") or {}).get("country")) or countries.DEFAULT
+    asked = (patch.get("company") or {}).get("country") if isinstance(patch.get("company"), dict) else None
+    if asked not in (None, "") and asked != stored:
+        raise HTTPException(422, COUNTRY_FIXED)
     # A review request belongs to a file: a slot with a new file drops the old request unless the patch asks again.
     reviews = base.get("document_reviews")
     if isinstance(reviews, dict):
@@ -116,4 +124,6 @@ async def correction(request: Request, parent: dict, *, actor: str) -> str:
     if isinstance(merged.get("document_reviews"), dict):
         merged["document_reviews"] = {k: v for k, v in merged["document_reviews"].items()
                                       if isinstance(v, dict) and v.get("review_requested") is True}
-    return pipeline.create_run(submission(merged), files, source="resubmission", parent=parent, actor=actor)
+    sub = submission(merged)
+    check_slots(sub, files)
+    return pipeline.create_run(sub, files, source="resubmission", parent=parent, actor=actor)

@@ -24,8 +24,11 @@ REQUIRED = {
 # Bank fields the checks compare with the form. If the form has one, the reading must have it too,
 # otherwise the bank-detail comparison would cover less than the LLM's reading would.
 BANK_KEYS = {
+    "iban": ids.validate_iban,
     "account_number": None,
     "ifsc": ids.validate_ifsc,
+    "routing_number": ids.validate_routing,
+    "sort_code": ids.validate_sort_code,
 }
 OCR_MIN_CONFIDENCE = 0.75
 BANK_LETTER_MAX_AGE_DAYS = 365
@@ -86,11 +89,12 @@ def confirm(doc_type: str, reading: dict, sub: dict, image: dict | None, today: 
            "missing: " + ", ".join(m.replace("_", " ") for m in missing))
 
     legal = _get(sub, "company.legal_name")
+    country = _get(sub, "company.country") or "IN"
 
     if doc_type == "tax_certificate":
         tax_id = fields.get("tax_id")
         if tax_id:
-            valid = ids.validate_gstin(tax_id)[1] is None
+            valid = ids.tax_id_valid(tax_id, country)
             g.need(valid, "tax ID check digit", "the tax ID read has no valid check digit")
             form = _get(sub, "tax.tax_id")
             g.need(bool(form) and ids._clean(form) == ids._clean(tax_id), "tax ID equals the form",
