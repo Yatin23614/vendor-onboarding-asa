@@ -14,6 +14,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON drafts TO vo_app;  -- saved, replaced, d
 GRANT SELECT, INSERT, UPDATE, DELETE ON verifications TO vo_app;  -- verifier cache: upserted; old rows pruned
 GRANT SELECT, INSERT ON reminders TO vo_app;  -- one row per reminder email queued; never changed
 GRANT SELECT, INSERT, UPDATE, DELETE ON sessions TO vo_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON password_resets, password_reset_limits TO vo_app;
 GRANT SELECT, INSERT, UPDATE ON login_events TO vo_app;  -- a sign-in is recorded as a failure, then marked ok
 GRANT SELECT, INSERT, DELETE ON signup_attempts, signups_made TO vo_app;  -- sign-up limits; old rows are pruned
 GRANT SELECT, INSERT ON events, outbox, shadow_runs, registry_snapshots, audit, llm_calls, extraction_cache TO vo_app;

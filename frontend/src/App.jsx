@@ -1,3 +1,4 @@
+import PasswordRecovery from './pages/PasswordRecovery.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import useTitle from './useTitle.js'
@@ -114,6 +115,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+            <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
             <Route path="/policies" element={<Policies />} />
             <Route path="/policies/:slug" element={<Policies />} />
             <Route path="*" element={<RequireRole min="viewer" />} />
@@ -139,6 +142,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+            <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+            <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
           <Route path="/policies" element={<Policies />} />
           <Route path="/policies/:slug" element={<Policies />} />
           <Route path="/portal" element={<RequireVendor><PortalHome /></RequireVendor>} />

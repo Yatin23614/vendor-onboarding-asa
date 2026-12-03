@@ -160,6 +160,7 @@ export const POLICIES = [
     sections: [
       { id: 'account', title: 'Protect your account', bullets: [
         'Use a strong, unique password and do not send it to anyone, including support.',
+          'Forgot password lets you request a reset link. Links expire after 30 minutes, can be used once, and end existing sessions when used. Never share a reset link.',
         'Sign out on shared devices. The Account page lets you change your password and sign out across devices.',
         'Use the secure site address provided by your organization and keep your browser current.',
       ] },

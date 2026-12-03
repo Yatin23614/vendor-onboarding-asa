@@ -1,13 +1,54 @@
-"""Sign in, sign out and "who am I". Only login skips the CSRF check (nobody has a token yet)."""
+"""Sessions, account recovery and user management.
+
+Login, signup and reset requests are public; a password reset requires its own one-use credential.
+"""
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import auth, db, run_rows
+from app import auth, db, password_reset, run_rows
 
 router = APIRouter(prefix="/api/auth")
+
+
+class ForgotPasswordBody(BaseModel):
+    email: str = Field(min_length=1, max_length=200)
+
+
+class ResetPasswordBody(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    password: str = Field(min_length=12, max_length=256)
+
+
+@router.post('/forgot-password')
+def forgot_password(body: ForgotPasswordBody, request: Request, response: Response, background: BackgroundTasks):
+    """Public recovery entry point; never reveals whether the account exists."""
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        password_reset.rate_limit(client_ip(request))
+        delivery = password_reset.request_reset(body.email)
+    except auth.LockedOut as error:
+        raise HTTPException(429, str(error), headers={'Retry-After': '3600'}) from error
+    if delivery:
+        background.add_task(password_reset.deliver, *delivery)
+    return {'message': password_reset.MESSAGE}
+
+
+@router.post('/reset-password')
+def reset_password(body: ResetPasswordBody, request: Request, response: Response):
+    """Public bearer-token route: the one-use reset credential authorizes the change."""
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        password_reset.rate_limit(client_ip(request), 'consume')
+        password_reset.reset(body.token, body.password)
+    except auth.LockedOut as error:
+        raise HTTPException(429, str(error), headers={'Retry-After': '3600'}) from error
+    except auth.AuthError as error:
+        raise HTTPException(422, str(error)) from error
+    response.delete_cookie(auth.COOKIE_NAME, path='/')
+    return {'ok': True}
 
 
 class LoginBody(BaseModel):

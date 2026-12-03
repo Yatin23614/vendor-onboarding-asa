@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 import useTitle from '../useTitle.js'
@@ -17,6 +17,7 @@ export default function Login() {
   useTitle('Sign in')
   const { user, demo, signup, loading, signIn } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
@@ -53,6 +54,7 @@ export default function Login() {
         <p className="eyebrow">Your workspace awaits</p>
         <h2 className="login-title">Welcome back.</h2>
         <p className="lede">Use the account your admin gave you.</p>
+        {location.state?.passwordReset && <p role="status">Your password has been changed. Sign in with your new password.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <label>
           <span>Email</span>
@@ -65,6 +67,7 @@ export default function Login() {
                  onChange={(e) => setPassword(e.target.value)} />
         </label>
         <button className="button primary" type="submit" disabled={busy}>Sign in</button>
+        <p className="small"><Link to="/forgot-password">Forgot password?</Link></p>
         {signup && <p className="muted small"><Link to="/signup">New vendor? Create an account</Link></p>}
         <p className="auth-policy-links small">Read our <Link to="/policies/privacy">Privacy Policy</Link> and <Link to="/policies/terms">Terms of Use</Link>.</p>
         {demo && (

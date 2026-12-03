@@ -57,6 +57,27 @@ The two `-e` settings turn on the demo accounts over plain http, as in the Compo
 
 ## Signing in
 
+**Forgot password.** Choose **Forgot password?** on the sign-in page. Active, non-demo accounts can request a single-use link valid for 30 minutes. Choosing a new password signs out all existing sessions and clears the temporary-password requirement. Requests always give the same public response for unknown, disabled and eligible addresses. Requests are limited per network address and email; reset attempts are limited separately. Demo accounts cannot be recovered this way.
+
+For local HTTP development (`VO_PUBLIC_URL` uses `localhost` or a loopback IP, `VO_COOKIE_SECURE=0`), recovery messages are saved privately in `/data/password-reset-mail` inside Docker when no SMTP host is configured. After requesting a link, read your message with `docker compose exec app python -m scripts.read_reset_mail your@email.example`. Use `app-full` for port 8001. These files contain short-lived reset links and are never served by the website. Old local messages are removed on subsequent local delivery, not by a continuous timer.
+
+For a public deployment, configure these environment variables in the untracked `.env` file and recreate the app container:
+
+```dotenv
+VO_PUBLIC_URL=https://your-public-hostname.example
+VO_PASSWORD_RESET_DELIVERY=smtp
+VO_SMTP_HOST=smtp.your-provider.example
+VO_SMTP_PORT=587
+VO_SMTP_SECURITY=starttls
+VO_SMTP_FROM=no-reply@your-verified-sender.example
+VO_SMTP_USER=your-smtp-user
+VO_SMTP_PASSWORD=your-smtp-password
+```
+
+The provider must allow the configured sender. `VO_SMTP_SECURITY=ssl` normally uses port 465 (set `VO_SMTP_PORT=465` too); `plain` is accepted only for a local SMTP server. `auto` (the default) uses SMTP when configured and otherwise saves files only for local HTTP development. `file` explicitly selects private server-side message files for development. A public deployment without SMTP does not issue usable reset links; configure delivery before relying on recovery. Links use the configured public URL, never the incoming Host header. Tokens appear in the URL fragment and are removed from the address bar once the page loads; only their hashes are stored in the database. SMTP credentials and tokens are not logged.
+
+Existing limited-role Postgres deployments must run the schema migration as owner and reapply `deploy/postgres-roles.sql` for the two recovery tables.
+
 Successful sign-in always opens the role's dashboard: staff go to `/`, vendors to `/portal`. Previous pages and `next` links do not change that destination. Required password changes still take priority through the existing account guard.
 
 Procurement staff sign in with one of three roles, and each role can do everything the one before it can. Vendors are a fourth, separate kind of account (see "Vendors and Pip" below):

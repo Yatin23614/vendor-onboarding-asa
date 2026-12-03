@@ -212,6 +212,17 @@ CREATE TABLE IF NOT EXISTS signup_attempts (
     ip TEXT,                           -- request.client.host, every attempt counts (auth.signup)
     at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);
+CREATE TABLE IF NOT EXISTS password_reset_limits (
+    bucket TEXT PRIMARY KEY,
+    attempts INTEGER NOT NULL,
+    expires_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS signups_made (
     ip TEXT,                           -- one row per account a vendor made (auth.signup), for its own limit
     at TEXT NOT NULL

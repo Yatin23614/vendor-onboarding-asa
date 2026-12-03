@@ -33,7 +33,7 @@ BODIES = {"/api/runs/R-X/review": {"action": "approve", "note": "fine by me"},
           "/api/bank-changes/x/approve": {"called_vendor": True, "note": "called them"},
           "/api/bank-changes/x/reject": {"note": "not confirmed"}}
 OPEN = {("GET", "/api/health"), ("POST", "/api/auth/login"), ("GET", "/api/auth/demo"),
-        ("POST", "/api/auth/signup")}
+        ("POST", "/api/auth/signup"), ("POST", "/api/auth/forgot-password"), ("POST", "/api/auth/reset-password")}
 ANY_SIGNED_IN_ROLE = ("/api/auth/", "/api/account/", "/api/pet/")
 
 

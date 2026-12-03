@@ -305,6 +305,7 @@ def update_user(user_id: int, name: str | None = None, role: str | None = None,
                       (new["name"], new["role"], new["active"], user_id))
             if not new["active"]:
                 c.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+                c.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
             db.audit(None, "user_updated", actor, email=row["email"], changed=changed)
     return public_user(user_id), changed
 
@@ -324,6 +325,7 @@ def set_password(user_id: int, password: str, *, actor: str, keep: str | None = 
             "UPDATE users SET password_hash = ?, password_changed_at = ?, must_change_password = ? WHERE id = ?",
             (hash_password(password), _stamp(_now()), 1 if must_change else 0, user_id))
         end_all_sessions(user_id, keep=keep)
+        db.conn().execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
         db.audit(None, action, actor, email=user["email"])
     return user
 

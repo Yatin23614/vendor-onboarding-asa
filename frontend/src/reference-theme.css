@@ -242,3 +242,7 @@ tbody td { padding-top: 20px; padding-bottom: 20px; }
 .tracking-row .chip { flex-shrink: 0; }
 .tracking-reference { overflow-wrap: anywhere; }
 @media (max-width: 480px) { .tracking-row { align-items: flex-start; flex-direction: column; gap: 10px; } }
+.recovery-page { padding-top: 64px; padding-bottom: 64px; }
+.recovery-page > .panel { padding: clamp(20px, 4vw, 40px); }
+.recovery-form { display: grid; gap: 20px; max-width: 520px; margin: 24px 0; }
+.recovery-form label { display: grid; gap: 8px; }
