@@ -487,6 +487,261 @@
   "unreadable": false
  },
  {
+  "id": "10_happy_germany_scanned/ust_bestaetigung.pdf",
+  "path": "samples/10_happy_germany_scanned/ust_bestaetigung.pdf",
+  "sha256": "a7b5fbeb744aa48d84e580860d1d2d3543162e39244f33132027ed2b7a3f1ec5",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Nordwerk Software GmbH",
+   "address": "Stresemannstraße 29, 22769 Hamburg",
+   "issue_date": "2021-02-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "10_happy_germany_scanned/handelsregister_auszug.pdf",
+  "path": "samples/10_happy_germany_scanned/handelsregister_auszug.pdf",
+  "sha256": "613075430c565d5e56ed183ea3bebf93c81a8f1547e1ff17ac03616c36e3cc75",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Nordwerk Software GmbH",
+   "incorporation_date": "2021-01-12"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "10_happy_germany_scanned/bankbestaetigung_scan.pdf",
+  "path": "samples/10_happy_germany_scanned/bankbestaetigung_scan.pdf",
+  "sha256": "e22ee84e704a131533642c2749e24fe6f13851c91252e1125eb9e3da769948b7",
+  "declared": "bank_letter",
+  "kind": "scan",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "bank_name": "Elbufer Handelsbank AG"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "11_edge_personal_bank_account_uk/vat_certificate.pdf",
+  "path": "samples/11_edge_personal_bank_account_uk/vat_certificate.pdf",
+  "sha256": "9df5adc5d48c05467e1101b899ca23b2df8386894dee8459b43d951156f92915",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Kestrel Facility Services Ltd",
+   "address": "3 Ancoats Works, Pollard Street, Manchester M4 7DS",
+   "issue_date": "2017-09-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "11_edge_personal_bank_account_uk/companies_house.pdf",
+  "path": "samples/11_edge_personal_bank_account_uk/companies_house.pdf",
+  "sha256": "97bfd029311dc04fb6ffa5de325aa2a8bf5dde0ac528519c5bdab02ec0fd6efa",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "KESTREL FACILITY SERVICES LIMITED",
+   "incorporation_date": "2017-08-24",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "11_edge_personal_bank_account_uk/bank_letter.pdf",
+  "path": "samples/11_edge_personal_bank_account_uk/bank_letter.pdf",
+  "sha256": "ece9f1a22a036c1b2cf0cf428692f5a576e47349fc4d362e4c0580dfaa1b662f",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Mr Jason Patel",
+   "account_number": "71625093",
+   "bank_name": "Pennine Mutual Bank plc",
+   "letter_date": "2026-11-10"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "11_edge_personal_bank_account_uk/public_liability.pdf",
+  "path": "samples/11_edge_personal_bank_account_uk/public_liability.pdf",
+  "sha256": "2674c790144f83f0a16b1efdd6674805c28311bbd9885d5e0195033d6413505f",
+  "declared": "insurance_certificate",
+  "kind": "text",
+  "expected_type": "insurance_certificate",
+  "expected_fields": {
+   "insured_name": "Kestrel Facility Services Ltd",
+   "policy_number": "PL-77310482",
+   "insurer": "Northgate Mutual Insurance plc",
+   "coverage_amount": "GBP 5,000,000",
+   "expiry_date": "2027-03-31"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "11_edge_personal_bank_account_uk/bank_letter_company.pdf",
+  "path": "samples/11_edge_personal_bank_account_uk/bank_letter_company.pdf",
+  "sha256": "1fe8737eaefae29e682604a9a441a566748d1ae14202f3a3d35d5e504a247d4e",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Kestrel Facility Services Ltd",
+   "account_number": "83310457",
+   "bank_name": "Mersey Commercial Bank plc",
+   "letter_date": "2026-11-24"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "12_edge_wrong_country_tax_id/vat_certificate.pdf",
+  "path": "samples/12_edge_wrong_country_tax_id/vat_certificate.pdf",
+  "sha256": "cd33a4b693050d8b4f2aef1be4cf9655caef62e36e3bc03cd1193d9fed548f1a",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Alpenblick Consulting Ltd",
+   "address": "41 Old Street, London EC1V 9HL",
+   "issue_date": "2022-06-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "12_edge_wrong_country_tax_id/handelsregister.pdf",
+  "path": "samples/12_edge_wrong_country_tax_id/handelsregister.pdf",
+  "sha256": "c1876edd930738b51c759142dd51d862005ad8af23f3feb8211a28e088bb1afc",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Alpenblick Consulting GmbH",
+   "incorporation_date": "2018-02-14"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "12_edge_wrong_country_tax_id/bank_letter.pdf",
+  "path": "samples/12_edge_wrong_country_tax_id/bank_letter.pdf",
+  "sha256": "3cbfd9257544552308fdbe78e46b15aa2b7fc93eb90061569984409e9cc2f338",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Alpenblick Consulting GmbH",
+   "bank_name": "Alpenglühen Bank eG",
+   "letter_date": "2026-11-05"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "12_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
+  "path": "samples/12_edge_wrong_country_tax_id/ust_bestaetigung.pdf",
+  "sha256": "0c9ffcb5ad409022042d708e7db023961d16364924fbc492453dcf65b704b597",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Alpenblick Consulting GmbH",
+   "address": "Leopoldstraße 112, 80802 München",
+   "issue_date": "2018-03-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "13_edge_shared_bank_account_us/w9.pdf",
+  "path": "samples/13_edge_shared_bank_account_us/w9.pdf",
+  "sha256": "bd8c4e6bf0e42524eea7b6d6ca5853d44f15392444e4335afb2a00c27209b484",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "address": "1180 W Fulton Market, Suite 300, Chicago, IL 60607",
+   "issue_date": "2026-11-14"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "13_edge_shared_bank_account_us/articles_of_organization.pdf",
+  "path": "samples/13_edge_shared_bank_account_us/articles_of_organization.pdf",
+  "sha256": "1c8984df4bcf1966b2b24956b565d0b885791cda79a5f69db20e1ec3e0479f53",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "Apex Office Supplies LLC",
+   "registration_number": "LLC-0918274",
+   "incorporation_date": "2025-11-20",
+   "jurisdiction": "Illinois"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "13_edge_shared_bank_account_us/bank_letter.pdf",
+  "path": "samples/13_edge_shared_bank_account_us/bank_letter.pdf",
+  "sha256": "d100810027070bd6a2e08528d327ecb3cd440a370c87c2566ea836585deaad6b",
+  "declared": "bank_letter",
+  "kind": "text",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Apex Office Supplies LLC",
+   "account_number": "4471902266",
+   "bank_name": "Lakeshore National Bank",
+   "letter_date": "2026-11-14"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "14_edge_edited_scan_uk/vat_certificate.pdf",
+  "path": "samples/14_edge_edited_scan_uk/vat_certificate.pdf",
+  "sha256": "6a5ff8d405244b655c2513fb13847ecfc7755ad3fd1f7ed53cdd05c51d3fc44c",
+  "declared": "tax_certificate",
+  "kind": "text",
+  "expected_type": "tax_certificate",
+  "expected_fields": {
+   "legal_name": "Copperfield Print & Packaging Ltd",
+   "address": "Unit 6, Hockley Works, Vyse Street, Birmingham B18 6LT",
+   "issue_date": "2015-05-01"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "14_edge_edited_scan_uk/companies_house.pdf",
+  "path": "samples/14_edge_edited_scan_uk/companies_house.pdf",
+  "sha256": "78d46dbf1af324138bc16f22d036ddd20f21ee8b97581aa2ed7f476da1109ef8",
+  "declared": "incorporation_certificate",
+  "kind": "text",
+  "expected_type": "incorporation_certificate",
+  "expected_fields": {
+   "legal_name": "COPPERFIELD PRINT & PACKAGING LIMITED",
+   "incorporation_date": "2015-04-14",
+   "jurisdiction": "England and Wales"
+  },
+  "unreadable": false
+ },
+ {
+  "id": "14_edge_edited_scan_uk/bank_letter_scan.pdf",
+  "path": "samples/14_edge_edited_scan_uk/bank_letter_scan.pdf",
+  "sha256": "86363c73b02bbff792db927c39348956482293a114fb052a04a2c860605c480a",
+  "declared": "bank_letter",
+  "kind": "edited_scan",
+  "expected_type": "bank_letter",
+  "expected_fields": {
+   "account_holder": "Copperfield Print & Packaging Ltd",
+   "account_number": "55102938",
+   "bank_name": "Severn Valley Bank plc",
+   "letter_date": "2026-11-18"
+  },
+  "unreadable": false
+ },
+ {
   "id": "heldout/bank_letter_company_0_kept_tilt3.pdf",
   "path": "evals/extract/heldout/bank_letter_company_0_kept_tilt3.pdf",
   "sha256": "5c3107c8560cc00e356c93870dd1401cc7d8418fcfb67ae5c3e081a304882696",

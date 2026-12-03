@@ -61,7 +61,7 @@ export function Field({ name, label, type = 'text', wide, error, required, hint,
   )
 }
 
-export function Select({ name, label, options, placeholder, wide, error, required, asked, ...rest }) {
+export function Select({ name, label, options, placeholder, wide, error, required, asked, hint, ...rest }) {
   const id = `f-${name}`
   const open = asked && !rest.value
   return (
@@ -69,12 +69,13 @@ export function Select({ name, label, options, placeholder, wide, error, require
       <label>
         <span>{label}<Req show={required} /></span>
         <select id={id} name={name} aria-required={required || undefined} aria-invalid={error || open ? true : undefined}
-                aria-describedby={ids(asked && `${id}-asked`, error && `${id}-error`)} {...rest}>
+                aria-describedby={ids(asked && `${id}-asked`, error ? `${id}-error` : hint && `${id}-hint`)} {...rest}>
           {placeholder && <option value="">{placeholder}</option>}
           {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
       </label>
       <AskedLine id={id} asked={asked} />
+      {hint && !error && <p className="field-hint" id={`${id}-hint`}>{hint}</p>}
       {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
     </div>
   )
@@ -118,7 +119,8 @@ export const legalNameHint = (country) =>
 export function CountrySelect({ country, onCountry, error, onBlur }) {
   return (
     <Select name="country" label={LABELS.country} options={COUNTRY_OPTIONS} placeholder="Choose the country…" required wide
-            value={country || ''} error={error} onBlur={onBlur} onChange={(e) => onCountry(e.target.value)} />
+            value={country || ''} error={error} onBlur={onBlur} onChange={(e) => onCountry(e.target.value)}
+            hint="Where your company is registered. The tax ID, bank details and documents we ask for depend on it." />
   )
 }
 
