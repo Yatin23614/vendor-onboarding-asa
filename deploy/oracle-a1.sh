@@ -10,6 +10,7 @@
 #   CONTACT  required. Procurement contact email shown to vendors.
 #   DEMO=1   turns on the one-click demo accounts (Reviewer, Vendor). Only for a private demo URL.
 #   VERIFIERS=fake|off   outside checks: fake (default, fixed answers, IFSC fill-in works) or off.
+#   ADMIN_EMAIL, ADMIN_PASSWORD (and optional ADMIN_NAME)  create an admin account at deploy time. Pass them on the command line; never commit them.
 #
 # Also open TCP 80 and 443 in the Oracle network security list (the script opens them on the host firewall).
 set -euo pipefail
@@ -57,7 +58,22 @@ done
 curl -fsS http://127.0.0.1:8000/api/health && echo
 echo
 echo "Running at https://$DOMAIN (the certificate can take a minute)."
-if [ "$DEMO" != "1" ]; then
+# Optional admin account, made from environment variables so the password never lives in the repo.
+if [ -n "${ADMIN_EMAIL:-}" ] && [ -n "${ADMIN_PASSWORD:-}" ]; then
+  sudo docker exec -e ADMIN_EMAIL -e ADMIN_PASSWORD -e ADMIN_NAME="${ADMIN_NAME:-Admin}" vendor-onboarding python - <<'PY'
+import os
+from app import auth
+email = os.environ["ADMIN_EMAIL"]
+if auth.find_user(email):
+    print(f"{email} already exists")
+else:
+    try:
+        u = auth.create_user(email, os.environ["ADMIN_NAME"], "admin", os.environ["ADMIN_PASSWORD"], actor="cli")
+        print(f"Created {u['role']} {u['email']}")
+    except auth.AuthError as e:
+        print(f"Admin not created: {e}")
+PY
+elif [ "$DEMO" != "1" ]; then
   echo "Create your admin account:"
   echo "  sudo docker exec -it vendor-onboarding python -m scripts.create_user $CONTACT 'Your Name' admin"
 fi
