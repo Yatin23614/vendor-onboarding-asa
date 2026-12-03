@@ -1,7 +1,7 @@
 """Trains every learned model and writes its card to backend/models/.
 
     python -m scripts.train_models            (from backend/; all models)
-    python -m scripts.train_models risk       (one model: quality, forgery, names, risk, timing, pet)
+    python -m scripts.train_models risk       (one model: quality, forgery, names, risk, timing, pet, authenticity)
 
 Each model is scored on data it never saw, and goes live only if it clears the bar written next to
 it below. Otherwise its card says 'shadow' and the process runs without it.
@@ -15,7 +15,7 @@ import random
 import sys
 from pathlib import Path
 
-from app import ml, person_names, risk, scan
+from app import authenticity, ml, person_names, risk, scan
 from app.ml import cards
 from app.ml.logistic import fit_logistic, sigmoid
 from app.ml.metrics import auc, brier, f1_threshold, fit_platt, platt
@@ -31,6 +31,12 @@ FORGERY_MIN_CATCH, FORGERY_MAX_FALSE_FLAGS = 0.8, 0.1
 # LightGBM goes live only if it beats logistic regression's AUC in 90% of bootstrap resamples of the test
 # months. With a few dozen problem cases a raw AUC gap is mostly luck; the simpler model wins ties.
 RISK_MIN_BOOTSTRAP_WINS = 0.9
+# The authenticity score (ADR-0012) goes live only if it separates held-out pages well AND it was tested on real,
+# labelled documents. Synthetic pages are all we have, so it stays in shadow: a score that only ever saw our own
+# fakes must not send real vendors' documents to a person.
+AUTH_MIN_AUC, AUTH_MIN_CATCH, AUTH_MAX_FALSE_FLAGS = 0.9, 0.8, 0.05
+AUTH_MIN_REAL_DOCUMENTS = 200
+AUTH_TRAIN_PAGES, AUTH_TEST_PAGES = 36, 18
 BOOTSTRAP_ROUNDS = 1000
 
 
@@ -150,6 +156,78 @@ def train_forgery():
                  "train_f1": round(f1, 3), "held_out_rows": len(held), "sample_scans": samples},
         params={"threshold": threshold}, trained_at=TODAY))
     print(f"forgery: threshold {threshold}, caught {caught:.2f}, false flags {false_flags:.2f}; samples {samples}")
+
+
+# ------------------------------------------------------------------ authenticity (ADR-0012)
+
+def _authenticity_features(pdf: bytes) -> dict:
+    import tempfile
+
+    from app.extract import pdf_text
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(pdf)
+        f.flush()
+        path = Path(f.name)
+        jpeg = scan.embedded_jpeg(path)
+        text = pdf_text(path)
+        return authenticity.features(pdf, scan.page_image(path, jpeg), bool(text.strip()), jpeg)
+
+
+def authenticity_rows(pages: int, seed: int) -> list[tuple[dict, bool, str]]:
+    """Each synthetic page in every kind (make_samples.authenticity_variants): (features, not original, kind)."""
+    rng = random.Random(seed)
+    rows = []
+    for _ in range(pages):
+        for kind, pdf in make_samples.authenticity_variants(rng).items():
+            rows.append((_authenticity_features(pdf), kind not in make_samples.GENUINE_KINDS, kind))
+    return rows
+
+
+def train_authenticity():
+    train = authenticity_rows(AUTH_TRAIN_PAGES, seed=11)
+    test = authenticity_rows(AUTH_TEST_PAGES, seed=12)  # other pages: other names, numbers, layouts and marks
+    fitted = authenticity.Model.fit([(f, bad) for f, bad, _ in train]).numbers()
+    numbers = {k: ({n: round(x, 5) for n, x in v.items()} if isinstance(v, dict) else round(v, 5)) for k, v in fitted.items()}
+    model = authenticity.Model(**numbers)  # scored as served: on the rounded numbers the card keeps
+    threshold, f1 = f1_threshold([(model.chance(f), bad) for f, bad, _ in train], steps=range(30, 96, 2))
+    scores = [model.chance(f) for f, _, _ in test]
+    labels = [bad for _, bad, _ in test]
+    held_auc = auc(scores, labels)
+    caught = sum(s >= threshold for s, y in zip(scores, labels) if y) / sum(labels)
+    false_flags = sum(s >= threshold for s, y in zip(scores, labels) if not y) / sum(not y for y in labels)
+    by_kind = {}
+    for (f, bad, kind), s in zip(test, scores):
+        by_kind.setdefault(kind, []).append(s >= threshold)
+    flagged_share = {kind: round(sum(v) / len(v), 3) for kind, v in sorted(by_kind.items())}
+    samples = {}
+    for name in ("02_happy_india_scanned/bank_letter_scan.pdf", "08_edge_edited_scan/bank_letter_scan.pdf",
+                 "09_edge_blurry_photo/cheque_photo.pdf", "01_happy_india/gst_certificate.pdf"):
+        samples[name] = round(model.chance(_authenticity_features((SAMPLES / name).read_bytes())), 3)
+    real_documents = 0  # labelled real documents scored so far: none yet
+    clears = held_auc >= AUTH_MIN_AUC and caught >= AUTH_MIN_CATCH and false_flags <= AUTH_MAX_FALSE_FLAGS
+    live = clears and real_documents >= AUTH_MIN_REAL_DOCUMENTS
+    cards.save_card(cards.Card(
+        name=authenticity.CARD, title="Document authenticity (learned score)", kind="logistic",
+        status="live" if live else "shadow",
+        purpose="The chance a document was made or touched by hand, a design editor or an image generator, from "
+                "its grain, JPEG settings, compression spread, fonts, pen strokes and flat patches.",
+        allowed_to="Ask a person to look at the document, and only once live. In shadow it is shown to staff on "
+                   "the run page and changes nothing. Never passes or fails a vendor.",
+        trained_on=f"{AUTH_TRAIN_PAGES} synthetic pages, each as an original PDF, a genuine scan, a remake in a "
+                   f"design editor, a scan with a pasted-in value, a scan with pen marks and a smooth "
+                   f"generator-like picture; tested on {AUTH_TEST_PAGES} other synthetic pages. No real documents: "
+                   f"it stays in shadow until {AUTH_MIN_REAL_DOCUMENTS} labelled real ones clear the same bar.",
+        metrics={"held_out_auc": round(held_auc, 3), "held_out_caught": round(caught, 3),
+                 "held_out_false_flags": round(false_flags, 3), "train_f1": round(f1, 3),
+                 "held_out_rows": len(test), "flagged_share_by_kind": flagged_share,
+                 "real_documents": real_documents, "clears_synthetic_bar": clears, "sample_scans": samples},
+        params={**numbers, "threshold": threshold,
+                "bar": {"auc": AUTH_MIN_AUC, "caught": AUTH_MIN_CATCH, "false_flags": AUTH_MAX_FALSE_FLAGS,
+                        "real_documents": AUTH_MIN_REAL_DOCUMENTS}},
+        trained_at=TODAY))
+    print(f"authenticity ({'live' if live else 'shadow'}): AUC {held_auc:.3f}, threshold {threshold}, caught "
+          f"{caught:.2f}, false flags {false_flags:.2f}; by kind {flagged_share}; samples {samples}")
 
 
 # ------------------------------------------------------------------ names
@@ -480,7 +558,8 @@ def train_pet_router():
 
 
 TRAINERS = {"quality": train_quality, "forgery": train_forgery, "names": train_names, "risk": train_risk,
-            "timing": train_timing, "pet": lambda: (train_pet_spotter(), train_pet_router())}
+            "timing": train_timing, "pet": lambda: (train_pet_spotter(), train_pet_router()),
+            "authenticity": train_authenticity}
 
 
 if __name__ == "__main__":

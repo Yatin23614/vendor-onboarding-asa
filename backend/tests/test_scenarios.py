@@ -278,3 +278,14 @@ def test_each_sample_asks_its_countrys_outside_service_only(verifiers, name, cou
             if (sub.get(key) or {}).get(field):
                 expected.add(f"external:{service}")
         assert external == expected
+
+
+def test_certificate_changed_after_signing_goes_to_a_person_and_the_vendor_is_not_told_why():
+    """ADR-0012: the signature is genuine, but the file was changed after it was signed."""
+    _, result = run("15_edge_signed_certificate_changed")
+    bad = failing(result)
+    assert result["decision"]["pending_kind"] == "internal_review"
+    assert set(bad) == {"signature:tax_certificate"}  # every field, the registry and the other files are fine
+    assert bad["signature:tax_certificate"]["evidence"]["signer"] == "Test GSTN CA signing service"
+    assert "nothing you need to do" in result["message"]["body"]
+    assert "sign" not in result["message"]["body"].lower()

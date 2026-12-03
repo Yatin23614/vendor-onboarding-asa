@@ -1,0 +1,7 @@
+{
+  "order": 15,
+  "title": "Tapti Precision Tools (India): signed certificate changed",
+  "kind": "edge",
+  "expected": "pending (review)",
+  "description": "The GST certificate carries the issuer's digital signature, and the signature itself is genuine. But the file was changed after it was signed (a line added on top), so the signature no longer covers what the page shows. A reviewer is asked to look; the vendor is only told their documents are being checked."
+}

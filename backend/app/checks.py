@@ -336,6 +336,123 @@ def _check_scan(c: Checks, doc_type: str, doc: dict, ext: dict, label: str | Non
             c.ok(f"scan_edited:{doc_type}", title, ela_score=image["ela_score"])
 
 
+# ---------------------------------------------------------------- authenticity (ADR-0012)
+
+SIGNATURE_REASONS = {
+    "changed": "The digital signature is real, but the file was changed after it was signed{who}. Compare it "
+               "with a copy downloaded from the issuer's portal before relying on it.",
+    "invalid": "The file carries a digital signature that does not match its contents ({detail}): the signed "
+               "bytes were altered. Ask the issuer for the document directly, on a contact you find yourself.",
+    "untrusted": "The signature is mathematically sound, but its certificate{who} does not chain to a root we "
+                 "trust (pinned: {roots}). It may come from a different issuer than the one named on the page.",
+}
+
+
+def check_authenticity(ctx: Ctx) -> list[dict]:
+    """What the file's own traces say (app/authenticity.py): its digital signature, the software that made or
+    changed it, whether another vendor sent the same file, and the learned score when live. These rows are
+    passed, review or skipped only: they never reject a vendor and never ask the vendor for anything (a person
+    looks first), so the vendor sees no reason, only that a person is checking."""
+    from app import authenticity
+
+    c = Checks("documents")
+    for doc_type, doc in ctx.docs.items():
+        facts = doc.get("authenticity")
+        label = doc_label(ctx.country, doc_type)
+        if not facts:
+            continue
+        if facts.get("error"):
+            c.skip(f"authenticity:{doc_type}", f"{label}: file traces checked",
+                   f"The file could not be inspected ({facts['error']}). The other checks ran as usual.")
+            continue
+        _check_signature(c, doc_type, label, facts["signature"], authenticity.root_names())
+        _check_editing(c, doc_type, label, doc, facts.get("editing") or {})
+        _check_reuse(c, doc_type, label, facts.get("reused_by") or [])
+        _check_model(c, doc_type, label, facts.get("model") or {})
+    return c.items
+
+
+def _check_signature(c: Checks, doc_type: str, label: str, sig: dict, roots: list[str]):
+    check_id, title = f"signature:{doc_type}", f"{label}: digital signature"
+    status = sig.get("status")
+    signer = sig.get("signer")
+    if status == "intact":
+        c.ok(check_id, title, f"Signed by {signer or 'the issuer'}; the signature checks out and nothing was "
+                              "changed after signing.", signer=signer, signed_at=sig.get("signed_at"))
+    elif status in SIGNATURE_REASONS:
+        who = f" (by {signer})" if signer and status == "changed" else f" ({signer})" if signer else ""
+        c.review(check_id, title, SIGNATURE_REASONS[status].format(
+            who=who, detail=sig.get("detail") or "no detail", roots=", ".join(roots) or "none"),
+                 signer=signer, status=status, coverage=sig.get("coverage"), modification=sig.get("modification"))
+    elif status == "not_checked":
+        c.skip(check_id, title, "The file carries a digital signature, but the signature checker is not installed here.")
+    elif doc_type == "tax_certificate":  # unsigned: normal for a scan or printout, so it counts for nothing
+        c.skip(check_id, title, "Not digitally signed. Most uploads are scans or printouts, so this is normal "
+                                "and counts for nothing either way.")
+
+
+def _check_editing(c: Checks, doc_type: str, label: str, doc: dict, editing: dict):
+    check_id, title = f"editing_software:{doc_type}", f"{label}: no traces of editing software"
+    if editing.get("error"):
+        c.skip(check_id, title, "The file's history could not be read.")
+        return
+    found = []
+    tools = sorted({e["tool"] for e in editing.get("editors") or []})
+    if tools:
+        where = "; ".join(f"{e['where']}: '{e['value']}'" for e in editing["editors"][:3])
+        found.append(f"it was made or saved by {', '.join(tools)} ({where})")
+    if editing.get("saved_again"):
+        found.append(f"it was saved {editing['saved_again']['revisions']} times (changes added on top of the "
+                     "original file)")
+    if editing.get("modified_after_created"):
+        m = editing["modified_after_created"]
+        found.append(f"it was modified {_gap_words(m['gap_minutes'])} after it was created")
+    if found:
+        c.review(check_id, title, f"'{doc['filename']}': {'; '.join(found)}. Issuers do not make certificates in "
+                                  "design or online editors; compare it with a copy from the issuer.",
+                 tools=tools, saved_again=editing.get("saved_again"),
+                 modified_after_created=editing.get("modified_after_created"))
+    else:
+        c.ok(check_id, title, producer=editing.get("producer"))
+
+
+def _gap_words(minutes: int) -> str:
+    if minutes < 120:
+        return f"{minutes} minutes"
+    if minutes < 48 * 60:
+        return f"{round(minutes / 60)} hours"
+    return f"{round(minutes / 1440)} days"
+
+
+def _check_reuse(c: Checks, doc_type: str, label: str, reused: list[dict]):
+    check_id, title = f"file_reuse:{doc_type}", f"{label}: not sent by another applicant"
+    if reused:
+        # Only run and vendor ids: a viewer sees this row, and the other vendor's details are theirs.
+        others = "; ".join(f"run {r['run_id']}" + (f" (vendor {r['vendor_id']})" if r.get("vendor_id") else "")
+                           + f", {r['how']}" for r in reused[:3])
+        more = f" and {len(reused) - 3} more" if len(reused) > 3 else ""
+        c.review(check_id, title, f"Another applicant sent this document before: {others}{more}. One company's "
+                                  "certificate or letter reused by another is a sign of a borrowed identity; "
+                                  "compare the two runs.", runs=[r["run_id"] for r in reused])
+    else:
+        c.ok(check_id, title)
+
+
+def _check_model(c: Checks, doc_type: str, label: str, model: dict):
+    """The learned score adds a row only when its card is live (scripts/train_models.py); in shadow it is shown
+    to staff on the document and changes nothing."""
+    if model.get("status") != "live" or model.get("chance") is None:
+        return
+    check_id, title = f"authenticity_model:{doc_type}", f"{label}: looks like an original document"
+    if model.get("flagged"):
+        reasons = " and ".join(model.get("reasons") or []) or "several small signs together"
+        c.review(check_id, title, f"The authenticity model gives this file a {model['chance']:.0%} chance of being "
+                                  f"made or touched by hand, an editor or an image generator ({reasons}). A person "
+                                  "should look at it; the model alone decides nothing.", chance=model["chance"])
+    else:
+        c.ok(check_id, title, chance=model["chance"])
+
+
 # ---------------------------------------------------------------- formats
 
 def _check_optional_ids(c: Checks, sub: dict, country: str | None):

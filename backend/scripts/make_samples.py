@@ -59,9 +59,18 @@ def fmt_iban(value: str) -> str:
 # ------------------------------------------------------------------ PDF drawing
 
 def draw_doc(title: str, issuer: str, rows: list[tuple[str, str]], footer: str, accent: str = "#1f3a8a",
-             subtitle: str | None = None, extra: list[str] | None = None) -> bytes:
+             subtitle: str | None = None, extra: list[str] | None = None, *, producer: str | None = None,
+             value_fonts: tuple[str, ...] | None = None, patch: tuple[int, str] | None = None,
+             invariant: bool | None = None) -> bytes:
+    """One synthetic page. The keyword-only options exist for the authenticity samples (ADR-0012) and leave
+    every other document exactly as before: `producer` names the software in the PDF's metadata,
+    `value_fonts` cycles the font of the values (a page remade in a design editor), and `patch` = (row, text)
+    lays a white box over that row's value and types a new value in another font."""
     buf = io.BytesIO()
-    pdf = canvas.Canvas(buf, pagesize=A4)
+    pdf = canvas.Canvas(buf, pagesize=A4, invariant=invariant)
+    if producer:
+        pdf.setProducer(producer)
+        pdf.setCreator(producer)
     width, height = A4
     pdf.setFillColor(HexColor(accent))
     pdf.rect(0, height - 70, width, 70, stroke=0, fill=1)
@@ -79,11 +88,17 @@ def draw_doc(title: str, issuer: str, rows: list[tuple[str, str]], footer: str, 
         pdf.drawString(40, y, subtitle)
         y -= 18
     y -= 12
-    for label, value in rows:
+    for i, (label, value) in enumerate(rows):
         pdf.setFont("Helvetica-Bold", 10)
         pdf.drawString(40, y, f"{label}:")
-        pdf.setFont("Helvetica", 10)
+        pdf.setFont(value_fonts[i % len(value_fonts)] if value_fonts else "Helvetica", 10)
         pdf.drawString(230, y, value)
+        if patch and patch[0] == i:
+            pdf.setFillColor(HexColor("#ffffff"))
+            pdf.rect(226, y - 4, 320, 16, stroke=0, fill=1)
+            pdf.setFillColor(HexColor("#111111"))
+            pdf.setFont("Courier-Bold", 10.5)
+            pdf.drawString(231, y, patch[1])
         y -= 22
     for line in extra or []:
         y -= 6
@@ -107,17 +122,21 @@ def scan_image(pdf_bytes: bytes, angle: float = 1.4) -> Image.Image:
     import pypdfium2
 
     page = pypdfium2.PdfDocument(pdf_bytes)[0]
-    image = page.render(scale=SCAN_SCALE).to_pil().convert("L")
+    return scan_effects(page.render(scale=SCAN_SCALE).to_pil().convert("L"), angle)
+
+
+def scan_effects(image: Image.Image, angle: float = 1.4) -> Image.Image:
+    """A scanner's tilt, grain and softness on a rendered page (grey, "L")."""
     if angle:
         image = image.rotate(angle, expand=True, fillcolor=245, resample=Image.BICUBIC)
     noise = Image.effect_noise(image.size, 18).convert("L")
     return Image.blend(image, noise, 0.08).filter(ImageFilter.GaussianBlur(0.4)).convert("RGB")
 
 
-def image_pdf(image: Image.Image) -> bytes:
+def image_pdf(image: Image.Image, quality: int = SCAN_QUALITY) -> bytes:
     """Save an image as an image-only PDF (JPEG inside, like a scanner's)."""
     out = io.BytesIO()
-    image.save(out, format="PDF", resolution=150, quality=SCAN_QUALITY)
+    image.save(out, format="PDF", resolution=150, quality=quality)
     return out.getvalue()
 
 
@@ -190,6 +209,254 @@ def insurance(insured, policy, insurer, limit, expiry, start):
         ("Type", "Commercial General Liability"), ("Each Occurrence Limit", limit), ("Policy Start", start),
         ("Expiry Date", expiry),
     ], "This certificate is issued as a matter of information only. Synthetic specimen.", accent="#38761d")
+
+
+# ------------------------------------------------------------------ authenticity samples (ADR-0012)
+#
+# The kinds of file the authenticity checks look for, each made from a plain page: signed by a synthetic test CA
+# (and then edited, or broken), remade in a design editor, saved again, a scan tagged by Photoshop, a scan with
+# pen marks, and a smooth picture like an image generator's. Used by the tests (tests/test_authenticity.py), by
+# the learned score's training (scripts/train_models.py authenticity) and by the demo scenario 15. Every key is
+# made fresh: no private key is ever written to disk or committed, only the test CA's public certificate.
+
+PEN = 40  # ink of a pen stroke on a grey page
+
+
+def make_test_ca(name: str = "Test GSTN CA") -> dict:
+    """A throwaway certificate authority and one signing certificate under it (RSA 2048, valid 2025-2035)."""
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    def subject(common):
+        return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common),
+                          x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Synthetic test issuer (not a real CA)")])
+
+    start = datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc)
+    end = datetime.datetime(2035, 12, 31, tzinfo=datetime.timezone.utc)
+    usage = dict(content_commitment=False, key_encipherment=False, data_encipherment=False, key_agreement=False,
+                 encipher_only=False, decipher_only=False)
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    ca = (x509.CertificateBuilder().subject_name(subject(name)).issuer_name(subject(name))
+          .public_key(ca_key.public_key()).serial_number(x509.random_serial_number())
+          .not_valid_before(start).not_valid_after(end)
+          .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+          .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, crl_sign=True, **usage), critical=True)
+          .sign(ca_key, hashes.SHA256()))
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    leaf = (x509.CertificateBuilder().subject_name(subject(f"{name} signing service")).issuer_name(ca.subject)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(start).not_valid_after(end)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=False, crl_sign=False,
+                                         **{**usage, "content_commitment": True}), critical=True)
+            .sign(ca_key, hashes.SHA256()))
+    return {"ca": ca, "ca_key": ca_key, "leaf": leaf, "key": key}
+
+
+def ca_pem(ca: dict) -> bytes:
+    from cryptography.hazmat.primitives import serialization
+
+    return ca["ca"].public_bytes(serialization.Encoding.PEM)
+
+
+def sign_pdf(pdf: bytes, ca: dict) -> bytes:
+    """Sign the whole file with the CA's signing certificate (pyHanko, an incremental update)."""
+    from asn1crypto import keys, x509
+    from cryptography.hazmat.primitives import serialization
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import signers
+    from pyhanko_certvalidator.registry import SimpleCertificateStore
+
+    der = serialization.Encoding.DER
+    cert = x509.Certificate.load(ca["leaf"].public_bytes(der))
+    root = x509.Certificate.load(ca["ca"].public_bytes(der))
+    key = keys.PrivateKeyInfo.load(ca["key"].private_bytes(der, serialization.PrivateFormat.PKCS8,
+                                                           serialization.NoEncryption()))
+    signer = signers.SimpleSigner(signing_cert=cert, signing_key=key,
+                                  cert_registry=SimpleCertificateStore.from_certs([root]))
+    out = signers.sign_pdf(IncrementalPdfFileWriter(io.BytesIO(pdf)),
+                           signers.PdfSignatureMetadata(field_name="IssuerSignature"), signer=signer)
+    return out.getvalue()
+
+
+def save_again(pdf: bytes, text: str = "2026-11-30", at: tuple[int, int] = (226, 600)) -> bytes:
+    """Open the PDF and save a change as an incremental update (what an online editor or "edit and save" in a
+    viewer does): a white box at `at` (points from the bottom left), and new text typed on it."""
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    writer = IncrementalPdfFileWriter(io.BytesIO(pdf))
+    font = writer.add_object(generic.DictionaryObject({
+        generic.NameObject("/Type"): generic.NameObject("/Font"),
+        generic.NameObject("/Subtype"): generic.NameObject("/Type1"),
+        generic.NameObject("/BaseFont"): generic.NameObject("/Courier")}))
+    x, y = at
+    content = f"q 1 g {x} {y} 320 16 re f Q BT /FEdit 10 Tf {x + 5} {y + 4} Td ({text}) Tj ET".encode()
+    stream = writer.add_object(generic.StreamObject(stream_data=content))
+    writer.add_stream_to_page(0, stream, resources=generic.DictionaryObject({
+        generic.NameObject("/Font"): generic.DictionaryObject({generic.NameObject("/FEdit"): font})}))
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def break_signature(signed: bytes) -> bytes:
+    """Change one byte inside the signed part of the file (in the Producer text), as a crude edit would."""
+    data = bytearray(signed)
+    at = signed.find(b"/Producer")
+    at = signed.find(b"(", at) + 1
+    data[at] = ord("X") if data[at] != ord("X") else ord("Y")
+    return bytes(data)
+
+
+def jpeg_pdf(jpeg: bytes) -> bytes:
+    """An image-only PDF that holds these JPEG bytes exactly (Pillow's PDF writer re-encodes, and would drop the
+    EXIF and Photoshop blocks a scanner app or editor wrote)."""
+    width, height = Image.open(io.BytesIO(jpeg)).size
+    w_pt, h_pt = width * 72 / 150, height * 72 / 150
+    draw = f"q {w_pt:.2f} 0 0 {h_pt:.2f} 0 0 cm /Im0 Do Q".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt:.2f} {h_pt:.2f}] "
+        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB "
+        f"/BitsPerComponent 8 /Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n".encode() + jpeg + b"\nendstream",
+        f"<< /Length {len(draw)} >>\nstream\n".encode() + draw + b"\nendstream",
+    ]
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objects, 1):
+        offsets.append(out.tell())
+        out.write(f"{i} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    out.write(b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets))
+    out.write(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+def photoshop_scan(pdf: bytes, software: str = "Adobe Photoshop 25.0 (Windows)") -> bytes:
+    """A scan opened and saved again in Photoshop: its EXIF names the software and it carries a Photoshop block."""
+    image = jpeg_round_trip(scan_image(pdf, angle=0.8))
+    exif = Image.Exif()
+    exif[0x0131] = software
+    buf = io.BytesIO()
+    image.save(buf, "JPEG", quality=SCAN_QUALITY, exif=exif.tobytes())
+    data = buf.getvalue()
+    block = b"Photoshop 3.0\x00" + b"8BIM\x04\x04\x00\x00\x00\x00\x00\x00"
+    app13 = b"\xff\xed" + (len(block) + 2).to_bytes(2, "big") + block
+    return jpeg_pdf(data[:2] + app13 + data[2:])
+
+
+def _pen_line(draw, points, width=3):
+    draw.line(points, fill=PEN, width=width, joint="curve")
+
+
+def hand_marks(image: Image.Image, rng: random.Random) -> Image.Image:
+    """Pen marks on a rendered page (grey): a signature scrawl, a value circled, ticks and a written note."""
+    import math as m
+
+    from PIL import ImageDraw
+
+    out = image.copy()
+    draw = ImageDraw.Draw(out)
+    w, h = out.size
+    # a signature: a quick wave with loops
+    x0, y0 = int(w * rng.uniform(0.45, 0.6)), int(h * rng.uniform(0.78, 0.84))
+    pts = []
+    for i in range(160):
+        t = i / 159
+        pts.append((x0 + t * w * 0.3 + 14 * m.cos(t * 31), y0 + 18 * m.sin(t * 23 + rng.random()) + rng.uniform(-2, 2)))
+    _pen_line(draw, pts, 3)
+    # a value circled by hand
+    cx, cy = int(w * rng.uniform(0.45, 0.65)), int(h * rng.uniform(0.25, 0.45))
+    rx, ry = w * 0.2, h * 0.018
+    _pen_line(draw, [(cx + rx * m.cos(a / 20) * rng.uniform(0.95, 1.05), cy + ry * m.sin(a / 20) * rng.uniform(0.9, 1.1))
+                     for a in range(0, 140)], 3)
+    # ticks and a scribbled note in the margin
+    for _ in range(rng.randint(2, 4)):
+        tx, ty = int(w * rng.uniform(0.04, 0.1)), int(h * rng.uniform(0.25, 0.6))
+        _pen_line(draw, [(tx, ty), (tx + 10, ty + 14), (tx + 34, ty - 22)], 4)
+    nx, ny = int(w * rng.uniform(0.6, 0.7)), int(h * rng.uniform(0.6, 0.7))
+    for k in range(rng.randint(4, 7)):
+        base = nx + k * 26
+        _pen_line(draw, [(base + rng.uniform(-3, 3), ny + rng.uniform(-4, 4)) for _ in range(2)]
+                  + [(base + 10 * m.cos(a / 3) + 8, ny + 12 * m.sin(a / 3)) for a in range(0, 20)], 3)
+    return out
+
+
+def hand_annotated(pdf: bytes, rng: random.Random, angle: float = 0.9) -> bytes:
+    """A printed page with pen marks on it, then scanned."""
+    import pypdfium2
+
+    page = pypdfium2.PdfDocument(pdf)[0].render(scale=SCAN_SCALE).to_pil().convert("L")
+    return image_pdf(jpeg_round_trip(scan_effects(hand_marks(page, rng), angle)))
+
+
+def smooth_render(pdf: bytes, rng: random.Random) -> bytes:
+    """What an image generator makes of a document: no paper grain at all, everything slightly soft and
+    re-sharpened, a faint colour cast, saved as a high-quality JPEG with no text layer."""
+    import pypdfium2
+
+    from PIL import ImageEnhance
+
+    page = pypdfium2.PdfDocument(pdf)[0].render(scale=SCAN_SCALE).to_pil().convert("RGB")
+    small = page.resize((int(page.width * 0.6), int(page.height * 0.6)), Image.LANCZOS)
+    image = small.filter(ImageFilter.GaussianBlur(rng.uniform(0.6, 1.0))).resize(page.size, Image.BICUBIC)
+    image = image.filter(ImageFilter.UnsharpMask(radius=2, percent=120, threshold=2))
+    tint = Image.new("RGB", image.size, (255, rng.randint(244, 252), rng.randint(228, 240)))
+    image = ImageEnhance.Contrast(Image.blend(image, tint, 0.12)).enhance(1.05)
+    return image_pdf(image, quality=95)
+
+
+SYNTH_TITLES = (("Form GST REG-06: Registration Certificate", "Government of India · Goods and Services Tax"),
+                ("Bank Account Confirmation", "Lotus Ridge Bank · Pune Camp Branch"),
+                ("Certificate of Incorporation", "Registrar of Companies"),
+                ("VAT Registration Certificate", "Tax Office"),
+                ("Certificate of Insurance", "Sahyog General Insurance Co."))
+SYNTH_LABELS = ("Legal Name", "Registration Number", "Account Number", "Address", "Date of Issue", "Status",
+                "Policy Number", "Branch", "Trade Name", "Jurisdiction")
+SYLLABLES = ("ka", "ra", "vi", "no", "te", "lu", "sa", "mi", "do", "re", "pa", "zen", "bri", "lo", "ta", "ven")
+
+
+def synthetic_page(rng: random.Random):
+    """A made-up document (invented company, invented numbers) for the authenticity model's training pages:
+    (draw, rows), where draw(**style) draws it (draw_doc's keyword options)."""
+    title, issuer = rng.choice(SYNTH_TITLES)
+    name = " ".join("".join(rng.choice(SYLLABLES) for _ in range(rng.randint(2, 3))).title() for _ in range(2))
+    values = {"Legal Name": f"{name} Private Limited", "Registration Number": "".join(rng.choice("0123456789ABCDEFGHJK") for _ in range(12)),
+              "Account Number": "".join(rng.choice("0123456789") for _ in range(14)),
+              "Address": f"{rng.randint(1, 99)} {name.split()[0]} Road, {rng.choice(('Pune', 'Leeds', 'Mainz', 'Austin'))}",
+              "Date of Issue": f"20{rng.randint(15, 26)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+              "Status": "Active", "Policy Number": f"P-{rng.randint(100000, 999999)}", "Branch": f"{name.split()[1]} Branch",
+              "Trade Name": name, "Jurisdiction": rng.choice(("Maharashtra", "England and Wales", "Hessen", "Texas"))}
+    rows = [(label, values[label]) for label in rng.sample(SYNTH_LABELS, rng.randint(4, 7))]
+    accent = rng.choice(("#7a4b00", "#264653", "#0b5394", "#38761d", "#005a30", "#5c3d99"))
+    return (lambda **style: draw_doc(title, issuer, rows, "Synthetic specimen.", accent=accent, **style)), rows
+
+
+def authenticity_variants(rng: random.Random) -> dict[str, bytes]:
+    """One synthetic page in every kind the learned score sees: two genuine, four not (see the card)."""
+    draw, rows = synthetic_page(rng)
+    pdf = draw()
+    row = rng.randrange(min(len(rows), 4))
+    return {
+        "genuine_digital": pdf,
+        "genuine_scan": image_pdf(jpeg_round_trip(scan_image(pdf, angle=rng.choice((0, 0.8, 1.4, -1.1))))),
+        "editor_remade": draw(value_fonts=("Times-Roman", "Courier", "Helvetica-Oblique"), patch=(row, "2026-11-30")),
+        "pasted_scan": edited_scan(pdf, pdf, row),
+        "hand_annotated": hand_annotated(pdf, rng),
+        "smooth_render": smooth_render(pdf, rng),
+    }
+
+
+GENUINE_KINDS = ("genuine_digital", "genuine_scan")
 
 
 # ------------------------------------------------------------------ history (for the learned models)
@@ -837,9 +1104,73 @@ def build():
             {"name": "Nexa Dual-Use Components Co", "list": "Demo Export Denied Parties", "country": "HK", "listed_on": "2025-06-14"},
             {"name": "Viktor Semyonov", "list": "Demo Consolidated Sanctions", "country": "RU", "listed_on": "2022-04-08"},
         ])
-    print(f"{len(registry_rows)} registry rows, {len(vendor_rows)} vendors, {len(list(SAMPLES.iterdir()))} scenarios")
+    build_authenticity_scenario(build_authenticity())
+    print(f"{len(registry_rows) + 1} registry rows, {len(vendor_rows)} vendors, {len(list(SAMPLES.iterdir()))} scenarios")
+
+
+TRUST = BACKEND / "app" / "trust"
+SIGNED_SCENARIO = "15_edge_signed_certificate_changed"
+
+
+def build_authenticity_scenario(ca: dict) -> None:
+    """Scenario 15: a GST certificate digitally signed by the (test) issuer and changed after signing. Everything
+    else about the vendor is in order, so the one thing a person is asked to look at is the signature."""
+    pan = "AAMCT5518F"
+    g = gstin("27", pan)
+    acct, ifsc = "60110048217735", "SFHB0000417"
+    legal = "TAPTI PRECISION TOOLS PRIVATE LIMITED"
+    row = {"tax_id": g, "legal_name": legal, "trade_name": "Tapti Precision Tools", "status": "Active",
+           "status_date": "2021-07-19", "country": "IN", "state": "Maharashtra"}
+    with open(DATA / "tax_registry.csv", newline="", encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["tax_id"] != g]
+    with open(DATA / "tax_registry.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerows([*rows, row])
+    certificate = gst_certificate(g, legal, "Tapti Precision Tools", "Plot 22, MIDC Ambad, Nashik 422010",
+                                  "Maharashtra", "2021-07-19")
+    signed = sign_pdf(certificate, ca)
+    scenario(SIGNED_SCENARIO, {
+        "order": 15, "title": "Tapti Precision Tools (India): signed certificate changed", "kind": "edge",
+        "expected": "pending (review)",
+        "description": "The GST certificate carries the issuer's digital signature, and the signature itself is "
+                       "genuine. But the file was changed after it was signed (a line added on top), so the "
+                       "signature no longer covers what the page shows. A reviewer is asked to look; the vendor is "
+                       "only told their documents are being checked.",
+    }, {
+        "company": {"legal_name": "Tapti Precision Tools Pvt. Ltd.", "trade_name": "Tapti Precision Tools",
+                    "entity_type": "company", "country": "IN", "registration_number": "U28990MH2021PTC362184",
+                    "address": {"line1": "Plot 22, MIDC Ambad", "city": "Nashik", "state": "Maharashtra",
+                                "postal_code": "422010", "country": "IN"}, "website": "tapti-tools.example"},
+        "tax": {"tax_id": g, "pan": pan},
+        "bank": {"account_holder": "Tapti Precision Tools Private Limited", "bank_name": "Saffron Harbour Bank",
+                 "account_number": acct, "ifsc": ifsc},
+        "contact": {"name": "Rohan Deshpande", "email": "accounts@tapti-tools.example", "phone": "+91 253 238 4410"},
+        "category": "goods", "annual_spend_usd": 48000,
+        "documents": {"tax_certificate": "gst_certificate_signed.pdf",
+                      "incorporation_certificate": "certificate_of_incorporation.pdf",
+                      "bank_letter": "bank_letter.pdf"},
+    }, {
+        "gst_certificate_signed.pdf": save_again(signed, "Verified copy", at=(40, 300)),
+        "certificate_of_incorporation.pdf": mca_certificate(legal, "U28990MH2021PTC362184", "2021-06-30", "Mumbai"),
+        "bank_letter.pdf": cheque_letter("Saffron Harbour Bank", legal, acct, ifsc, "2026-11-20", "Nashik Road Branch"),
+    })
+
+
+def build_authenticity() -> dict:
+    """A fresh synthetic test CA: its public certificate is pinned in app/trust/test_gstn_ca.pem (the private keys
+    live only in memory and are dropped). Returns the CA so the caller can sign the demo's certificate with it."""
+    ca = make_test_ca()
+    TRUST.mkdir(exist_ok=True)
+    (TRUST / "test_gstn_ca.pem").write_bytes(ca_pem(ca))
+    return ca
 
 
 if __name__ == "__main__":
+    import sys
+
     DATA.mkdir(exist_ok=True)
-    build()
+    if sys.argv[1:] == ["authenticity"]:  # only the test CA and the authenticity scenario: the other samples stay as they are
+        build_authenticity_scenario(build_authenticity())
+    else:
+        build()
