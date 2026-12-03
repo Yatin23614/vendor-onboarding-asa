@@ -1,6 +1,7 @@
 // The right-hand panel of the run view: what one stage found. Documents read (and by what), the scan
 // checks, the risk score and the stage's checks.
 import { DOC_LABELS } from '../../api.js'
+import { taxLabel } from '../../countries.js'
 import { can, useAuth } from '../../auth.jsx'
 import { Email, Fact, PERCENT } from './shared.jsx'
 
@@ -27,11 +28,11 @@ export default function StageDetail({ stage, run }) {
         <dl className="facts">
           <Fact k="Legal name" v={sub.company?.legal_name} />
           <Fact k="Business type" v={sub.company?.entity_type?.replaceAll('_', ' ')} />
-          {/* "GSTIN" for Indian runs; a run stored before ADR-0009 for another country keeps the generic label. */}
-          <Fact k={!run.country || run.country === 'IN' ? 'GSTIN' : 'Tax ID'} v={sub.tax?.tax_id} />
+          {/* The tax ID by the name its country uses (GSTIN, EIN, UK VAT number, ...); a run with no country is India's. */}
+          <Fact k={taxLabel(run.country || 'IN')} v={sub.tax?.tax_id} />
           {sub.tax?.pan && <Fact k="PAN" v={sub.tax.pan} />}
           <Fact k="Account holder" v={sub.bank?.account_holder} />
-          {/* An IBAN, sort code or routing number only on runs stored before ADR-0009 (India only). */}
+          {/* IFSC (India), routing number (US), sort code (UK) or IBAN (Germany, or a UK vendor who gave one). */}
           <Fact k="Bank account" v={sub.bank?.iban || [sub.bank?.ifsc || sub.bank?.routing_number || sub.bank?.sort_code, sub.bank?.account_number].filter(Boolean).join(' / ')} />
           <Fact k="Contact" v={[sub.contact?.name, sub.contact?.email].filter(Boolean).join(', ')} />
           <Fact k="Supplies" v={sub.category?.replaceAll('_', ' ')} />

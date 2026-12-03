@@ -1,38 +1,35 @@
 // The form fields a vendor's details are typed into. The staff "fill in a submission" form and the vendor portal
-// both use these, so the labels, the bank fields and the submission shape live in one place.
-// Every vendor is registered in India (ADR-0009): a GSTIN and a PAN, and an Indian bank account (IFSC).
+// both use these, so the labels, the per-country fields and the submission shape live in one place.
+// The vendor chooses the country of registration first (ADR-0011); the tax, bank and company-number fields then
+// come from the country table (countries.js, written from backend/app/countries.py).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DOC_LABELS } from '../api.js'
-import { accountLengthHint, TAX_LABEL } from '../formats.js'
+import { accountLengthHint } from '../formats.js'
+import { bankFields, companyFields, COUNTRY_OPTIONS, docLabel, taxFields, taxLabel } from '../countries.js'
+import { LABELS } from './vendorShape.js'
 import { ifscLookup, ifscMessage } from './ifscLookup.js'
 import { PHONE_HINT } from '../phone.js'
 
-export { TAX_LABEL }
-export const BANK_FIELDS = [['account_number', 'Account number'], ['ifsc', 'IFSC code']]
+export { taxLabel }
+export { buildSubmission, LABELS, labelOf } from './vendorShape.js'
 export const ENTITY_TYPES = [['company', 'Company'], ['llp', 'LLP'], ['partnership', 'Partnership'], ['sole_proprietor', 'Sole proprietor']]
 export const CATEGORIES = [
   ['software', 'Software'], ['professional_services', 'Professional services'], ['goods', 'Goods'],
   ['logistics', 'Logistics'], ['facilities', 'Facilities (on-site work)'],
 ]
 
-// One label per form key (the key is the name of the input).
-export const LABELS = {
-  legal_name: 'Legal company name', trade_name: 'Trade name (if different)', entity_type: 'Type of business',
-  line1: 'Registered address', city: 'City', state: 'State / region',
-  postal_code: 'Postal code', tax_id: TAX_LABEL, pan: 'PAN', account_holder: 'Account holder name', bank_name: 'Bank name',
-  account_number: 'Account number', ifsc: 'IFSC code', contact_name: 'Contact person', email: 'Contact email',
-  phone: 'Contact phone', lei: 'LEI (optional)',
-  category: 'What will you supply?', spend: 'Expected spend per year (USD)',
-}
-export const labelOf = (key) => LABELS[key] || key
 
 const none = {}
 
 // The fields every submission needs (they get a * and aria-required). It mirrors checks.required_fields
-// and the portal's steps.js; the staff form uses it too, so both forms mark the same fields.
+// and the portal's steps.js; the staff form uses it too, so both forms mark the same fields. A country's own field
+// is required as the country table says (a UK account number is starred even though an IBAN can stand in for it).
 const OPTIONAL = new Set(['trade_name', 'state', 'lei', 'spend', 'bank_name'])
-export const isRequired = (key) => !OPTIONAL.has(key)
-const star = () => (key) => ({ required: isRequired(key) })
+export function isRequired(key, country) {
+  const own = [...companyFields(country), ...taxFields(country), ...bankFields(country)].find((f) => f.key === key)
+  return own ? own.required : !OPTIONAL.has(key)
+}
+const star = (country) => (key) => ({ required: isRequired(key, country) })
 
 // The star is for the eye only: aria-required already tells a screen reader.
 const Req = ({ show }) => (show ? <span className="req" aria-hidden="true"> *</span> : null)
@@ -112,16 +109,30 @@ export function FileField({ name, label, required, error, note, chosen, onRemove
   )
 }
 
-// `bind(key)` gives {value, onChange, error, required} for a key (the portal); the staff form passes nothing.
-export const INDIA_ONLY = 'We onboard businesses registered in India: the name as on your GST certificate.'
+// The hint under the legal name: the name as on the country's tax certificate.
+export const legalNameHint = (country) =>
+  (country ? `The name exactly as on your ${docLabel(country, 'tax_certificate')}.` : 'Your full registered name.')
 
-export function CompanyFields({ bind = star() }) {
+// The country of registration, always first. `onCountry(code)` is called with the new code (the portal resets the
+// fields that differ by country); the staff form passes `country` and `onCountry` too, so its fields follow.
+export function CountrySelect({ country, onCountry, error, onBlur }) {
+  return (
+    <Select name="country" label={LABELS.country} options={COUNTRY_OPTIONS} placeholder="Choose the country…" required wide
+            value={country || ''} error={error} onBlur={onBlur} onChange={(e) => onCountry(e.target.value)} />
+  )
+}
+
+// `bind(key)` gives {value, onChange, error, required} for a key (the portal); the staff form passes nothing.
+export function CompanyFields({ country, bind = star(country) }) {
   return (
     <>
-      <Field name="legal_name" label={LABELS.legal_name} hint={INDIA_ONLY} {...bind('legal_name')} />
+      <Field name="legal_name" label={LABELS.legal_name} hint={legalNameHint(country)} {...bind('legal_name')} />
       <Field name="trade_name" label={LABELS.trade_name} {...bind('trade_name')} />
       <Select name="entity_type" label={LABELS.entity_type} options={ENTITY_TYPES} required
               {...(bind('entity_type').value === undefined ? { defaultValue: 'company' } : bind('entity_type'))} />
+      {companyFields(country).map((f) => (
+        <Field key={`${country}-${f.key}`} name={f.key} label={f.label} hint={f.hint} {...bind(f.key)} />
+      ))}
       <Field name="line1" label={LABELS.line1} wide {...bind('line1')} />
       <Field name="city" label={LABELS.city} {...bind('city')} />
       <Field name="state" label={LABELS.state} {...bind('state')} />
@@ -132,11 +143,12 @@ export function CompanyFields({ bind = star() }) {
   )
 }
 
-export function TaxFields({ bind = star() }) {
+export function TaxFields({ country, bind = star(country) }) {
   return (
     <>
-      <Field name="tax_id" label={TAX_LABEL} {...bind('tax_id')} />
-      <Field name="pan" label={LABELS.pan} {...bind('pan')} />
+      {taxFields(country).map((f) => (
+        <Field key={`${country}-${f.key}`} name={f.key} label={f.label} hint={f.hint} {...bind(f.key)} />
+      ))}
     </>
   )
 }
@@ -146,7 +158,23 @@ export function TaxFields({ bind = star() }) {
 // optional). The portal's forms are controlled (`bind` gives value and onChange); the staff form is not, so here
 // the IFSC and account number are followed as they are typed, and an auto-filled bank name is a read-only input
 // named bank_name that FormData picks up.
-export function BankFields({ bind = star(), lookupIfsc }) {
+export function BankFields({ country, bind = star(country), lookupIfsc }) {
+  if (country !== 'IN') {
+    return (
+      <>
+        <Field name="account_holder" label={LABELS.account_holder} {...bind('account_holder')} />
+        <Field name="bank_name" label={LABELS.bank_name} {...bind('bank_name')} />
+        {bankFields(country).map((f) => (
+          <Field key={`${country}-${f.key}`} name={f.key} label={f.label} hint={f.hint} {...bind(f.key)} />
+        ))}
+      </>
+    )
+  }
+  return <IndianBankFields bind={bind} lookupIfsc={lookupIfsc} />
+}
+
+// India: the IFSC fills the bank name (GET /api/portal/ifsc/{code}), and the account number is 9 to 18 digits.
+function IndianBankFields({ bind, lookupIfsc }) {
   const controlled = bind('ifsc').value !== undefined
   const [typed, setTyped] = useState({ ifsc: '', account_number: '' })
   const ifsc = controlled ? bind('ifsc').value : typed.ifsc
@@ -184,7 +212,7 @@ export function BankFields({ bind = star(), lookupIfsc }) {
         : <Field key="bank-typed" name="bank_name" label={LABELS.bank_name} {...nameBind}
                  hint={found ? 'You can type the bank name, or leave it empty.' : undefined} />}
       <Field name="account_number" label={LABELS.account_number} {...bind('account_number')} {...follow('account_number')}
-             hint={lengthHint || undefined} />
+             hint={lengthHint || '9 to 18 digits.'} />
     </>
   )
 }
@@ -201,24 +229,6 @@ export function ContactFields({ bind = star() }) {
       <Field name="spend" label={LABELS.spend} type="number" {...bind('spend')} />
     </>
   )
-}
-
-// The same submission JSON the backend reads, from `get(key)` (a trimmed string, or null when empty).
-export function buildSubmission(get) {
-  const bank = { account_holder: get('account_holder'), bank_name: get('bank_name') }
-  for (const [key] of BANK_FIELDS) bank[key] = get(key)
-  return {
-    company: {
-      legal_name: get('legal_name'), trade_name: get('trade_name'), entity_type: get('entity_type'), country: 'IN',
-      lei: get('lei'),
-      address: { line1: get('line1'), city: get('city'), state: get('state'), postal_code: get('postal_code'), country: 'IN' },
-    },
-    tax: { tax_id: get('tax_id'), pan: get('pan') },
-    bank,
-    contact: { name: get('contact_name'), email: get('email'), phone: get('phone') },
-    category: get('category'),
-    annual_spend_usd: get('spend') ? Number(get('spend')) : null,
-  }
 }
 
 // The multipart body: the submission JSON plus every attached PDF. `fileOf(docType)` gives a File or null.

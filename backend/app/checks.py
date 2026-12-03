@@ -385,7 +385,7 @@ def check_formats(ctx: Ctx) -> list[dict]:
             c.fix("tax_id_format", f"{label} format and check digit",
                   f"Vendor says it is registered in {COUNTRY_NAMES[country]}, but '{tax_id}' is a valid "
                   f"{ids.TAX_VALIDATORS[other_country][0]} ({COUNTRY_NAMES[other_country]}), not a {label}.",
-                  f"The tax ID you gave ({tax_id}) is a {COUNTRY_NAMES[other_country]} number. As a company "
+                  f"The tax ID you gave ({tax_id}) is from {countries.COUNTRIES[other_country].name_in_text}. As a company "
                   f"registered in {countries.COUNTRIES[country].name_in_text}, please give your {label}, e.g. "
                   f"{example}.", detected_country=other_country)
         elif other:

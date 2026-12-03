@@ -1,8 +1,9 @@
 // Node checks without a browser: the plain 413 and 429 messages, the correction patch shape and the format hints.
 //   node frontend/scripts/unit_portal.mjs
 import { request } from '../src/api.js'
-import { buildPatch, correctionHint, FIELDS, slot, slotOfPath } from '../src/pages/portal/patch.js'
+import { buildPatch, correctionHint, FIELDS, fieldsFor, slot, slotOfPath } from '../src/pages/portal/patch.js'
 import { MOODS } from '../src/pet/usePet.js'
+import { changeCountry, documentSlots, fromSubmission, missing, requiredDocuments, requiredKeys, summary, toSubmission } from '../src/pages/portal/steps.js'
 import { accountLengthHint, formatProblem, formatProblems } from '../src/formats.js'
 import { IFSC_UNKNOWN, ifscLookup, ifscMessage } from '../src/components/ifscLookup.js'
 import { announce, attentionList, CHECK_TIMEOUT_MS, checkWithRetry, documentReviews, needsLook, readAnswer, withdrawals } from '../src/pages/portal/docCheck.js'
@@ -30,11 +31,21 @@ check('no hint for good values', Object.keys(formatProblems(Object.keys(good), g
 check('an empty value is left to Required', formatProblem('tax_id', '  ') === null)
 check('a PAN typed as the GSTIN says so', /your PAN, not your GSTIN/.test(formatProblem('tax_id', 'AAPCB1234F') || ''), formatProblem('tax_id', 'AAPCB1234F'))
 check('a CIN typed as the GSTIN says so', /\(CIN\), not your GSTIN/.test(formatProblem('tax_id', 'U63030MH2019PTC324519') || ''))
-check('a foreign VAT number is just not a GSTIN', /This GSTIN/.test(formatProblem('tax_id', 'DE136695976') || ''))
+check('a German VAT ID typed for an Indian company names its country', /This tax ID is from Germany\. As a company registered in India, please give your GSTIN/.test(formatProblem('tax_id', 'DE135792460', 'IN') || ''), formatProblem('tax_id', 'DE135792460', 'IN'))
 check('an account number must be 9 to 18 digits', /9 to 18 digits/.test(formatProblem('account_number', '12345678') || '')
   && formatProblem('account_number', '123456789012345678') === null && !!formatProblem('account_number', '1234567890123456789'))
-check('no IBAN, sort code or routing rule is left', ['iban', 'sort_code', 'routing_number', 'registration_number']
-  .every((k) => formatProblem(k, 'anything') === null))
+check('an Indian form has no IBAN, sort code, routing or company-number rule', ['iban', 'sort_code', 'routing_number', 'registration_number']
+  .every((k) => formatProblem(k, 'anything', 'IN') === null))
+// Other countries (ADR-0011): their own tax ID and bank rules, and no PAN or IFSC rule.
+check('a US EIN is fine for a US company', formatProblem('tax_id', '12-3456789', 'US') === null)
+check('a GSTIN for a US company names India', /is from India\. As a company registered in the United States, please give your EIN/.test(formatProblem('tax_id', '27AAPCB4821K1ZC', 'US') || ''), formatProblem('tax_id', '27AAPCB4821K1ZC', 'US'))
+check('a UK VAT typo gets the UK words', /This UK VAT number has a typing mistake/.test(formatProblem('tax_id', 'GB123456789', 'GB') || ''), formatProblem('tax_id', 'GB123456789', 'GB'))
+check('a German IBAN with a wrong check digit gets a hint', /check digits/.test(formatProblem('iban', 'DE44500105175407324932', 'DE') || ''))
+check('a good German IBAN has no hint', formatProblem('iban', 'DE44 5001 0517 5407 3249 31', 'DE') === null)
+check('a routing number typo gets a hint', !!formatProblem('routing_number', '071000014', 'US') && formatProblem('routing_number', '071000013', 'US') === null)
+check('a UK account number is 8 digits', !!formatProblem('account_number', '1234567', 'GB') && formatProblem('account_number', '12345678', 'GB') === null)
+check('no PAN or IFSC rule outside India', formatProblem('pan', 'x', 'DE') === null && formatProblem('ifsc', 'x', 'US') === null)
+check('a UK company number is checked only for the UK', !!formatProblem('registration_number', '123', 'GB') && formatProblem('registration_number', '123', 'DE') === null)
 // The correction form (walkthrough 13): the server's asked_fields paths name real slots, with the first form's hints.
 check('asked paths become form slots', slotOfPath('tax.tax_id') === 'tax.tax_id' && slotOfPath('category') === '.category'
   && slotOfPath('company.address.state') === 'company.address.state')
@@ -45,8 +56,16 @@ check('an IFSC typo gets a hint', !!correctionHint('bank', 'ifsc', 'xx'))
 check('a bad email gets a hint', !!correctionHint('contact', 'email', 'not-an-email'))
 check('no hint for a field with no format', correctionHint('company', 'city', '!!') === null)
 check('no hint for an empty value', correctionHint('tax', 'pan', '') === null)
-check('the correction form has only Indian bank fields', !slots.has('bank.iban') && !slots.has('bank.sort_code')
-  && !slots.has('bank.routing_number') && !slots.has('bank.swift') && slots.has('bank.ifsc'))
+const slotsOf = (country) => new Set(fieldsFor(country).map(([g, k]) => slot(g, k)))
+check('an Indian correction form has only Indian bank fields', !slotsOf('IN').has('bank.iban') && !slotsOf('IN').has('bank.sort_code')
+  && !slotsOf('IN').has('bank.routing_number') && !slotsOf('IN').has('bank.swift') && slotsOf('IN').has('bank.ifsc') && slotsOf('IN').has('tax.pan'))
+check('a German correction form has IBAN and BIC, no IFSC or PAN', slotsOf('DE').has('bank.iban') && slotsOf('DE').has('bank.swift')
+  && !slotsOf('DE').has('bank.ifsc') && !slotsOf('DE').has('tax.pan') && !slotsOf('DE').has('bank.account_number'))
+check('a UK correction form has the company number and sort code', slotsOf('GB').has('company.registration_number') && slotsOf('GB').has('bank.sort_code'))
+check('a run with no country is corrected as an Indian one', JSON.stringify(fieldsFor(null)) === JSON.stringify(fieldsFor('IN')))
+check('the tax ID is named as its country names it', fieldsFor('US').find(([, k]) => k === 'tax_id')[2] === 'EIN'
+  && fieldsFor('IN').find(([, k]) => k === 'tax_id')[2] === 'GSTIN')
+check('a UK VAT typo in a correction gets the UK words', /UK VAT number/.test(correctionHint('tax', 'tax_id', 'GB123456789', 'GB') || ''))
 
 // The live document check (ADR-0008): only a well-formed answer counts; anything else is a quiet "couldn't check".
 check('a good answer is kept', JSON.stringify(readAnswer({ status: 'ok', reasons: [] })) === JSON.stringify({ state: 'done', status: 'ok', reasons: [] }))
@@ -147,4 +166,37 @@ check('the client gives up on a check after 30 s at most (I4)', CHECK_TIMEOUT_MS
     && accountLengthHint('SFHB0000456', '12345678', table) === null)
   check('the length hint never blocks a step', formatProblem('account_number', '502000998877') === null)
 }
+// Choosing the country (ADR-0011): it comes first, it is required, and changing it clears what differs by country.
+check('the country is required on the company step', requiredKeys('company', {})[0] === 'country'
+  && missing('company', { legal_name: 'A' }, {}).country === 'Required')
+const indian = { country: 'IN', legal_name: 'Acme', entity_type: 'company', tax_id: '27AAPCB1234F1ZU', pan: 'AAPCB1234F',
+  account_holder: 'Acme', account_number: '123456789', ifsc: 'SFHB0001234', bank_name: 'Some Bank', city: 'Pune' }
+const switched = changeCountry(indian, 'DE')
+check('switching country clears the tax and bank fields', ['tax_id', 'pan', 'account_number', 'ifsc', 'bank_name'].every((k) => !(k in switched.form))
+  && switched.form.country === 'DE', JSON.stringify(switched.form))
+check('switching country keeps the shared fields', switched.form.legal_name === 'Acme' && switched.form.city === 'Pune'
+  && switched.form.account_holder === 'Acme')
+check('switching country says what was cleared', ['tax_id', 'pan', 'account_number', 'ifsc', 'bank_name'].every((k) => switched.cleared.includes(k))
+  && !switched.cleared.includes('legal_name'))
+check('choosing the same country clears nothing', changeCountry(indian, 'IN').form === indian && changeCountry(indian, 'IN').cleared.length === 0)
+check('the first choice clears nothing typed', changeCountry({ legal_name: 'Acme' }, 'US').cleared.length === 0)
+check('a German bank step needs the IBAN, not an IFSC', JSON.stringify(requiredKeys('bank', { country: 'DE' })) === JSON.stringify(['account_holder', 'iban']))
+check('a UK bank step takes an IBAN instead of account number and sort code',
+  requiredKeys('bank', { country: 'GB' }).includes('sort_code') && !requiredKeys('bank', { country: 'GB', iban: 'GB29' }).includes('sort_code'))
+check('a US tax step has no PAN', JSON.stringify(requiredKeys('tax', { country: 'US' })) === JSON.stringify(['tax_id']))
+check('an Indian tax step has GSTIN and PAN', JSON.stringify(requiredKeys('tax', { country: 'IN' })) === JSON.stringify(['tax_id', 'pan']))
+check('the documents follow the country', requiredDocuments({ country: 'DE', entity_type: 'partnership' }).includes('incorporation_certificate')
+  && !requiredDocuments({ country: 'IN', entity_type: 'partnership' }).includes('incorporation_certificate'))
+check('every country lists the same four slots', ['IN', 'US', 'GB', 'DE'].every((c) => documentSlots({ country: c, entity_type: 'company' }).length === 4))
+const sub = toSubmission({ ...switched.form, tax_id: 'DE135792460', iban: 'DE44500105175407324931' })
+check('a German submission carries only German fields', sub.company.country === 'DE' && sub.company.address.country === 'DE'
+  && sub.bank.iban && !('ifsc' in sub.bank) && !('account_number' in sub.bank) && !('pan' in sub.tax), JSON.stringify(sub))
+check('a draft comes back with its country', fromSubmission(sub).country === 'DE' && fromSubmission(sub).iban === 'DE44500105175407324931')
+check('a draft drops a field of another country', !('ifsc' in fromSubmission({ company: { country: 'DE' }, bank: { ifsc: 'SFHB0001234', iban: 'x' } })))
+check('an old draft with no country keeps no country', !('country' in fromSubmission({ company: { legal_name: 'A' } })))
+const rows = summary({ country: 'US', tax_id: '12-3456789', routing_number: '071000013', account_number: '4471902266' }, {})
+check('the summary names the country and its fields', rows[0].rows[0][1] === 'United States' && rows[1].rows[0][0] === 'EIN'
+  && rows[2].rows.some(([k]) => k === 'ABA routing number'))
+check('the summary masks an IBAN', summary({ country: 'DE', iban: 'DE44 5001 0517 5407 3249 31' }, {})[2].rows[0][1].endsWith('4931'))
+check('the live check announcement uses the country\'s name for the slot', announce('bank_letter', attention, 'DE').startsWith('Bank confirmation letter'))
 process.exit(bad ? 1 : 0)

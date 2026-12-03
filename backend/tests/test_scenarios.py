@@ -234,7 +234,7 @@ def test_uk_vat_number_for_german_company_is_explained_then_approves():
     bad = failing(result)
     assert result["decision"]["pending_kind"] == "vendor_action"
     assert bad["tax_id_format"]["evidence"]["detected_country"] == "GB"
-    assert "United Kingdom number" in bad["tax_id_format"]["request"]
+    assert "is from the United Kingdom" in bad["tax_id_format"]["request"]
     assert "German VAT ID (USt-IdNr.)" in bad["tax_id_format"]["request"]
     assert bad["name:tax_certificate"]["result"] == "review"  # 'Ltd' certificate for a 'GmbH'
     _, second = resubmit("12_edge_wrong_country_tax_id", run_id)

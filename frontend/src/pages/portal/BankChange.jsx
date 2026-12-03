@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api.js'
-import { BANK_FIELDS, BankFields, FileField } from '../../components/VendorFields.jsx'
+import { BankFields, FileField, isRequired } from '../../components/VendorFields.jsx'
+import { bankFields, docLabel, requiredCountryKeys } from '../../countries.js'
 import { dateOf } from '../../components/PortalStatus.jsx'
 import useContact, { ContactLine } from '../../components/contact.jsx'
 import { fileProblem } from './steps.js'
@@ -20,7 +21,6 @@ const LINE = {
   'Not changed': 'We did not change your bank details. Payments keep going to the account we already hold.',
 }
 const WAITING = ['Received', 'Being checked']
-const OPTIONAL = ['bank_name']
 
 const Chip = ({ word }) => <span className={`chip chip-${TONE[word] || 'running'}`}>{word}</span>
 
@@ -64,10 +64,12 @@ export default function BankChange() {
 
   useEffect(() => { if (focusTick) heading.current?.focus() }, [focusTick])
 
-  const required = (key) => !OPTIONAL.includes(key)
-  const bankKeys = ['account_holder', 'bank_name', ...BANK_FIELDS.map(([k]) => k)]
+  // The bank fields of the country the company is registered in (an old record with no country is India's).
+  const country = record?.country || 'IN'
+  const bankKeys = ['account_holder', 'bank_name', ...bankFields(country).map((f) => f.key)]
+  const mustFill = ['account_holder', ...requiredCountryKeys(country, 'bank', form)]
   const bind = (key) => ({
-    value: form[key] ?? '', error: errors[key], required: required(key),
+    value: form[key] ?? '', error: errors[key], required: isRequired(key, country),
     onChange: (e) => { setForm((f) => ({ ...f, [key]: e.target.value })); setErrors((x) => { const n = { ...x }; delete n[key]; return n }) },
   })
 
@@ -75,7 +77,7 @@ export default function BankChange() {
     e.preventDefault()
     setSendError(null)
     const found = {}
-    for (const key of bankKeys.filter(required)) if (!(form[key] || '').trim()) found[key] = 'Required'
+    for (const key of mustFill) if (!(form[key] || '').trim()) found[key] = 'Required'
     if (!letter) found.bank_letter = 'Attach the bank letter (PDF).'
     setErrors(found)
     if (Object.keys(found).length) {
@@ -141,9 +143,7 @@ export default function BankChange() {
     )
   }
 
-  // A vendor record made before the app became India-only (ADR-0009): its bank can't be changed here.
-  const outsideIndia = record.country && record.country !== 'IN'
-  const canAsk = !outsideIndia && (!current || !WAITING.includes(word))
+  const canAsk = !current || !WAITING.includes(word)
   const older = list.slice(1)
   const fieldProblem = Object.keys(errors).length > 0
   return (
@@ -167,14 +167,6 @@ export default function BankChange() {
         </section>
       )}
 
-      {outsideIndia && (
-        <section className="panel notice">
-          <p className="lede">Your company is registered outside India, so its bank details can't be changed here.
-            Please write to the procurement team.</p>
-          <ContactLine email={contact} />
-        </section>
-      )}
-
       {canAsk && (
         <form className="panel bank-form" onSubmit={send} noValidate aria-labelledby="bank-form-title">
           <h2 id="bank-form-title">{current ? 'Ask for a different change' : 'Your new bank account'}</h2>
@@ -185,8 +177,8 @@ export default function BankChange() {
             </p>
           )}
           <div className="bank-fields">
-            <BankFields bind={bind} lookupIfsc={api.portalIfsc} />
-            <FileField name="bank_letter" label="Bank letter (PDF)" note="From your new bank, on the account above."
+            <BankFields country={country} bind={bind} lookupIfsc={api.portalIfsc} />
+            <FileField name="bank_letter" label="Bank letter (PDF)" note={`From your new bank, on the account above (${docLabel(country, 'bank_letter').toLowerCase()}).`}
                        error={letterError || errors.bank_letter} chosen={letter?.name} onChange={chooseLetter}
                        onRemove={() => { setLetter(null); const el = document.getElementById('f-bank_letter'); if (el) el.value = '' }} />
           </div>

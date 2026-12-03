@@ -1,3 +1,4 @@
+import { COUNTRY_OPTIONS } from './countries.js'
 let csrf = null
 let signedOutHandler = null
 
@@ -68,9 +69,10 @@ export const api = {
   portalContact: () => request('/api/portal/contact'),
   portalSubmit: (formData) => request('/api/portal/runs', { method: 'POST', body: formData }),
   portalResubmit: (id, formData) => request(`/api/portal/runs/${id}/resubmit`, { method: 'POST', body: formData }),
-  portalCheckDocument: (docType, file, signal) => {
+  portalCheckDocument: (docType, file, signal, country) => {
     const body = new FormData()
     body.append('doc_type', docType)
+    if (country) body.append('country', country)
     body.append('file', file)
     return request('/api/portal/documents/check', { method: 'POST', body, signal })
   },
@@ -103,15 +105,9 @@ export const api = {
     }),
 }
 
-// New vendors are Indian (ADR-0009); the other names are for showing runs and vendors stored before that.
-export const COUNTRIES = { IN: 'India', US: 'United States', GB: 'United Kingdom', DE: 'Germany' }
-
-export const DOC_LABELS = {
-  tax_certificate: 'Tax registration certificate',
-  incorporation_certificate: 'Certificate of incorporation',
-  bank_letter: 'Bank letter or cancelled cheque',
-  insurance_certificate: 'Liability insurance certificate',
-}
+// Country names and the generic document names live with the country table (countries.js).
+export { GENERIC_DOC_LABELS as DOC_LABELS } from './countries.js'
+export const COUNTRIES = Object.fromEntries(COUNTRY_OPTIONS)
 
 export function statusLabel(status, pendingKind) {
   if (status === 'pending') return pendingKind === 'internal_review' ? 'Waiting on review' : 'Waiting on vendor'

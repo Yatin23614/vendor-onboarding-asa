@@ -1,5 +1,6 @@
 // Pure helpers for the live document check (ADR-0008), kept apart from React so unit_portal.mjs can test them.
 import { DOC_LABELS } from '../../api.js'
+import { docLabel } from '../../countries.js'
 
 export const CHECK_WORDS = {
   ok: 'Looks fine.',
@@ -17,10 +18,10 @@ export function readAnswer(body) {
 }
 
 // What the narrow aria-live region says when a result arrives.
-export function announce(doc, check) {
+export function announce(doc, check, country) {
   const words = check.state === 'done' ? CHECK_WORDS[check.status] : UNAVAILABLE
   const reasons = check.state === 'done' ? check.reasons.map((r) => r.text).join(' ') : ''
-  return `${DOC_LABELS[doc]}: ${words} ${reasons}`.trim()
+  return `${country ? docLabel(country, doc) : DOC_LABELS[doc]}: ${words} ${reasons}`.trim()
 }
 
 export const needsLook = (check) => check?.state === 'done' && check.status !== 'ok'
@@ -67,12 +68,12 @@ export function withdrawals(requested, withdrawn, files) {
 
 // The "Check and send" list: each attached document whose check found something (and what the vendor chose), or
 // whose check is still running or couldn't run. Sending is never blocked: every file is checked again on Send.
-export function attentionList(files, checks, reviews) {
+export function attentionList(files, checks, reviews, country) {
   const out = []
   for (const doc of Object.keys(DOC_LABELS)) {
     const check = checks?.[doc]
     if (!files?.[doc] || !check) continue
-    const base = { doc, label: DOC_LABELS[doc] }
+    const base = { doc, label: country ? docLabel(country, doc) : DOC_LABELS[doc] }
     if (check.state === 'checking') {
       out.push({ ...base, reasons: [], pending: true, choice: 'Still being checked. You can wait, or send now: we check every file when you send.' })
     } else if (check.state === 'unavailable') {
