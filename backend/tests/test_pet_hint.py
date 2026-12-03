@@ -164,7 +164,10 @@ def test_features_use_no_rule_or_validator(monkeypatch):
 def test_train_and_test_bases_are_disjoint_and_cover_the_samples():
     train, held = set(pet_data.TRAIN_BASES), set(pet_data.HELD_OUT_BASES)
     assert not train & held and len(train) == 10 and len(held) == 4
-    assert train | held == {p.parent.name for p in SAMPLES.glob("*/submission.json")}
+    # Scenario 15 (ADR-0012) is a clean Indian form whose only problem is in its file's signature, which Pip never
+    # sees: it adds nothing to the problem spotter, whose bases were fixed before it, so it is not one of them.
+    assert train | held == {p.parent.name for p in SAMPLES.glob("*/submission.json")} - {
+        "15_edge_signed_certificate_changed"}
     countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in train | held}
     assert countries == {"IN", "US", "GB", "DE"}
     held_countries = {json.loads((SAMPLES / n / "submission.json").read_text())["company"]["country"] for n in held}
