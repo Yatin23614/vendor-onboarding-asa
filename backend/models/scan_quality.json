@@ -5,57 +5,57 @@
  "status": "live",
  "purpose": "The chance a scanned document is too poor to read (blurry, dark, glare, cut off, tilted).",
  "allowed_to": "Ask the vendor for a clearer copy when nothing could be read from the scan; otherwise ask a reviewer to check what was read. Never passes or fails a vendor.",
- "trained_on": "18 sample documents, each as a grainy scan and as a clean white page, kept readable 4 ways and spoiled 5-6 ways; tested on 10 other documents",
+ "trained_on": "29 sample documents, each as a grainy scan and as a clean white page, kept readable 4 ways and spoiled 5-6 ways; tested on 15 other documents",
  "metrics": {
   "held_out_accuracy": 1.0,
-  "held_out_rows": 190,
-  "worst_clean_chance": 0.128,
-  "best_spoiled_chance": 0.957,
+  "held_out_rows": 285,
+  "worst_clean_chance": 0.099,
+  "best_spoiled_chance": 0.975,
   "sample_scans": {
-   "02_happy_india_scanned/bank_letter_scan.pdf": 0.024,
-   "08_edge_edited_scan/bank_letter_scan.pdf": 0.019,
+   "02_happy_india_scanned/bank_letter_scan.pdf": 0.013,
+   "08_edge_edited_scan/bank_letter_scan.pdf": 0.01,
    "09_edge_blurry_photo/cheque_photo.pdf": 1.0
   }
  },
  "params": {
   "weights": {
-   "sharpness": -3.6370382478925127,
-   "brightness": 0.2285798613365819,
-   "contrast": -1.6111783715595958,
-   "ink_share": -0.09328758518001984,
-   "skew": 0.9910474623438871,
-   "glare_share": 1.413991110511902
+   "sharpness": -4.109531930637626,
+   "brightness": 0.3241482064649674,
+   "contrast": -1.7172594188834303,
+   "ink_share": -0.15261271162992648,
+   "skew": 1.2541634854830381,
+   "glare_share": 1.5811481415377784
   },
-  "bias": 1.1513035990929543,
+  "bias": 1.267252075923174,
   "mean": {
-   "sharpness": 6.207944942654956,
-   "brightness": 0.8605572397499504,
-   "contrast": 0.1438436787441596,
-   "ink_share": 0.16441876035794484,
-   "skew": 0.3895589668615984,
-   "glare_share": 0.019296298369577997
+   "sharpness": 6.157103704860921,
+   "brightness": 0.8587838896028487,
+   "contrast": 0.15085990636138294,
+   "ink_share": 0.16439355892878493,
+   "skew": 0.38653206291591047,
+   "glare_share": 0.019241757022288856
   },
   "scale": {
-   "sharpness": 0.7809290394832075,
-   "brightness": 0.20396394982302068,
-   "contrast": 0.07207995785922051,
-   "ink_share": 0.2887143675218275,
-   "skew": 0.47704311037655395,
-   "glare_share": 0.0785328957529431
+   "sharpness": 0.7620709975719145,
+   "brightness": 0.20376376327308415,
+   "contrast": 0.07727880869898043,
+   "ink_share": 0.2887194408954869,
+   "skew": 0.47928597586726457,
+   "glare_share": 0.07856923497398632
   },
   "unreadable_chance_limit": 0.8,
   "feature_ranges": {
    "sharpness": [
-    4.7204,
-    7.3667
+    4.5473,
+    7.3749
    ],
    "brightness": [
-    0.2301,
-    1.0356
+    0.2251,
+    1.0358
    ],
    "contrast": [
-    0.0057,
-    0.2278
+    0.0026,
+    0.2936
    ],
    "ink_share": [
     -0.05,
@@ -71,5 +71,5 @@
    ]
   }
  },
- "trained_at": "2026-12-02"
+ "trained_at": "2026-12-03"
 }

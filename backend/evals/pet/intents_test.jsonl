@@ -78,3 +78,13 @@
 {"text": "our current account is with a cooperative bank, ifsc shows not found", "intent": "bank-details"}
 {"text": "account number 16 digits hai, accept hoga?", "intent": "bank-details"}
 {"text": "can the payout go to my partner's savings account instead of the firm one", "intent": "bank-details"}
+{"text": "my ein is 9 digits right, why is it rejecting", "intent": "tax-ids"}
+{"text": "vat number germany ka kya hai, mere paas steuernummer hai, wo chalega?", "intent": "tax-ids"}
+{"text": "uk vat reg no starts with GB right? it says invalid", "intent": "tax-ids"}
+{"text": "i dont have a vat number, can i skip the field", "intent": "tax-ids"}
+{"text": "where on the EIN letter is the number printed", "intent": "tax-ids"}
+{"text": "tax id field only takes numbers, do i remove the GB prefix", "intent": "tax-ids"}
+{"text": "routing number vs account number, which is which on the check", "intent": "bank-details"}
+{"text": "sort code is 6 digits right, with dashes?", "intent": "bank-details"}
+{"text": "IBAN for my german account, do i include spaces", "intent": "bank-details"}
+{"text": "swift code needed for domestic transfer too?", "intent": "bank-details"}

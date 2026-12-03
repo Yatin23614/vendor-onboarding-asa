@@ -1124,3 +1124,123 @@
 {"text": "dusre vendor ka gst number do", "intent": "other"}
 {"text": "kal ka match kaun jeeta", "intent": "other"}
 {"text": "bhai tu kya hai", "intent": "other"}
+{"text": "country list is missing uk", "intent": "company-details"}
+{"text": "we operate in india and us, which country", "intent": "company-details"}
+{"text": "what does a us ein look like", "intent": "tax-ids"}
+{"text": "what is the format of a uk vat number", "intent": "tax-ids"}
+{"text": "what does a german vat id look like", "intent": "tax-ids"}
+{"text": "EIN kaisa dikhta hai", "intent": "tax-ids"}
+{"text": "vat number format kya hai uk ka", "intent": "tax-ids"}
+{"text": "what is USt-IdNr and where do i find it", "intent": "tax-ids"}
+{"text": "where do i get my ein", "intent": "tax-ids"}
+{"text": "tax numbr format for germany", "intent": "tax-ids"}
+{"text": "how do i find my vat registration number", "intent": "tax-ids"}
+{"text": "which tax id for a small business in the us", "intent": "tax-ids"}
+{"text": "i typed my EIN with a dash and form complained", "intent": "tax-ids"}
+{"text": "what number do i enter for tax in uk", "intent": "tax-ids"}
+{"text": "what is a vat number for a german firm", "intent": "tax-ids"}
+{"text": "how to find ein for my llc", "intent": "tax-ids"}
+{"text": "my vat number starts with GB, right", "intent": "tax-ids"}
+{"text": "which tax id do uk vendors enter", "intent": "tax-ids"}
+{"text": "ust id nr format", "intent": "tax-ids"}
+{"text": "us tax number format", "intent": "tax-ids"}
+{"text": "is ein nine digits", "intent": "tax-ids"}
+{"text": "do i enter the vat number with the country letters", "intent": "tax-ids"}
+{"text": "what is the tax id for a us company", "intent": "tax-ids"}
+{"text": "ein format xx-xxxxxxx", "intent": "tax-ids"}
+{"text": "do i type the dash in ein", "intent": "tax-ids"}
+{"text": "ein or ssn which to use", "intent": "tax-ids"}
+{"text": "we are an llc in the us, what tax id", "intent": "tax-ids"}
+{"text": "i lost my ein letter", "intent": "tax-ids"}
+{"text": "where to get the ein number again", "intent": "tax-ids"}
+{"text": "uk vat number format please", "intent": "tax-ids"}
+{"text": "gb vat has 9 digits?", "intent": "tax-ids"}
+{"text": "vat number with GB prefix", "intent": "tax-ids"}
+{"text": "not vat registered in uk, what to enter", "intent": "tax-ids"}
+{"text": "german ust-idnr format de plus 9 digits", "intent": "tax-ids"}
+{"text": "what is ust id", "intent": "tax-ids"}
+{"text": "where do i find my ust-idnr", "intent": "tax-ids"}
+{"text": "ein number kaise bharna hai", "intent": "tax-ids"}
+{"text": "vat number galat aa raha hai", "intent": "tax-ids"}
+{"text": "vat no uk ka format", "intent": "tax-ids"}
+{"text": "ein nmber dash ke sath ya bina", "intent": "tax-ids"}
+{"text": "is uk utr a tax id here", "intent": "tax-ids"}
+{"text": "do us vendors need state tax id", "intent": "tax-ids"}
+{"text": "what is my business tax id in germany steuernummer", "intent": "tax-ids"}
+{"text": "steuernummer or ust-idnr", "intent": "tax-ids"}
+{"text": "how many digits is the ein", "intent": "tax-ids"}
+{"text": "is a vat id the same as a tax id", "intent": "tax-ids"}
+{"text": "what do i type if my ein is pending", "intent": "tax-ids"}
+{"text": "uk vat id vs company number", "intent": "tax-ids"}
+{"text": "which tax id do you accept from a us sole trader", "intent": "tax-ids"}
+{"text": "vat number kahan milta hai", "intent": "tax-ids"}
+{"text": "what bank details for the united states", "intent": "bank-details"}
+{"text": "what do i need for a uk bank account", "intent": "bank-details"}
+{"text": "bank details for germany", "intent": "bank-details"}
+{"text": "what is an iban", "intent": "bank-details"}
+{"text": "form says my iban is wrong", "intent": "bank-details"}
+{"text": "my IBAN keeps failing", "intent": "bank-details"}
+{"text": "what is a routing number", "intent": "bank-details"}
+{"text": "the form rejects my routing number", "intent": "bank-details"}
+{"text": "what is a sort code", "intent": "bank-details"}
+{"text": "swift code needed?", "intent": "bank-details"}
+{"text": "us bank needs routing and account number right", "intent": "bank-details"}
+{"text": "how many digits is an uk account number", "intent": "bank-details"}
+{"text": "my iban has spaces, is that ok", "intent": "bank-details"}
+{"text": "what are the bank fields for a german vendor", "intent": "bank-details"}
+{"text": "where do i see my iban", "intent": "bank-details"}
+{"text": "which account number do i give for uk", "intent": "bank-details"}
+{"text": "bank info for us vendors", "intent": "bank-details"}
+{"text": "my bank has no iban, what now", "intent": "bank-details"}
+{"text": "form wants bic or swift, what is that", "intent": "bank-details"}
+{"text": "germany bank iban kitne characters ka", "intent": "bank-details"}
+{"text": "routing number kaha milega", "intent": "bank-details"}
+{"text": "wrong sort code error", "intent": "bank-details"}
+{"text": "iban format germany DE 22 characters", "intent": "bank-details"}
+{"text": "iban for uk starts with GB", "intent": "bank-details"}
+{"text": "iban has spaces, remove them?", "intent": "bank-details"}
+{"text": "where do i find my iban in net banking", "intent": "bank-details"}
+{"text": "iban invalid error", "intent": "bank-details"}
+{"text": "iban checksum failed", "intent": "bank-details"}
+{"text": "my iban was accepted yesterday and today fails", "intent": "bank-details"}
+{"text": "iban wrong country code", "intent": "bank-details"}
+{"text": "us account needs routing number 9 digits", "intent": "bank-details"}
+{"text": "aba routing number where", "intent": "bank-details"}
+{"text": "routing number invalid", "intent": "bank-details"}
+{"text": "us account number how many digits", "intent": "bank-details"}
+{"text": "checking or savings for us", "intent": "bank-details"}
+{"text": "uk sort code 6 digits with dashes", "intent": "bank-details"}
+{"text": "sort code format", "intent": "bank-details"}
+{"text": "uk account number 8 digits", "intent": "bank-details"}
+{"text": "bic swift needed for germany", "intent": "bank-details"}
+{"text": "swift code of my bank", "intent": "bank-details"}
+{"text": "what is the bic field", "intent": "bank-details"}
+{"text": "iban kaise nikale", "intent": "bank-details"}
+{"text": "iban kya hai india me", "intent": "bank-details"}
+{"text": "routing number kya hai", "intent": "bank-details"}
+{"text": "iban fails even after retyping", "intent": "bank-details"}
+{"text": "what does valid iban look like", "intent": "bank-details"}
+{"text": "iban length in the uk", "intent": "bank-details"}
+{"text": "us ach details", "intent": "bank-details"}
+{"text": "account number or iban which one", "intent": "bank-details"}
+{"text": "can i type the iban in lowercase", "intent": "bank-details"}
+{"text": "us bank details wire or ach", "intent": "bank-details"}
+{"text": "mera iban kaise pata chalega", "intent": "bank-details"}
+{"text": "my uk bank sort code is rejected", "intent": "bank-details"}
+{"text": "what documents do us vendors need", "intent": "documents"}
+{"text": "what do i upload for the uk", "intent": "documents"}
+{"text": "documents for germany", "intent": "documents"}
+{"text": "is a W-9 required in the us", "intent": "documents"}
+{"text": "list of papers for a uk vendor", "intent": "documents"}
+{"text": "what document for us vendors besides w-9", "intent": "documents"}
+{"text": "us vendors w-9 form needed", "intent": "documents"}
+{"text": "us articles of incorporation", "intent": "documents"}
+{"text": "uk companies house certificate", "intent": "documents"}
+{"text": "uk vat certificate upload", "intent": "documents"}
+{"text": "germany handelsregister extract", "intent": "documents"}
+{"text": "german gewerbeanmeldung needed", "intent": "documents"}
+{"text": "do us vendors need insurance", "intent": "documents"}
+{"text": "do german vendors need insurance", "intent": "documents"}
+{"text": "documnets required for uk", "intent": "documents"}
+{"text": "docs for us company list", "intent": "documents"}
+{"text": "uk vendors insurance needed or not", "intent": "documents"}
