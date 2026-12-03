@@ -285,10 +285,11 @@ def test_a_draft_follows_its_country(legacy):
 
 
 @pytest.mark.parametrize("tax_id, country, result", [
-    ("GB284917518", "GB", "review"),    # well formed, not in today's registry: as recorded before ADR-0009
-    ("GB284917519", "GB", "skipped"),   # wrong check digits: never looked up
-    ("DE814620937", "DE", "review"), ("DE814620938", "DE", "skipped"),
-    ("84-2715093", "US", "review"), ("07-2715093", "US", "skipped"),
+    ("GB123456782", "GB", "review"),    # well formed, not in the registry: a person looks
+    ("GB123456783", "GB", "skipped"),   # wrong check digits: never looked up
+    ("DE135792460", "DE", "review"), ("DE135792461", "DE", "skipped"),
+    ("12-3456789", "US", "review"), ("07-3456789", "US", "skipped"),
+    ("GB284917518", "GB", "failed"),    # in the registry under another name (sample 11's Kestrel, since ADR-0011)
     ("24AAKCV5512Q1ZT", None, "skipped"),  # review M1: a run stored with no country had no format rule
     ("24AAKCV5512Q1ZT", "", "skipped"), ("24AAKCV5512Q1ZT", "IN", "review"),
 ])
