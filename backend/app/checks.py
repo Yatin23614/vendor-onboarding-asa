@@ -385,7 +385,8 @@ def _check_signature(c: Checks, doc_type: str, label: str, sig: dict, roots: lis
             who=who, detail=sig.get("detail") or "no detail", roots=", ".join(roots) or "none"),
                  signer=signer, status=status, coverage=sig.get("coverage"), modification=sig.get("modification"))
     elif status == "not_checked":
-        c.skip(check_id, title, "The file carries a digital signature, but the signature checker is not installed here.")
+        c.skip(check_id, title, "The file carries a digital signature, but it could not be checked here.",
+               detail=sig.get("detail"))
     elif doc_type == "tax_certificate":  # unsigned: normal for a scan or printout, so it counts for nothing
         c.skip(check_id, title, "Not digitally signed. Most uploads are scans or printouts, so this is normal "
                                 "and counts for nothing either way.")
@@ -406,10 +407,11 @@ def _check_editing(c: Checks, doc_type: str, label: str, doc: dict, editing: dic
                      "original file)")
     if editing.get("modified_after_created"):
         m = editing["modified_after_created"]
-        found.append(f"it was modified {_gap_words(m['gap_minutes'])} after it was created")
+        found.append(f"it was modified {_gap_words(m['gap_minutes'])} after it was created"
+                     if m['gap_minutes'] > 0 else "its creation and modification dates differ")
     if found:
-        c.review(check_id, title, f"'{doc['filename']}': {'; '.join(found)}. Issuers do not make certificates in "
-                                  "design or online editors; compare it with a copy from the issuer.",
+        c.review(check_id, title, f"'{doc['filename']}': {'; '.join(found)}. These traces can have innocent "
+                                  "causes; compare it with a copy from the issuer.",
                  tools=tools, saved_again=editing.get("saved_again"),
                  modified_after_created=editing.get("modified_after_created"))
     else:

@@ -110,7 +110,7 @@ def _validate(data: bytes) -> dict:
     from pyhanko.pdf_utils.reader import PdfFileReader
     from pyhanko.sign.validation.errors import SignatureValidationError
     from pyhanko.sign.validation import validate_pdf_signature
-    from pyhanko.sign.validation.status import ModificationLevel, SignatureCoverageLevel
+    from pyhanko.sign.validation.status import SignatureCoverageLevel
     from pyhanko_certvalidator import ValidationContext
 
     reader = PdfFileReader(io.BytesIO(data), strict=False)
@@ -143,8 +143,7 @@ def _validate(data: bytes) -> dict:
             }
             if not (status.intact and status.valid):
                 entry.update(status="invalid", detail="the signed bytes no longer match the signature")
-            elif (status.coverage != SignatureCoverageLevel.ENTIRE_FILE
-                  and status.modification_level not in (ModificationLevel.NONE, ModificationLevel.LTA_UPDATES)):
+            elif status.coverage != SignatureCoverageLevel.ENTIRE_FILE:
                 entry.update(status="changed", detail="the file was changed after it was signed")
             elif not status.trusted:
                 entry.update(status="untrusted", detail="the signer's certificate does not chain to a pinned root")
@@ -170,7 +169,6 @@ EDITORS = (
     ("Soda PDF", r"soda ?pdf"), ("PDF-XChange Editor", r"pdf-xchange editor"), ("Foxit PhantomPDF", r"phantompdf"),
 )
 _EDITOR_PATTERNS = [(name, re.compile(pattern, re.I)) for name, pattern in EDITORS]
-MODIFIED_GAP_MINUTES = 10  # issuers' own tools often stamp the two dates seconds apart
 _XMP_TAGS = re.compile(rb"<(xmp:CreatorTool|pdf:Producer|xmp:Creator)>([^<]{1,200})</|"
                        rb"(xmp:CreatorTool|pdf:Producer)=\"([^\"]{1,200})\"")
 _PDF_DATE = re.compile(r"D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?(Z|[+\-]\d{2}'?\d{2}'?)?")
@@ -231,12 +229,39 @@ def _jpeg_traces(jpeg: bytes) -> list[dict]:
 
 
 def _xmp_values(raw: bytes) -> list[str]:
+    from xml.etree import ElementTree
+
     values = []
+    # Prefixes are arbitrary in XML; use namespace URIs and read both elements and attributes.
+    # Do not expand entity definitions from an uploaded metadata packet.
+    if len(raw) <= 1_000_000 and not re.search(rb"<!\s*(DOCTYPE|ENTITY)", raw, re.I):
+        try:
+            root = ElementTree.fromstring(raw)
+        except (ElementTree.ParseError, ValueError):
+            pass
+        else:
+            tags = {"{http://ns.adobe.com/xap/1.0/}CreatorTool",
+                    "{http://ns.adobe.com/pdf/1.3/}Producer"}
+            for node in root.iter():
+                if node.tag in tags and node.text and node.text.strip():
+                    values.append(node.text.strip()[:120])
+                values.extend(v.strip()[:120] for k, v in node.attrib.items() if k in tags and v.strip())
     for m in _XMP_TAGS.finditer(raw):
         value = (m.group(2) or m.group(4) or b"").decode("utf-8", "ignore").strip()
         if value:
             values.append(value[:120])
-    return values
+    return list(dict.fromkeys(values))
+
+
+def _pdf_xmp_values(data: bytes) -> list[str]:
+    """Read the catalog's metadata stream, including Flate-compressed XMP packets."""
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    reader = PdfFileReader(io.BytesIO(data), strict=False)
+    metadata = reader.root.get('/Metadata')
+    if metadata is None:
+        return []
+    return _xmp_values(metadata.get_object().data)
 
 
 def editor_traces(data: bytes, path: Path, jpeg: bytes | None, signature_status: str) -> dict:
@@ -257,6 +282,11 @@ def editor_traces(data: bytes, path: Path, jpeg: bytes | None, signature_status:
         if meta.get(key):
             seen.append({"where": f"PDF {key}", "value": str(meta[key])[:120]})
     seen += [{"where": "PDF XMP", "value": v} for v in _xmp_values(data)]
+    try:
+        seen += [{"where": "PDF XMP", "value": v} for v in _pdf_xmp_values(data)]
+    except Exception:
+        # Broken or absent XMP must not hide the other metadata sources.
+        pass
     if jpeg:
         seen += _jpeg_traces(jpeg)
     editors = []
@@ -270,7 +300,7 @@ def editor_traces(data: bytes, path: Path, jpeg: bytes | None, signature_status:
     created, changed = pdf_date(meta.get("CreationDate")), pdf_date(meta.get("ModDate"))
     if created and changed and not signed:  # signing stamps a new ModDate: the signature row judges that file
         gap = (changed - created).total_seconds() / 60
-        if gap > MODIFIED_GAP_MINUTES:
+        if changed != created:
             modified = {"created": created.isoformat(), "modified": changed.isoformat(), "gap_minutes": round(gap)}
     saved = revisions(data)
     saved_again = {"revisions": saved} if saved > 1 and not signed else None

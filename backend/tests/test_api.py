@@ -19,7 +19,8 @@ def wait(run_id: str) -> dict:
 
 def test_samples_are_listed_in_order():
     names = [s["name"] for s in client.get("/api/samples").json()]
-    assert names[0] == "01_happy_india" and len(names) == 14 and names == sorted(names)
+    assert names[0] == "01_happy_india" and len(names) == 15 and names == sorted(names)
+    assert names[-1] == "15_edge_signed_certificate_changed"
 
 
 def test_sample_run_detail_list_and_stats():

@@ -80,6 +80,13 @@ def test_bytes_altered_inside_the_signature_go_to_a_person(pinned, tmp_path):
     assert rows_for(facts)["signature"]["result"] == "review"
 
 
+def test_bytes_appended_after_signing_are_changed_even_without_a_pdf_revision(pinned, tmp_path):
+    signed = ms.sign_pdf(certificate(), pinned)
+    facts = facts_of(signed + b"\n% appended after signing\n", tmp_path)
+    assert facts["signature"]["status"] == "changed"
+    assert rows_for(facts)["signature"]["result"] == "review"
+
+
 def test_a_signature_from_an_unpinned_issuer_goes_to_a_person(pinned, tmp_path):
     stranger = ms.make_test_ca("Someone Else CA")
     facts = facts_of(ms.sign_pdf(certificate(), stranger), tmp_path)
@@ -134,6 +141,30 @@ def test_a_photoshop_tagged_scan_goes_to_a_person(tmp_path):
     assert rows_for(facts, "bank_letter")["editing_software"]["result"] == "review"
 
 
+@pytest.mark.parametrize("attribute", [False, True])
+def test_compressed_xmp_with_alternate_prefix_names_the_editor(tmp_path, attribute, monkeypatch):
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    declaration = 'xmlns:tool="http://ns.adobe.com/xap/1.0/"'
+    xmp = (f'<packet {declaration} tool:CreatorTool="Canva"/>' if attribute else
+           f'<packet {declaration}><tool:CreatorTool>Canva</tool:CreatorTool></packet>')
+    writer = IncrementalPdfFileWriter(io.BytesIO(certificate()))
+    metadata = generic.StreamObject({generic.NameObject('/Type'): generic.NameObject('/Metadata'),
+                                     generic.NameObject('/Subtype'): generic.NameObject('/XML')},
+                                    stream_data=xmp.encode())
+    metadata.compress()
+    writer.root[generic.NameObject('/Metadata')] = writer.add_object(metadata)
+    writer.update_root()
+    # Keep the deliberately unusual packet: pyHanko otherwise replaces it with its own metadata.
+    monkeypatch.setattr(writer, '_update_meta', lambda: None)
+    out = io.BytesIO()
+    writer.write(out)
+    facts = facts_of(out.getvalue(), tmp_path)
+    assert any(e['tool'] == 'Canva' and e['where'] == 'PDF XMP' for e in facts['editing']['editors'])
+    assert 'Canva' in rows_for(facts)['editing_software']['reason']
+
+
 def test_a_pdf_saved_again_goes_to_a_person(tmp_path):
     facts = facts_of(ms.save_again(certificate()), tmp_path)
     assert facts["editing"]["saved_again"] == {"revisions": 2}
@@ -148,6 +179,20 @@ def test_a_pdf_modified_days_after_it_was_made_goes_to_a_person(tmp_path):
     facts = facts_of(later, tmp_path)
     assert facts["editing"]["modified_after_created"]["gap_minutes"] > 60 * 24
     assert "modified" in rows_for(facts)["editing_software"]["reason"]
+
+
+@pytest.mark.parametrize('seconds', [-1, 1, 300])
+def test_any_metadata_date_difference_is_reviewed(tmp_path, seconds):
+    import datetime
+
+    data = certificate()
+    made = re.search(rb'/ModDate \(D:(\d{14})', data)
+    original = datetime.datetime.strptime(made.group(1).decode(), '%Y%m%d%H%M%S')
+    changed = (original + datetime.timedelta(seconds=seconds)).strftime('%Y%m%d%H%M%S').encode()
+    data = data[:made.start(1)] + changed + data[made.end(1):]
+    facts = facts_of(data, tmp_path)
+    assert facts['editing']['modified_after_created'] is not None
+    assert rows_for(facts)['editing_software']['result'] == 'review'
 
 
 def test_a_linearized_file_is_not_counted_as_saved_again():
@@ -204,6 +249,23 @@ def test_the_same_vendor_sending_its_own_file_again_is_not_reuse():
     assert {k: v["result"] for k, v in by_id(again).items() if k.startswith("file_reuse:")} == {
         "file_reuse:tax_certificate": "passed", "file_reuse:incorporation_certificate": "passed",
         "file_reuse:bank_letter": "passed", "file_reuse:insurance_certificate": "passed"}
+
+
+@pytest.mark.parametrize('kind', ['text_hash', 'image_hash'])
+def test_fingerprint_reuse_matches_other_vendors_without_identical_bytes(kind):
+    first, _ = run_with('01_happy_india')
+    second, _ = run_with('02_happy_india_scanned')
+    conn = db.conn()
+    original = conn.execute('SELECT id FROM documents WHERE run_id = ? LIMIT 1', (first,)).fetchone()['id']
+    other = conn.execute('SELECT id FROM documents WHERE run_id = ? LIMIT 1', (second,)).fetchone()['id']
+    value = '0' * 64
+    conn.execute('UPDATE document_fingerprints SET text_hash = ?, image_hash = ? WHERE document_id = ?',
+                 (value if kind == 'text_hash' else None, value if kind == 'image_hash' else None, original))
+    # Different bytes; the picture also differs by one bit, as a re-encoded scan can.
+    prints = {kind: value if kind == 'text_hash' else '0' * 63 + '1'}
+    matches = authenticity.reused_by_others(conn, second, other, 'different-file-sha', prints)
+    assert any(m['run_id'] == first and m['how'] == ('same text' if kind == 'text_hash' else 'same picture')
+               for m in matches)
 
 
 def test_same_vendor_rules():

@@ -14,6 +14,7 @@
 | [0010](0010-bank-fields.md) | Bank fields: IFSC auto-fill, bank name against the IFSC bank, account length by bank | Accepted |
 | [0011](0011-country-aware-onboarding.md) | Country-aware onboarding: India, the US, the UK and Germany from one country table | Accepted |
 | [0012](0012-authenticity-checks.md) | Authenticity checks: digital signatures, editing traces, reuse across applicants, and a learned score in shadow | Accepted |
+| [0013](0013-authenticity-byte-integrity.md) | Preserve PDF bytes, require full signature coverage, and inspect decoded XMP | Accepted |
 
 0002 to 0004 were built on 2026-11-29, in this order: 0002 first (biggest gain, and the demo stops needing a warm cache), then 0004 (what the video shows), then 0003 (matters for production, invisible in a demo). 0005 (sign-in) came last, because a live site needs it.
 

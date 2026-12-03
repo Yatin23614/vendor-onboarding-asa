@@ -148,6 +148,8 @@ cd backend && ../.venv/bin/python -m scripts.make_samples && ../.venv/bin/python
 
 To remake only the synthetic test CA and the signed-certificate scenario (15), leaving the other samples as they are, run `python -m scripts.make_samples authenticity`; to retrain only the authenticity score, `python -m scripts.train_models authenticity`.
 
+PDF samples are marked binary in Git so Windows checkouts preserve their signatures and byte offsets. A signature passes only when it covers the entire current file; even later signatures or archival timestamps go to staff review. Editor metadata is read from decoded XMP too. These are flags for a person, not proof of wrongdoing. The classifier remains in shadow on synthetic data, and production must replace the synthetic Test GSTN CA with official issuer roots ([ADR-0013](docs/adr/0013-authenticity-byte-integrity.md)).
+
 Tests (run without the LLM so they always give the same answer; the same suite runs on SQLite and on Postgres). The test tools are kept out of the app's own requirements, so the Docker image does not ship them:
 
 ```bash
