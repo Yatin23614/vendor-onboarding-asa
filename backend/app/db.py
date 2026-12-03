@@ -61,6 +61,14 @@ CREATE TABLE IF NOT EXISTS documents (
     sha256 TEXT NOT NULL,
     path TEXT NOT NULL                 -- key in the file store (files.py)
 );
+CREATE TABLE IF NOT EXISTS document_fingerprints (
+    document_id TEXT PRIMARY KEY,      -- documents.id (ADR-0012: reuse across applicants)
+    run_id TEXT NOT NULL,              -- the run that first sent it
+    sha256 TEXT NOT NULL,
+    text_hash TEXT,                    -- sha256 of the normalised text layer, for PDFs with one
+    image_hash TEXT,                   -- 256-bit difference hash of page 1, for scans (no text layer)
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS vendors (
     id TEXT PRIMARY KEY,
     legal_name TEXT NOT NULL,
@@ -216,6 +224,8 @@ CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
 CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id, id);
 CREATE INDEX IF NOT EXISTS vendors_tax ON vendors(tax_id);
+CREATE INDEX IF NOT EXISTS fingerprints_text ON document_fingerprints(text_hash);
+CREATE INDEX IF NOT EXISTS documents_sha ON documents(sha256);
 CREATE INDEX IF NOT EXISTS vendors_bank ON vendors(bank_key);
 CREATE INDEX IF NOT EXISTS runs_created ON runs(created_at);
 CREATE INDEX IF NOT EXISTS llm_calls_at ON llm_calls(at);

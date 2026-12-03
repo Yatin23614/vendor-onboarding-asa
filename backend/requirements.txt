@@ -8,3 +8,6 @@ pypdfium2==5.14.0
 reportlab==5.0.1
 pillow==13.0.0
 indic_transliteration==2.3.82
+# Digital signature check on uploaded PDFs (ADR-0012). It also brings cryptography and asn1crypto.
+pyhanko==0.38.2
+pyhanko-certvalidator==0.33.0
