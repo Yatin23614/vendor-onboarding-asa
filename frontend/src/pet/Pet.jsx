@@ -24,8 +24,8 @@ function useNarrow() {
   return !!narrow
 }
 
-export default function Pet({ step, intro, payload }) {
-  const { mood, say, busy, log, minimised, setMinimised, ask } = usePet({ step, intro, payload })
+export default function Pet({ step, intro, payload, validationProblem = null }) {
+  const { mood, say, busy, log, minimised, setMinimised, ask } = usePet({ step, intro, payload, validationProblem })
   const narrow = useNarrow()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
@@ -71,7 +71,7 @@ export default function Pet({ step, intro, payload }) {
     return (
       <div className="pet minimised" data-mood={mood}>
         <button ref={button} type="button" className="pet-button glass" aria-label="Show Pip" onClick={() => toggle(false)}>
-          <PipFace mood="idle" size={34} />
+          <PipFace mood={mood} size={34} />
         </button>
       </div>
     )

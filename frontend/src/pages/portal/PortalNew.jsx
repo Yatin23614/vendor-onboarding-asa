@@ -30,6 +30,7 @@ export default function PortalNew() {
   const [step, setStep] = useState('company')
   const [errors, setErrors] = useState({})
   const [focusTick, setFocusTick] = useState(0)
+  const [nextAttempted, setNextAttempted] = useState(false)
   // Format hints are a warning: shown once on Next; pressing Next again with the same values goes on (the server decides).
   const [formatNote, setFormatNote] = useState(false)
   const warned = useRef('')
@@ -56,6 +57,13 @@ export default function PortalNew() {
   formRef.current = form
 
   const index = STEP_IDS.indexOf(step)
+  const hasNextProblems = nextAttempted && (Object.keys(fileErrors).length > 0 ||
+    Object.keys(missing(step, form, files)).length > 0 ||
+    Object.keys(formatProblems(formatKeys(step, form.country), form)).length > 0)
+  const validationProblem = hasNextProblems
+    ? 'Please complete the required fields and check the highlighted details before continuing.' : null
+  // Once the attempted step is corrected, further typing is a fresh attempt.
+  useEffect(() => { if (nextAttempted && !hasNextProblems) setNextAttempted(false) }, [nextAttempted, hasNextProblems])
   useTitle(`Step ${index + 1} of ${STEPS.length}: ${STEPS[index].label} - Add your company`)
   const formKey = JSON.stringify(form)
   const typed = hasValues({ ...form, legal_name: form.legal_name === prefill ? '' : form.legal_name }, {})
@@ -178,7 +186,7 @@ export default function PortalNew() {
   // would miss it. Next checks every field anyway.
   const bind = (key) => ({ value: form[key] ?? '', onChange: (e) => set(key, e.target.value), error: errors[key],
     onBlur: (e) => { if (!e.relatedTarget?.closest?.('.step-actions')) checkFormat(key) } })
-  const go = (id) => { setErrors({}); setSendError(null); setFormatNote(false); setCountryNote(''); setStep(id) }
+  const go = (id) => { setNextAttempted(false); setErrors({}); setSendError(null); setFormatNote(false); setCountryNote(''); setStep(id) }
 
   // A new country: its own tax, bank and company-number fields, and its own documents. What was typed for the old
   // country is cleared (it could not be sent: the server refuses another country's fields), and the vendor is told.
@@ -205,6 +213,7 @@ export default function PortalNew() {
     // A file just refused is the problem to fix first: don't bury it under every empty box turning "Required".
     const problems = Object.keys(fileErrors).length ? { ...fileErrors } : missing(step, form, files)
     if (Object.keys(problems).length) {
+      setNextAttempted(true)
       setErrors(problems)
       setFocusTick((t) => t + 1)
       return
@@ -213,6 +222,7 @@ export default function PortalNew() {
     const formats = formatProblems(keys, form)
     const key = `${step}:${JSON.stringify(formats)}:${keys.map((k) => form[k]).join('|')}`
     if (Object.keys(formats).length && warned.current !== key) {
+      setNextAttempted(true)
       warned.current = key
       setErrors(formats)
       setFormatNote(true)
@@ -361,7 +371,7 @@ export default function PortalNew() {
 
       {/* Outside the step body, so a check result that arrives after Next is still announced. */}
       <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
-      <Pet step={step} intro={introFor(step, form.country)} payload={step === 'review' ? null : hintPayload(step, form, files)} />
+      <Pet step={step} intro={introFor(step, form.country)} payload={step === 'review' ? null : hintPayload(step, form, files)} validationProblem={validationProblem} />
 
       {blocker.state === 'blocked' && <LeaveDialog onStay={() => blocker.reset()} onLeave={() => blocker.proceed()} />}
     </div>

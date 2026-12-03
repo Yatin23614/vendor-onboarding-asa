@@ -2,6 +2,8 @@
 // comes from the server exactly as sent. Nothing is stored in the browser but the minimised flag.
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
+import { faceMood, MOODS } from './mood.js'
+export { MOODS } from './mood.js'
 
 export const REST = 'Pip is having a rest.'
 export const OFFLINE = "I can't reach the help desk right now."
@@ -10,7 +12,6 @@ export const FOUND = 'Here is what I found.'
 const DEBOUNCE_MS = 600
 const REST_MS = 60 * 1000
 const FLAG = 'pip-minimised'
-export const MOODS = ['idle', 'worried', 'happy', 'thinking'] // every mood the server sends (fallback answers are 'thinking')
 
 function readFlag() {
   try { return localStorage.getItem(FLAG) === '1' } catch { return false }
@@ -21,7 +22,7 @@ function writeFlag(on) {
 
 // `step`: the current step id (sent with a question), or null. `intro`: the one line said when it opens.
 // `payload`: the body for POST /api/pet/hint, or null where Pip gives no hints (the review step, the status page).
-export default function usePet({ step, intro, payload }) {
+export default function usePet({ step, intro, payload, validationProblem = null }) {
   const [mood, setMood] = useState('idle')
   const [say, setSay] = useState(intro)
   const [busy, setBusy] = useState(false)
@@ -54,7 +55,7 @@ export default function usePet({ step, intro, payload }) {
       try {
         const r = await api.petHint(payload, ctl.signal)
         if (ctl.signal.aborted || asking.current) return
-        if (r.hints.length) { setMood('worried'); setSay(r.hints[0].text) }
+        if (r.hints.length) { setMood('idle'); setSay(r.hints[0].text) }
         else if (r.mood === 'happy') { setMood('happy'); setSay('Looks good.') }
         else { setMood('idle'); setSay(intro) }
       } catch (e) {
@@ -90,5 +91,6 @@ export default function usePet({ step, intro, payload }) {
   }
 
   const setMinimised = (on) => { writeFlag(on); setMinimisedState(on) }
-  return { mood, say, busy, log, minimised, setMinimised, ask }
+  return { mood: faceMood(mood, validationProblem), say: validationProblem && !busy ? validationProblem : say,
+    busy, log, minimised, setMinimised, ask }
 }
