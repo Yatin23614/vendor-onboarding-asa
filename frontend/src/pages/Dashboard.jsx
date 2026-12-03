@@ -4,6 +4,7 @@ import { api, COUNTRIES, waited, when } from '../api.js'
 import { can, useAuth } from '../auth.jsx'
 import StatusChip from '../components/StatusChip.jsx'
 import useTitle from '../useTitle.js'
+import FlowArt from '../components/FlowArt.jsx'
 
 const SEGMENTS = [
   { key: 'approved', label: 'Approved', tone: 'approved' },
@@ -58,10 +59,11 @@ export default function Dashboard() {
   const decided = SEGMENTS.reduce((n, s) => n + stats.by_status[s.key], 0)
 
   return (
-    <div className="page">
-      <section className="dash-head">
+    <div className="page dashboard-page">
+      <section className="dash-head dashboard-hero">
         <div>
-          <h1>Vendor submissions</h1>
+          <p className="eyebrow">Your procurement workspace</p>
+          <h1>Great partnerships.<br /><span className="accent-violet">Start here.</span></h1>
           <p className="lede">
             {decided === 0
               ? 'No submissions yet. Run a sample to see the process work end to end.'
@@ -69,6 +71,13 @@ export default function Dashboard() {
           </p>
         </div>
         {isReviewer && <Link to="/new" className="button primary">New submission</Link>}
+        <FlowArt className="dashboard-art" />
+      </section>
+
+      <section className="workspace-numbers" aria-label="Onboarding overview">
+        <div><span className="accent-cyan">{decided}</span><p>Submissions processed</p></div>
+        <div><span className="accent-violet">{stats.by_status.pending_review || 0}</span><p>Ready for a closer look</p></div>
+        <div><span className="accent-lime">{stats.vendors}</span><p>Vendors on file</p></div>
       </section>
 
       {isReviewer && mine && (
@@ -156,7 +165,7 @@ export default function Dashboard() {
       <div className="dash-grid">
         <section className="runs">
           <div className="runs-bar">
-            <span className="muted small">
+            <span className="muted small"><strong className="table-title">Vendor submissions</strong>
               {order === 'riskiest' && 'Riskiest first: review these before the others.'}
             </span>
             <div className="segmented" role="group" aria-label="Order">

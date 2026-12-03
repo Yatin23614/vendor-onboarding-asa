@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx'
 import { landing } from '../safeNext.js'
 import useTitle from '../useTitle.js'
 import Logo from '../components/Logo.jsx'
+import FlowArt from '../components/FlowArt.jsx'
 
 const DEMO = [
   ['Admin', 'admin@example.test', 'demo-password-admin'],
@@ -39,10 +40,20 @@ export default function Login() {
   }
 
   return (
-    <div className="page login-page">
+    <div className="page login-page login-experience">
+      <section className="login-intro" aria-labelledby="welcome-title">
+        <Logo size={28} className="intro-brand" />
+        <div className="intro-copy">
+          <p className="eyebrow">A better beginning, together</p>
+          <h1 id="welcome-title"><span className="accent-cyan">Your company.</span><br /><span className="accent-violet">Your next step.</span><br />All connected.</h1>
+          <p className="intro-description">One place for your documents, your details, and the people who help you get started.</p>
+        </div>
+        <FlowArt />
+        <p className="intro-footnote">From first submission to a working partnership.</p>
+      </section>
       <form className="login-card" onSubmit={submit}>
-        <Logo size={32} className="brand" />
-        <h1>Sign in</h1>
+        <p className="eyebrow">Your workspace awaits</p>
+        <h2 className="login-title">Welcome back.</h2>
         <p className="lede">Use the account your admin gave you.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <label>

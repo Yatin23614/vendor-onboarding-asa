@@ -1,49 +1,56 @@
-/* ADR-0004: Liquid Glass structure. Two layers with strict jobs:
+/* Reference-inspired grid, typography and colour. ADR-0004 still separates
+   solid content surfaces from translucent controls.
    - content (solid surfaces): everything a person reads, such as checks, tables and the verdict;
    - controls (glass, few and small): the floating nav, the stage rail, the live-progress pill.
-   The page is one calm colour (--bg) with a single soft glow of the accent hue at the top (--bg-glow), fading to
-   nothing: glass has light to bend at the top and content to bend once scrolled. It never sits on other glass. */
+   The page uses a near-black canvas with quiet vertical grid lines (ADR-0014).
+   Glass remains limited to controls and never sits on other glass. */
 
 :root {
-  color-scheme: light;
-  --bg: #f4f6fa;
-  --bg-glow: #e3ebf9;
+  color-scheme: dark;
+  --bg: #050212;
+  --bg-glow: #101020;
 
-  --surface: #ffffff;
-  --surface-2: #f5f7fb;
-  --ink: #111827;
-  --muted: #5a6474;
-  --line: #e3e7ee;
-  --field-line: #7c8596;  /* the resting edge of a text box: at least 3:1 on surface and surface-2 */
-  --action: #0958c8;
-  --action-ink: #ffffff;
-  --action-soft: #e5efff;
+  --surface: #12101f;
+  --surface-2: #1b172c;
+  --ink: #f1f1f5;
+  --muted: #b4aec6;
+  --line: #332c45;
+  --field-line: #827a96;
+  --action: #b8a8ff;
+  --action-ink: #100925;
+  --action-soft: #2a2045;
+  --cyan: #00a5c9;
+  --violet: #6e56ff;
+  --lime: #92eb00;
+  --cta: #ffffff;
+  --cta-ink: #050212;
+  --cta-hover: #92eb00;
+  --cta-hover-ink: #11170a;
 
-  --ok: #1f7a46;
-  --ok-bg: #e5f4ea;
-  --vendor: #925400;
-  --vendor-bg: #fdf0d9;
-  --review: #5b3dc8;
-  --review-bg: #efebfc;
-  --rejected: #b4231b;
-  --rejected-bg: #fce9e7;
+  --ok: #b6ed64;
+  --ok-bg: #23301c;
+  --vendor: #ffcd80;
+  --vendor-bg: #382a18;
+  --review: #c3b1ff;
+  --review-bg: #2e2149;
+  --rejected: #ffaba3;
+  --rejected-bg: #3d2027;
   --pip: #f2b134;
   --pip-edge: #9a6200;
   --pip-ink: #3a2400;
   --pip-cheek: #ee8f7a;
 
-  --glass: rgb(255 255 255 / 0.58);
-  --glass-strong: rgb(255 255 255 / 0.78);
-  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.85), inset 0 0 0 0.5px rgb(255 255 255 / 0.6),
-                0 0 0 0.5px rgb(15 23 42 / 0.08);
-  --glass-shadow: 0 6px 20px rgb(15 23 42 / 0.07), 0 1px 3px rgb(15 23 42 / 0.05);
-  --glass-blur: blur(22px) saturate(180%);
-  --surface-shadow: 0 0 0 1px rgb(15 23 42 / 0.06);  /* a hairline: content is told apart by its surface, not a shadow */
+  --glass: rgb(12 8 24 / 0.86);
+  --glass-strong: rgb(12 8 24 / 0.96);
+  --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.10);
+  --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
+  --glass-blur: blur(20px);
+  --surface-shadow: 0 0 0 1px var(--line);
 
   /* Concentric corners: each radius is its container's minus the padding between them. */
-  --r-page: 28px;
-  --r-panel: 20px;
-  --r-row: 12px;
+  --r-page: 20px;
+  --r-panel: 16px;
+  --r-row: 8px;
   --r-pill: 999px;
   --radius-s: var(--r-row);
   --radius-m: var(--r-panel);
@@ -57,62 +64,55 @@
   --s-6: 32px;
   --s-7: 48px;
 
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 15px;
-  line-height: 1.47;
+  font-family: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --bg: #0f1219;
-    --bg-glow: #182239;
-    --surface: #1a1f2c;
-    --surface-2: #222838;
-    --ink: #f2f4f7;
-    --muted: #a3acbb;
-    --line: #2e3546;
-    --field-line: #78839a;
-    --action: #4b9bff;
-    --action-ink: #06132a;
-    --action-soft: #17284a;
-    --ok: #5fd08f;
-    --ok-bg: #13301f;
-    --vendor: #f2b155;
-    --vendor-bg: #36260b;
-    --review: #b3a0ff;
-    --review-bg: #241c45;
-    --rejected: #ff8a80;
-    --rejected-bg: #3a1513;
-    --pip: #f5c26b;
-    --pip-edge: #f2b155;
-    --pip-ink: #2a1c05;
-    --pip-cheek: #e98a78;
-    --glass: rgb(32 37 52 / 0.55);
-    --glass-strong: rgb(32 37 52 / 0.8);
-    --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
-                  0 0 0 0.5px rgb(0 0 0 / 0.4);
-    --glass-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
-    --surface-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
-  }
+/* The reference's dark canvas is the default on every device. An explicit light
+   theme remains available for embeds and accessibility checks. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f3fa; --bg-glow: #ebe7f7;
+  --surface: #ffffff; --surface-2: #f4f1fa;
+  --ink: #181124; --muted: #625970; --line: #ddd6e8; --field-line: #81748f;
+  --action: #6243b2; --action-ink: #ffffff; --action-soft: #eee7ff;
+  --cyan: #076477; --violet: #6243b2; --lime: #45621b;
+  --cta: #241633; --cta-ink: #ffffff;
+  --cta-hover: #45621b; --cta-hover-ink: #ffffff;
+  --ok: #34651f; --ok-bg: #e9f4df;
+  --vendor: #865400; --vendor-bg: #fff0d6;
+  --review: #6243b2; --review-bg: #eee7ff;
+  --rejected: #ad2929; --rejected-bg: #fce9e7;
+  --glass: rgb(255 255 255 / 0.86); --glass-strong: rgb(255 255 255 / 0.96);
+  --glass-edge: inset 0 0 0 1px rgb(24 17 36 / 0.12);
+  --glass-shadow: 0 8px 32px rgb(24 17 36 / 0.05);
+}
+
+@font-face {
+  font-family: 'Inter Tight'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url('./assets/fonts/InterTight-Variable.woff2') format('woff2');
 }
 
 * { box-sizing: border-box; }
 html { min-height: 100%; background: var(--bg); }
 /* The page colour is on html only: a background on body too would paint over the glow layer below. */
 body { margin: 0; min-height: 100vh; }
-/* The page atmosphere: one soft glow of the accent hue at the top, fixed to the viewport and fading to --bg, so
-   there is no edge anywhere. No pattern, nothing under text that costs contrast (contrast.py checks both ends). */
+/* A fixed, low-contrast grid; solid content surfaces keep data easy to read. */
 body::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(120% 70% at 50% -12%, var(--bg-glow), transparent 72%);
+  background-image: linear-gradient(90deg, var(--line) 1px, transparent 1px),
+                    radial-gradient(ellipse at 70% 0%, var(--bg-glow), transparent 75%);
+  background-size: calc((100% - 80px) / 6) 100%, 100% 100%;
+  background-position: 40px 0, 0 0;
+  opacity: 0.32;
 }
 h1, h2, h3 { line-height: 1.2; margin: 0; }
-/* One calm type scale: 28 / 18 / 16 / 15 (body) / 13 (small). */
-h1 { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.015em; }
+/* Fluid page headings; compact headings and labels remain suitable for data. */
+h1 { font-size: clamp(2rem, 3.5vw, 3.5rem); font-weight: 450; letter-spacing: -0.045em; }
 h2 { font-size: 1.125rem; font-weight: 650; letter-spacing: -0.005em; }
 h3 { font-size: 1rem; font-weight: 650; }
 p { margin: 0.4rem 0; }

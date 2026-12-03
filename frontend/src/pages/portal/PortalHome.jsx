@@ -47,7 +47,7 @@ export default function PortalHome() {
   return (
     <div className="page narrow">
       <div className="dash-head">
-        <h1>Your submissions</h1>
+        <div><p className="eyebrow">Your company workspace</p><h1>Your next<br /><span className="accent-violet">chapter starts here.</span></h1><p className="lede">Send your details. Follow your progress. Stay connected.</p></div>
         {runs?.length > 0 && <Link className="button primary" to="/portal/new">Add your company</Link>}
       </div>
       {notices.length > 0 && (

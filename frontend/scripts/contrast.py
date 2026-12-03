@@ -3,29 +3,41 @@
     python3 frontend/scripts/contrast.py
 
 Glass is approximated as its tint composited over the field (blur only averages the field, so the
-extremes of the field bound the result). Values mirror the tokens in src/index.css.
+extremes of the field bound the result). Values are read from src/index.css.
 """
 
-THEMES = {
-    "light": {
-        "glass": ((255, 255, 255), 0.58),
-        "field": ["#f4f6fa", "#e3ebf9"],  # --bg and the peak of --bg-glow: the two ends of the page behind the glass
-        "text": {"ink": "#111827", "muted": "#5a6474", "action": "#0958c8"},
-        "surface": {"surface": "#ffffff", "surface-2": "#f5f7fb"},
-        "pip": {"pip-ink": "#3a2400", "pip": "#f2b134"},  # Pip's eyes and mouth on its face
-        "edge": {"field-line": "#7c8596"},  # the resting border of a text box (1.4.11: 3:1)
-        "soft": {"action-soft": "#e5efff"},  # tinted boxes (banner, running chip, "We asked about these")
-    },
-    "dark": {
-        "glass": ((32, 37, 52), 0.55),
-        "field": ["#0f1219", "#182239"],
-        "text": {"ink": "#f2f4f7", "muted": "#a3acbb", "action": "#4b9bff"},
-        "surface": {"surface": "#1a1f2c", "surface-2": "#222838"},
-        "pip": {"pip-ink": "#2a1c05", "pip": "#f5c26b"},
-        "edge": {"field-line": "#78839a"},
-        "soft": {"action-soft": "#17284a"},
-    },
-}
+# Read the shipped palette, so changing CSS cannot silently leave this check
+# testing an old set of colours. The dark palette is the product default.
+import re
+from pathlib import Path
+
+
+def palette(selector):
+    css = (Path(__file__).resolve().parents[1] / 'src' / 'index.css').read_text(encoding='utf-8')
+    body = re.search(re.escape(selector) + r'\s*\{([^}]+)\}', css).group(1)
+    return dict(re.findall(r'--([\w-]+):\s*([^;]+);', body))
+
+
+def theme(tokens):
+    glass = list(map(float, re.findall(r'[\d.]+', tokens['glass'])))
+    return {
+        'glass': (tuple(glass[:3]), glass[3]),
+        'field': [tokens['bg'], tokens['bg-glow']],
+        'text': {k: tokens[k] for k in ('ink', 'muted', 'action')},
+        'surface': {k: tokens[k] for k in ('surface', 'surface-2')},
+        'pip': {k: tokens[k] for k in ('pip-ink', 'pip')},
+        'edge': {'field-line': tokens['field-line']},
+        'soft': {'action-soft': tokens['action-soft']},
+        'accents': {k: tokens[k] for k in ('cyan', 'violet', 'lime')},
+        'states': {k: (tokens[k], tokens[k + '-bg']) for k in ('ok', 'vendor', 'review', 'rejected')},
+        'cta': (tokens['cta-ink'], tokens['cta']),
+        'cta-hover': (tokens['cta-hover-ink'], tokens['cta-hover']),
+        'approve': (tokens['bg'], tokens['ok']),
+    }
+
+
+_dark = palette(':root')
+THEMES = {'dark': theme(_dark), 'light': theme({**_dark, **palette(":root[data-theme='light']")})}
 
 
 def rgb(h):
@@ -47,6 +59,19 @@ def ratio(a, b):
 
 def main():
     worst_all = 99
+    accents_ok = True
+    for name, t in THEMES.items():
+        pairs = {**t['states'], 'primary button': t['cta'], 'primary hover': t['cta-hover'], 'approve button': t['approve']}
+        for label, (fg, bg) in pairs.items():
+            r = ratio(rgb(fg), rgb(bg))
+            worst_all = min(worst_all, r)
+            print(f'{name:5} {label}: {r:.2f}:1 {"ok" if r >= 4.5 else "TOO LOW"}')
+        # Accent colours are used only on large headings and numbers (24px+),
+        # which have a 3:1 WCAG AA threshold. Small links use --action instead.
+        for label, colour in t['accents'].items():
+            r = ratio(rgb(colour), rgb(t['field'][0]))
+            accents_ok = accents_ok and r >= 3
+            print(f'{name:5} {label} large text: {r:.2f}:1 {"ok" if r >= 3 else "TOO LOW"}')
     for theme, t in THEMES.items():
         tint, alpha = t["glass"]
         for name, text in t["text"].items():
@@ -95,7 +120,7 @@ def main():
             r = ratio(rgb(t["text"]["action"]), rgb(bg))
             edges_ok = edges_ok and r >= 3
             print(f"{theme:5} focus ring on {bg}: {r:.2f}:1 {'ok' if r >= 3 else 'TOO LOW'}")
-    raise SystemExit(0 if worst_all >= 4.5 and edges_ok else 1)
+    raise SystemExit(0 if worst_all >= 4.5 and edges_ok and accents_ok else 1)
 
 
 if __name__ == "__main__":
