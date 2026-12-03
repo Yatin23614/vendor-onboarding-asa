@@ -705,7 +705,7 @@ async function clearOfPip(page, selectors, which = 'all') {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), box.getByRole('button', { name: 'Upload a different file' }).click()])
     await chooser.setFiles(path.join(SAMPLES, '07_edge_wrong_document', 'bank_proof.pdf'))
     await box.getByText('This file may need a second look.').waitFor({ timeout: 30000 })
-    check('replacing the file checks the new one (an invoice is not a bank letter)', (await box.innerText()).includes("doesn't look like the kind of document you chose"), await box.innerText())
+    check('replacing the file checks the new one (an invoice is not a bank letter)', /couldn't tell that this is a bank letter|looks like a .*but you attached it as the bank letter/.test(await box.innerText()), await box.innerText())
     await box.getByRole('button', { name: 'This is correct, send it for review' }).click()
     await box.getByText('A person will check this document').waitFor()
     check('send for review shows a chip and moves focus to Undo', await page.evaluate(() => /^Undo/.test(document.activeElement?.textContent || '')))

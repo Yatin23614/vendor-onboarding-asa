@@ -17,8 +17,10 @@ it look current. Nothing else.
 - **Bounded.** A PDF of more than `scan.MAX_PAGES` pages is refused before anything parses it. Each check runs in
   its own child process (`run_isolated`) with a memory limit and a time limit; the child is killed (with any OCR
   process it started) when it runs over or the vendor goes away, and the answer is then "couldn't read".
-- **Vendor-safe answers.** The answer is built from a fixed list of reasons (REASONS) and nothing else: no
-  field values, no detected type, no filename, no scores. Signals that mean something only to a fraud reviewer
+- **Vendor-safe answers.** The answer is built from fixed sentences (REASONS) and a few fixed words (the kind of
+  document the reader found, the names of missing details) and nothing else: no field values, no filename, no
+  scores. Saying "this looks like an insurance certificate" or "we couldn't find the letter date" helps the vendor fix
+  their own file and tells a forger nothing. Signals that mean something only to a fraud reviewer
   (an edited-looking scan, a bank letter dated in the future) are not reasons: those documents answer "ok",
   exactly like a clean one, so the answer can't be used to tune a forgery. The full checks still see them.
 """
@@ -56,6 +58,18 @@ REASONS = {
                       "this document.",
     "wrong_format": "This file isn't a PDF. Please choose a PDF file (a scan saved as PDF is fine).",
 }
+# Fixed words for details a document can be missing. Only these ever reach the vendor.
+FIELD_WORDS = {
+    "tax_id": "the tax ID (GSTIN)", "legal_name": "the company's legal name",
+    "account_holder": "the account holder's name", "letter_date": "the date of the letter",
+    "insured_name": "the name of the insured company", "expiry_date": "the expiry date",
+    "account": "the account number",
+}
+EXPIRED = {
+    "insurance_certificate": "The cover on this insurance certificate looks out of date. Please upload a current "
+                             "one if you have it.",
+    "bank_letter": "This bank letter is more than 12 months old. Please upload a recent one.",
+}
 # What the scan-quality model's problem words mean for the vendor.
 _PROBLEM_REASON = {
     "blurry": "blurry_or_dark", "too dark": "blurry_or_dark", "faded or low contrast": "blurry_or_dark",
@@ -66,11 +80,48 @@ _PROBLEM_REASON = {
 _ACCOUNT_KEYS = ("account_number", "iban")
 
 
-def answer(status: str, codes: list[str]) -> dict:
-    """The whole response: a status and reasons from REASONS. Built here only, so nothing else can slip in."""
+def _valid_detail(detail) -> bool:
+    """Detail is only ever words from the fixed lists: `chosen` and `found` are document types, `missing` are keys
+    of FIELD_WORDS."""
+    if detail is None:
+        return True
+    if not isinstance(detail, dict) or set(detail) - {"chosen", "found", "missing"}:
+        return False
+    if detail.get("chosen") is not None and detail["chosen"] not in DOC_LABELS:
+        return False
+    if detail.get("found") is not None and detail["found"] not in DOC_LABELS:
+        return False
+    missing = detail.get("missing", [])
+    return isinstance(missing, list) and all(m in FIELD_WORDS for m in missing)
+
+
+def _text(code: str, detail: dict | None) -> str:
+    """The sentence for one reason, filled only from the fixed lists. Without detail it is the plain sentence."""
+    detail = detail or {}
+    chosen = DOC_LABELS.get(detail.get("chosen") or "")
+    found = DOC_LABELS.get(detail.get("found") or "")
+    if code == "wrong_type" and chosen:
+        if found and found != chosen:
+            return (f"This looks like a {found.lower()}, but you attached it as the {chosen.lower()}. "
+                    f"Please attach the {chosen.lower()} here.")
+        return (f"We couldn't tell that this is a {chosen.lower()}. Please check it is the right file: it should "
+                f"be the {chosen.lower()} itself.")
+    if code == "page_missing" and detail.get("missing"):
+        names = [FIELD_WORDS[m] for m in dict.fromkeys(detail["missing"])]
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        return f"We couldn't find {listed} on this document. A page may be missing, or the scan may be cut off."
+    if code == "looks_expired" and detail.get("chosen") in EXPIRED:
+        return EXPIRED[detail["chosen"]]
+    return REASONS[code]
+
+
+def answer(status: str, codes: list[str], detail: dict | None = None) -> dict:
+    """The whole response: a status and reasons from REASONS (filled from the fixed lists). Built here only, so
+    nothing else can slip in."""
     assert status in STATUSES
+    assert _valid_detail(detail)
     unique = list(dict.fromkeys(codes))
-    return {"status": status, "reasons": [{"code": c, "text": REASONS[c]} for c in unique]}
+    return {"status": status, "reasons": [{"code": c, "text": _text(c, detail)} for c in unique]}
 
 
 def _scan_reasons(image: dict) -> list[str]:
@@ -90,24 +141,29 @@ def _expired(doc_type: str, fields: dict, today: datetime.date) -> bool:
     return False
 
 
-def check(path: Path, doc_type: str, today: datetime.date | None = None) -> dict:
-    """The advisory answer for one PDF on disk, declared as `doc_type`. Never raises: anything that goes wrong
-    reads as "couldn't read", and the log names the error's class only (messages can carry paths or text)."""
+def check_parts(path: Path, doc_type: str, today: datetime.date | None = None) -> tuple[str, list[str], dict | None]:
+    """The advisory answer as (status, reason codes, detail). Never raises: anything that goes wrong reads as
+    "couldn't read", and the log names the error's class only (messages can carry paths or text)."""
     if doc_type not in DOC_LABELS:
         raise ValueError("unknown document type")
     try:
         return _check(path, doc_type, today or checks.today())
     except Exception as error:
         log.warning("Live document check failed: %s", type(error).__name__)
-        return answer(COULD_NOT_READ, ["cant_read_text"])
+        return COULD_NOT_READ, ["cant_read_text"], None
 
 
-def _check(path: Path, doc_type: str, today: datetime.date) -> dict:
+def check(path: Path, doc_type: str, today: datetime.date | None = None) -> dict:
+    """The advisory answer for one PDF on disk, declared as `doc_type`."""
+    return answer(*check_parts(path, doc_type, today))
+
+
+def _check(path: Path, doc_type: str, today: datetime.date) -> tuple[str, list[str], dict | None]:
     # Size first, before anything is parsed or drawn (the same page-count, page-size and image-size caps as a run).
     if scan.too_many_pages(path):
-        return answer(COULD_NOT_READ, ["too_many_pages"])
+        return COULD_NOT_READ, ["too_many_pages"], None
     if scan.first_page_too_large(path):
-        return answer(COULD_NOT_READ, ["cant_read_text"])
+        return COULD_NOT_READ, ["cant_read_text"], None
     text = extract.pdf_text(path)
     image = scan.quality(path) if not text else None  # quality only: never the editing check
     reading = extract.read_local(path, text)
@@ -117,25 +173,30 @@ def _check(path: Path, doc_type: str, today: datetime.date) -> dict:
         chance = image.get("unreadable_chance")
         if chance is not None and chance >= scan.unreadable_limit():
             # The same veto as a real run: nothing read from an unreadable image counts.
-            return answer(COULD_NOT_READ if not fields else NEEDS_ATTENTION, _scan_reasons(image))
+            return (COULD_NOT_READ if not fields else NEEDS_ATTENTION), _scan_reasons(image), None
     if not reading.get("readable") or not (fields or reading.get("detected_type") not in (None, "unknown")):
-        return answer(COULD_NOT_READ, ["cant_read_text"])
+        return COULD_NOT_READ, ["cant_read_text"], None
 
     codes: list[str] = []
-    if reading.get("detected_type") != doc_type:
+    found = reading.get("detected_type")
+    detail: dict = {"chosen": doc_type}
+    if found != doc_type:
         codes.append("wrong_type")
+        if found in DOC_LABELS:
+            detail["found"] = found
     else:
         missing = [f for f in confirm.REQUIRED.get(doc_type, []) if not fields.get(f)]
         if doc_type == "bank_letter" and not any(fields.get(k) for k in _ACCOUNT_KEYS):
             missing.append("account")
         if missing:
             codes.append("page_missing")
+            detail["missing"] = [m for m in missing if m in FIELD_WORDS]
         if _expired(doc_type, fields, today):
             codes.append("looks_expired")
     confidence = reading.get("ocr_confidence")
     if confidence is not None and confidence < confirm.OCR_MIN_CONFIDENCE:
         codes.append("cant_read_text")
-    return answer(NEEDS_ATTENTION if codes else OK, codes)
+    return (NEEDS_ATTENTION if codes else OK), codes, (detail if codes else None)
 
 
 # ------------------------------------------------------------------ one check, in its own process
@@ -152,8 +213,8 @@ def _child(sender, path: str, doc_type: str, today: str, memory: int) -> None:
         import resource
 
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
-        body = check(Path(path), doc_type, datetime.date.fromisoformat(today))
-        sender.send({"status": body["status"], "codes": [r["code"] for r in body["reasons"]]})
+        status, codes, detail = check_parts(Path(path), doc_type, datetime.date.fromisoformat(today))
+        sender.send({"status": status, "codes": codes, "detail": detail})
     except BaseException as error:  # MemoryError included: the parent answers "couldn't read"
         log.warning("Live document check child failed: %s", type(error).__name__)
     finally:
@@ -176,8 +237,8 @@ def _kill(process) -> None:
 def _rebuilt(message) -> dict:
     """The child's answer, rebuilt from the fixed lists: anything else becomes "couldn't read"."""
     if (isinstance(message, dict) and message.get("status") in STATUSES and isinstance(message.get("codes"), list)
-            and all(c in REASONS for c in message["codes"])):
-        return answer(message["status"], message["codes"])
+            and all(c in REASONS for c in message["codes"]) and _valid_detail(message.get("detail"))):
+        return answer(message["status"], message["codes"], message.get("detail"))
     return answer(COULD_NOT_READ, ["cant_read_text"])
 
 
