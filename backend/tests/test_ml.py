@@ -30,6 +30,16 @@ def test_every_model_has_a_card_that_says_what_it_may_do():
         assert card.status in ("live", "shadow", "off") and card.allowed_to and card.trained_on
 
 
+def test_model_card_unicode_is_stored_and_loaded_as_utf8(tmp_path, monkeypatch):
+    monkeypatch.setattr(cards, 'MODELS', tmp_path)
+    card = cards.Card(name='unicode_round_trip', title='Synthetic \u0905 issuer', kind='logistic', status='shadow',
+                      purpose='Test', allowed_to='Flag only', trained_on='Synthetic')
+    cards.save_card(card)
+    assert json.loads(cards.path(card.name).read_bytes().decode('utf-8'))['title'] == card.title
+    assert cards.load_card(card.name).title == card.title
+    cards._cache.pop(card.name, None)
+
+
 # ------------------------------------------------------------------ scan quality
 
 def test_quality_model_separates_a_clear_scan_from_a_spoiled_one():

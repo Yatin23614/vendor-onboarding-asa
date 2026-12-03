@@ -39,7 +39,7 @@ def load_card(name: str) -> Card | None:
     hit = _cache.get(name)
     if hit and hit[0] == mtime:
         return hit[1]
-    card = Card(**json.loads(p.read_text()))
+    card = Card(**json.loads(p.read_text(encoding="utf-8")))
     _cache[name] = (mtime, card)
     return card
 
@@ -51,7 +51,7 @@ def live(name: str) -> Card | None:
 
 def save_card(card: Card) -> None:
     MODELS.mkdir(parents=True, exist_ok=True)
-    path(card.name).write_text(json.dumps(asdict(card), indent=1, ensure_ascii=False) + "\n")
+    path(card.name).write_text(json.dumps(asdict(card), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     _cache.pop(card.name, None)
 
 

@@ -2,3 +2,5 @@
 *.sh text eol=lf
 # PDFs carry byte offsets and signatures; line-ending conversion corrupts them.
 *.pdf binary
+# LightGBM's tree_sizes use byte offsets, so its text model must keep LF too.
+backend/models/*.txt text eol=lf
